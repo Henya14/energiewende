@@ -4,6 +4,20 @@ Stromnetz-Puzzle im Stil von Metro-Spielen: Erzeuger und Verbraucher in
 Deutschland über Trassen mit begrenzter Kapazität verbinden. Eine Woche lang
 überleben, ohne Blackout und ohne das CO₂-Budget zu sprengen.
 
+## Online spielen
+
+https://henya14.github.io/energiewende/
+
+Der Web-Build liegt auf dem Branch `gh-pages`. Neue Version veröffentlichen
+(exportiert den aktuellen `HEAD` aus einer sauberen Kopie, uncommittete
+Änderungen bleiben außen vor):
+
+```bash
+tools/publish_web.sh
+```
+
+Braucht `godot` im `PATH` (oder `GODOT=/pfad/zu/godot`) und die Export-Templates.
+
 ## Starten
 
 ```bash
