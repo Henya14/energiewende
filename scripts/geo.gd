@@ -110,7 +110,7 @@ static func _build_zones() -> Array:
 ## Regions instead of single cities (Rhein-Ruhr covers Köln, Essen, Duisburg, ...)
 ## and at least ~48 px between places, so the map stays readable.
 const PLACES := [
-	{ "name": "Rheinisches Revier", "kind": Config.Kind.COAL, "lon": 6.45, "lat": 51.05, "tier": 0, "label": "left" },
+	{ "name": "Rheinisches Revier", "kind": Config.Kind.COAL, "lon": 6.3, "lat": 50.85, "tier": 0, "label": "left" },
 	{ "name": "Lausitz", "kind": Config.Kind.COAL, "lon": 14.35, "lat": 51.62, "tier": 0 },
 	{ "name": "Rhein-Ruhr", "kind": Config.Kind.INDUSTRY, "lon": 7.15, "lat": 51.48, "demand": 6.0, "tier": 0, "label": "right" },
 	{ "name": "Berlin", "kind": Config.Kind.HOUSING, "lon": 13.4, "lat": 52.52, "demand": 3.0, "tier": 0, "label": "left" },
@@ -121,11 +121,11 @@ const PLACES := [
 	{ "name": "Wolfsburg", "kind": Config.Kind.INDUSTRY, "lon": 10.78, "lat": 52.42, "demand": 3.0, "tier": 1 },
 	{ "name": "Stuttgart", "kind": Config.Kind.INDUSTRY, "lon": 9.18, "lat": 48.78, "demand": 4.0, "tier": 2 },
 	{ "name": "München", "kind": Config.Kind.HOUSING, "lon": 11.58, "lat": 48.14, "demand": 3.0, "tier": 2 },
-	{ "name": "Rhein-Neckar", "kind": Config.Kind.INDUSTRY, "lon": 8.43, "lat": 49.48, "demand": 4.0, "tier": 2, "label": "left" },
+	{ "name": "Rhein-Neckar", "kind": Config.Kind.INDUSTRY, "lon": 8.43, "lat": 49.40, "demand": 4.0, "tier": 2, "label": "left" },
 	{ "name": "Nürnberg", "kind": Config.Kind.HOUSING, "lon": 11.08, "lat": 49.45, "demand": 2.0, "tier": 2 },
 	{ "name": "Bremen", "kind": Config.Kind.HOUSING, "lon": 8.8, "lat": 53.08, "demand": 2.0, "tier": 2 },
 	{ "name": "Dresden", "kind": Config.Kind.HOUSING, "lon": 13.74, "lat": 51.05, "demand": 2.0, "tier": 2 },
-	{ "name": "Ingolstadt", "kind": Config.Kind.INDUSTRY, "lon": 11.42, "lat": 48.77, "demand": 3.0, "tier": 3, "label": "right" },
+	{ "name": "Ingolstadt", "kind": Config.Kind.INDUSTRY, "lon": 11.42, "lat": 48.85, "demand": 3.0, "tier": 3, "label": "right" },
 	{ "name": "Kiel", "kind": Config.Kind.HOUSING, "lon": 10.13, "lat": 54.32, "demand": 1.5, "tier": 3 },
 	{ "name": "Rostock", "kind": Config.Kind.HOUSING, "lon": 12.1, "lat": 54.09, "demand": 1.5, "tier": 3 },
 	{ "name": "Freiburg", "kind": Config.Kind.HOUSING, "lon": 7.85, "lat": 47.99, "demand": 1.5, "tier": 3 },

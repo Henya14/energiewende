@@ -111,15 +111,22 @@ func node_radius(n) -> float:
 		K.BATTERY: return 9.0
 	return 10.0
 
+## Radius of the ring of supply pips around consumers and coal plants.
 func ring_radius(n) -> float:
-	return node_radius(n) + 9.0
+	return node_radius(n) + 7.0
+
+## Light disc behind the pips. 0 for pieces without a ring.
+func halo_radius(n) -> float:
+	if n.is_consumer() or n.kind == K.COAL:
+		return ring_radius(n) + 4.0
+	return 0.0
 
 ## Everything a node draws (rings, timer, piece depth). Labels keep out of it.
 func node_extent(n) -> float:
 	if n.is_consumer():
-		return ring_radius(n) + 5.0 + (9.0 if n.pressure > 0.005 else 0.0)
+		return halo_radius(n) + 1.0 + (9.0 if n.pressure > 0.005 else 0.0)
 	match n.kind:
-		K.COAL: return ring_radius(n) + 6.0
+		K.COAL: return halo_radius(n) + 2.0
 		K.HUB: return 9.0
 	return node_radius(n) + 7.0
 
@@ -201,7 +208,11 @@ func _draw() -> void:
 		return
 	var dark: float = sim.darkness()
 	if dark > 0.0:
-		draw_colored_polygon(_board_poly, Color(Config.C_NIGHT, dark * 0.22))
+		draw_colored_polygon(_board_poly, Color(Config.C_NIGHT, dark * 0.13))
+	# Layers: ring discs and pips, then lines and beads, then the pieces. Lines
+	# run over the rings, so a short line between close neighbours stays visible.
+	for n in sim.nodes.values():
+		_draw_ring(n)
 	_draw_lines()
 	for n in sim.nodes.values():
 		_draw_node(n)
@@ -248,20 +259,11 @@ func _draw_board() -> void:
 			if Config.BOARD.has_point(base):
 				draw_polyline(PackedVector2Array([base + Vector2(-4, 0), base + Vector2(0, -6), base + Vector2(4, 0)]), Color("b4a993"), 1.5, true)
 	draw_polyline(_closed(_outline), Config.C_BORDER, 2.0, true)
-	if show_zone_kind != -1:
-		for z in _zones:
-			if z.kind == show_zone_kind:
-				var label := "%s · %d %%" % [z.name, roundi(z.factor * 100)]
-				var lw := font.get_string_size(label, HORIZONTAL_ALIGNMENT_LEFT, -1, 11).x
-				var lp: Vector2 = z.center + Vector2(-lw / 2.0, -z.radius - 4)
-				lp.x = clampf(lp.x, Config.BOARD.position.x + 8, Config.BOARD.end.x - lw - 8)
-				lp.y = maxf(lp.y, Config.BOARD.position.y + 18)
-				draw_string_outline(font, lp, label, HORIZONTAL_ALIGNMENT_LEFT, -1, 11, 4, Color(Config.C_LAND, 0.9))
-				draw_string(font, lp, label, HORIZONTAL_ALIGNMENT_LEFT, -1, 11, Config.C_INK_SOFT)
 
 # --- Lines and flow ---------------------------------------------------------------
 
-func _draw_lines() -> void:
+## Offsets parallel lines apart. Separate from drawing so tests can lay out labels.
+func compute_paths() -> void:
 	drawn_paths.clear()
 	var groups := {}
 	for line in sim.lines.values():
@@ -276,6 +278,9 @@ func _draw_lines() -> void:
 			var sign := 1.0 if line.a < line.b else -1.0
 			var offset := (i - (group.size() - 1) / 2.0) * 11.0 * sign
 			drawn_paths[line.id] = _offset_path(line.path, offset)
+
+func _draw_lines() -> void:
+	compute_paths()
 	var shadow := Color(0.08, 0.05, 0.03, 0.3)
 	for line in sim.lines.values():
 		var w := W_BIG if line.size == Config.LineSize.BIG else W_SMALL
@@ -390,7 +395,8 @@ func _piece(kind: String, p: Vector2, r: float, top: Color, side: Color, depth :
 	draw_colored_polygon(Transform2D(0.0, p) * shape, top)
 	draw_polyline(_closed(Transform2D(0.0, Vector2(0.9, 0.9), 0.0, p) * shape), Color(1, 1, 1, 0.22), 1.0, true)
 
-func _draw_node(n) -> void:
+## Under the lines: hover highlight, curtailment ring, supply pips, timer.
+func _draw_ring(n) -> void:
 	var p: Vector2 = n.pos
 	var r := node_radius(n)
 	if n.id == selected_node or n.id == hover_node:
@@ -399,23 +405,28 @@ func _draw_node(n) -> void:
 		for i in 8:
 			var a0 := i * TAU / 8.0 + time * 0.4
 			draw_arc(p, r + 8, a0, a0 + TAU / 16.0, 4, Color(Config.C_INK_SOFT, 0.75), 2.0, true)
+	if n.is_consumer():
+		_pips(n, n.served_ratio(), false)
+		_timer(n)
+	elif n.kind == K.COAL:
+		_pips(n, clampf(n.produced / n.available, 0.0, 1.0) if n.available > 0.0 else 0.0, true)
+
+## Over the lines: the piece itself.
+func _draw_node(n) -> void:
+	var p: Vector2 = n.pos
+	var r := node_radius(n)
 	var col: Array = Config.PIECE.get(n.kind, [Color.WHITE, Color.GRAY])
 	match n.kind:
 		K.INDUSTRY:
-			_pips(n, n.served_ratio(), false)
-			_timer(n)
 			_piece("square", p + Vector2(0, -2), r * 0.82, col[0], col[1])
 			draw_colored_polygon(Transform2D(0.0, p + Vector2(0, -2)) * _shape("factory", r * 0.5), Config.C_STAMP)
 		K.HOUSING:
-			_pips(n, n.served_ratio(), false)
-			_timer(n)
 			_piece("disc", p + Vector2(0, -2), r * 0.95, col[0], col[1])
 			draw_colored_polygon(Transform2D(0.0, p + Vector2(0, -2.5)) * _shape("house", r * 0.5), Config.C_STAMP)
 			if n.rooftop_pv > 0.0:
 				draw_rect(Rect2(p + Vector2(-r * 0.32, -r * 0.2), Vector2(r * 0.64, r * 0.18)), Config.PIECE[K.SOLAR][0])
 		K.COAL:
 			var share: float = clampf(n.produced / n.available, 0.0, 1.0) if n.available > 0.0 else 0.0
-			_pips(n, share, true)
 			_piece("oct", p + Vector2(0, -3), r, col[0], col[1], 5)
 			var s := r * 0.5
 			var c := p + Vector2(0, -3)
@@ -459,8 +470,8 @@ func _pips(n, share: float, coal: bool) -> void:
 	var p: Vector2 = n.pos + Vector2(0, 2)
 	var R := ring_radius(n)
 	var ok: bool = coal or share >= Config.SERVED_RATIO
-	draw_circle(p, R + 5.0, Color(Config.C_LAND, 0.92))
-	draw_arc(p, R + 5.0, 0, TAU, 40, Color(0.48, 0.35, 0.23, 0.3), 1.0, true)
+	draw_circle(p, halo_radius(n), Color(Config.C_LAND, 0.92))
+	draw_arc(p, halo_radius(n), 0, TAU, 40, Color(0.48, 0.35, 0.23, 0.3), 1.0, true)
 	var count := 12 if coal else 14
 	var lit := roundi(share * count)
 	var on: Color = Config.C_COAL if coal else (Config.C_GREEN if ok else Config.C_AMBER)
@@ -504,7 +515,7 @@ func _draw_upcoming() -> void:
 # edge; crossing a line is avoided when a free spot exists.
 
 func _signature() -> String:
-	return "%d|%d|%d|%d|%s|%s" % [sim.nodes.size(), sim.lines.size(), hover_node, info_line, show_all_numbers, sim.upcoming().get("name", "")]
+	return "%d|%d|%d|%d|%s|%s|%d" % [sim.nodes.size(), sim.lines.size(), hover_node, info_line, show_all_numbers, sim.upcoming().get("name", ""), show_zone_kind]
 
 ## Rows for one node: { text, style } with style badge | plate | num | sub | ghost | ghost_sub.
 func _node_rows(n) -> Array:
@@ -541,17 +552,23 @@ func _node_rows(n) -> Array:
 
 func _row_font(style: String) -> Font:
 	match style:
+		"zone": return font
 		"plate", "ghost": return _f_plate
 		"sub", "ghost_sub": return _f_sub
 	return _f_num
 
 func _row_font_size(style: String) -> int:
-	return 12 if style == "sub" or style == "ghost_sub" else 13
+	match style:
+		"sub", "ghost_sub": return 12
+		"zone": return 11
+	return 13
 
 func _row_size(row: Dictionary) -> Vector2:
 	var w := _row_font(row.style).get_string_size(row.text, HORIZONTAL_ALIGNMENT_LEFT, -1, _row_font_size(row.style)).x
 	if row.style == "badge":
 		return Vector2(ceilf(w) + 16, BADGE_H)
+	if row.style == "zone":
+		return Vector2(ceilf(w) + 6, 14.0)
 	return Vector2(ceilf(w) + 14, PLATE_H)
 
 func _group(key: String, rows: Array, center: Vector2, r: float, pref: String) -> Dictionary:
@@ -601,7 +618,15 @@ func _make_layout() -> Array:
 			{ "text": "%s %.1f GW · in %d h" % [kind_text, soon.demand * sim.growth(), ceili(soon.hours)], "style": "ghost_sub" },
 		], soon.pos, 17.0, "right")
 		out.append(_place_group(g2, placed, solid))
-	return out
+	if show_zone_kind != -1:
+		for i in _zones.size():
+			var z: Dictionary = _zones[i]
+			if z.kind == show_zone_kind:
+				var gz := _group("z%d" % i, [{ "text": "%s · %d %%" % [z.name, roundi(z.factor * 100)], "style": "zone" }],
+					z.center, z.radius * 0.35, "above")
+				gz.optional = true
+				out.append(_place_group(gz, placed, solid))
+	return out.filter(func(g): return not g.is_empty())
 
 const SIDES := ["below", "right", "left", "above", "belowL", "belowR", "aboveL", "aboveR", "belowRight", "belowLeft", "aboveRight", "aboveLeft"]
 
@@ -628,7 +653,7 @@ func _place_group(g: Dictionary, placed: Array, solid: Array) -> Dictionary:
 			order.append(s)
 	var fallback := {}
 	var best := {}
-	for gap in [3.0, 8.0, 14.0, 22.0, 32.0, 44.0]:
+	for gap in [3.0, 8.0, 14.0, 22.0, 32.0, 44.0, 58.0]:
 		for side in order:
 			var rc := Rect2(_side_pos(side, g.center, g.r, g.size.x, g.size.y, gap), g.size)
 			if _hard_hit(rc, placed, solid):
@@ -643,7 +668,11 @@ func _place_group(g: Dictionary, placed: Array, solid: Array) -> Dictionary:
 	if best.is_empty():
 		best = fallback
 	if best.is_empty():
-		best = { "rect": Rect2(_side_pos("below", g.center, g.r, g.size.x, g.size.y, 3.0), g.size), "side": "below" }
+		# No free spot: leave it out rather than cover a piece or another label.
+		# A problem badge falls back to the badge alone (the name can go).
+		if g.rows.size() > 1 and g.rows[0].style == "badge":
+			return _place_group(_group(g.key, [g.rows[0]], g.center, g.r, g.pref), placed, solid)
+		return {}
 	_layout_side[g.key] = best.side
 	placed.append(best.rect)
 	var out := g.duplicate()
@@ -673,7 +702,7 @@ func _line_tag(line, placed: Array, solid: Array) -> Dictionary:
 	var best := Rect2()
 	var found := false
 	for allow_lines in [false, true]:
-		for d in [22.0, 30.0, 40.0, 52.0, 64.0, 78.0, 92.0]:
+		for d in [20.0, 28.0, 38.0, 50.0, 64.0]:
 			for s in [0.0, -10.0, 10.0, -22.0, 22.0, -36.0, 36.0]:
 				for side in [1.0, -1.0]:
 					var rc := Rect2(mid + nrm * d * side + dir * s - size / 2, size)
@@ -691,7 +720,7 @@ func _line_tag(line, placed: Array, solid: Array) -> Dictionary:
 		if found:
 			break
 	if not found:
-		best = Rect2(mid + nrm * 22.0 - size / 2, size)
+		return {} # the full line still pulses red; never cover anything
 	placed.append(best)
 	return { "key": "l%d" % line.id, "rows": [row], "sizes": [size], "rect": best, "side": "below", "anchor": mid, "tag": true }
 
@@ -741,6 +770,13 @@ func _draw_layout() -> void:
 			var ty := rc.position.y if anchor.y < rc.position.y else rc.end.y
 			var col := Config.C_DANGER if g.rows[0].style == "badge" else Config.C_INK_SOFT
 			draw_dashed_line(Vector2(tx, ty), anchor, col, 2.0, 2.0, true, true)
+		elif g.has("center") and not g.key.begins_with("z"):
+			# Label pushed away from its piece: a thin leader shows what it belongs to.
+			var c: Vector2 = g.center
+			var near := Vector2(clampf(c.x, rc.position.x, rc.end.x), clampf(c.y, rc.position.y, rc.end.y))
+			if near.distance_to(c) > g.r + 16.0:
+				var from: Vector2 = c + (near - c).normalized() * (g.r - 2.0)
+				draw_line(from, near, Color(Config.C_INK_SOFT, 0.7), 1.0, true)
 		var y := rc.position.y
 		var side: String = g.side
 		for k in g.rows.size():
@@ -802,6 +838,11 @@ func _draw_row(row: Dictionary, rc: Rect2) -> void:
 			for i in 4:
 				draw_dashed_line(c[i], c[(i + 1) % 4], dash, 1.0, 3.0)
 			text_col = Config.C_INK if style == "ghost" else Config.C_INK_SOFT
+		"zone":
+			var zp := Vector2(rc.position.x + 3, rc.position.y + 11)
+			draw_string_outline(f, zp, row.text, HORIZONTAL_ALIGNMENT_LEFT, -1, fs, 4, Color(Config.C_LAND, 0.9))
+			draw_string(f, zp, row.text, HORIZONTAL_ALIGNMENT_LEFT, -1, fs, Config.C_INK_SOFT)
+			return
 		"sub":
 			draw_style_box(_box("plate"), rc)
 			text_col = Config.C_INK_SOFT

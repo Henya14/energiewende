@@ -5,6 +5,8 @@ extends SceneTree
 const Config := preload("res://scripts/config.gd")
 const Geo := preload("res://scripts/geo.gd")
 const Sim := preload("res://scripts/sim/sim.gd")
+const PowerNode := preload("res://scripts/sim/power_node.gd")
+const WorldView := preload("res://scripts/world_view.gd")
 const K := Config.Kind
 const SMALL := Config.LineSize.SMALL
 const BIG := Config.LineSize.BIG
@@ -37,6 +39,7 @@ func _init() -> void:
 		"test_new_area_is_announced_before_it_appears",
 		"test_coal_reserve_is_unused_coal_capacity",
 		"test_places_keep_a_minimum_distance",
+		"test_labels_never_overlap_in_the_dense_numbers_view",
 	]:
 		call(t)
 	print("\n%d checks, %d failures" % [checks, failures])
@@ -368,11 +371,44 @@ func test_coal_reserve_is_unused_coal_capacity() -> void:
 	near(c.produced, 2.0, "plant output")
 
 func test_places_keep_a_minimum_distance() -> void:
-	print("places spread out")
+	print("places spread out: supply rings of neighbours never overlap")
+	# The light disc behind each supply ring hides lines under it, so two
+	# neighbours whose discs touch would hide the line between them.
+	var view = WorldView.new()
 	var pts := []
 	for place in Geo.PLACES:
-		pts.append([place.name, Geo.project(place.lon, place.lat)])
+		var n := PowerNode.new()
+		n.kind = place.kind
+		n.base_demand = place.get("demand", 0.0)
+		pts.append([place.name, Geo.project(place.lon, place.lat), view.halo_radius(n)])
 	for i in pts.size():
 		for j in range(i + 1, pts.size()):
 			var d: float = pts[i][1].distance_to(pts[j][1])
-			check(d >= 48.0, "%s and %s are %.0f px apart" % [pts[i][0], pts[j][0], d])
+			var need: float = pts[i][2] + pts[j][2] + 4.0
+			check(d >= need, "%s and %s are %.0f px apart, rings need %.0f" % [pts[i][0], pts[j][0], d, need])
+	view.free()
+
+
+func test_labels_never_overlap_in_the_dense_numbers_view() -> void:
+	print("labels never overlap each other or a piece, even with all numbers on")
+	var s := Sim.new()
+	s.start(Config.Mode.TOKENS, 5)
+	s.advance(70.0) # many areas on the map
+	var view = WorldView.new()
+	view._ready()
+	view.sim = s
+	view.show_all_numbers = true
+	view.show_zone_kind = K.WIND
+	view.compute_paths()
+	var layout: Array = view._make_layout()
+	check(layout.size() >= s.nodes.size() / 2, "most labels placed (%d)" % layout.size())
+	for i in layout.size():
+		var a: Rect2 = layout[i].rect
+		check(Config.BOARD.encloses(a), "%s stays on the board" % layout[i].key)
+		check(not a.intersects(Config.BALANCE), "%s keeps off the balance bar" % layout[i].key)
+		for j in range(i + 1, layout.size()):
+			check(not a.intersects(layout[j].rect), "%s and %s do not overlap" % [layout[i].key, layout[j].key])
+		for n in s.nodes.values():
+			var q := Vector2(clampf(n.pos.x, a.position.x, a.end.x), clampf(n.pos.y, a.position.y, a.end.y))
+			check(q.distance_to(n.pos) >= view.node_extent(n), "%s does not cover %s" % [layout[i].key, n.name])
+	view.free()
