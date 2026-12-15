@@ -9,6 +9,8 @@ const Hud := preload("res://scripts/ui/hud.gd")
 const Background := preload("res://scripts/background.gd")
 const Selection := preload("res://scripts/ui/selection.gd")
 const FlowSolver := preload("res://scripts/sim/flow_solver.gd")
+const Menu := preload("res://scripts/ui/menu.gd")
+const Audio := preload("res://scripts/audio.gd")
 const K := Config.Kind
 
 const PLACE_KINDS := { "wind": K.WIND, "solar": K.SOLAR, "battery": K.BATTERY, "hub": K.HUB, "coal": K.COAL }
@@ -17,6 +19,8 @@ var sim: Sim
 var background
 var world
 var hud
+var menu
+var audio
 ## Index into Config.SPEEDS (0 = pause).
 var speed := 0
 var _speed_before_pause := 2
@@ -27,6 +31,8 @@ var drag_from := -1
 var hover_line := -1
 var pending_coal := -1
 var _last_state := ""
+## Speed before the menu paused the game.
+var _menu_speed := 0
 
 # Screenshot automation: godot --path . -- --shot=out.png --scenario=play --hours=12
 var _shot_path := ""
@@ -45,16 +51,28 @@ func _ready() -> void:
 	hud.mode_chosen.connect(start_game)
 	hud.upgrade_chosen.connect(func(i, j): sim.choose_upgrade(i, j))
 	hud.confirm_answered.connect(_on_confirm)
+	audio = Audio.new()
+	add_child(audio)
+	menu = Menu.new()
+	menu.main = self
+	menu.hud = hud
+	menu.audio = audio
+	add_child(menu)
 	if not _run_scenario_from_args():
-		hud.show_start()
+		menu.open_start()
 
 func start_game(mode: int, seed_value := -1) -> void:
-	sim = Sim.new()
-	sim.start(mode, seed_value if seed_value >= 0 else randi())
+	var s := Sim.new()
+	s.start(mode, seed_value if seed_value >= 0 else randi())
+	use_sim(s, "Pausiert: schau dir die Karte an, dann Leertaste oder 1×")
+
+## Puts a new or loaded sim on the board, paused.
+func use_sim(s: Sim, message: String) -> void:
+	sim = s
 	world.sim = sim
 	hud.sim = sim
 	hud.close_overlay()
-	_last_state = sim.state
+	_reopen_state_overlay()
 	pending_coal = -1
 	_cancel_drag()
 	# Start paused so the player can look at the map first.
@@ -62,7 +80,25 @@ func start_game(mode: int, seed_value := -1) -> void:
 	speed = 0
 	selection = Selection.new()
 	_on_tool_selected("select")
-	hud.toast("Pausiert: schau dir die Karte an, dann Leertaste oder 1×")
+	hud.toast(message)
+
+## The menu is up: time stands still, a pending question is dropped.
+func pause_for_menu() -> void:
+	_menu_speed = speed
+	pending_coal = -1
+	_cancel_drag()
+	hud.select_speed(0)
+	speed = 0
+
+func resume_from_menu() -> void:
+	hud.select_speed(_menu_speed)
+	_on_speed_selected(_menu_speed)
+	_reopen_state_overlay()
+
+## After a load or the menu: the next frame shows the upgrade or end card
+## again if the game is in that state ("running" needs none).
+func _reopen_state_overlay() -> void:
+	_last_state = sim.state if sim.state == "running" else ""
 
 # --- Time ---------------------------------------------------------------------
 
@@ -70,6 +106,7 @@ func _process(delta: float) -> void:
 	_tick_screenshot()
 	if sim == null:
 		return
+	menu.tick(delta)
 	if speed > 0 and sim.state == "running" and pending_coal == -1:
 		sim.advance(delta * 24.0 / Config.REAL_SECONDS_PER_DAY * Config.SPEEDS[speed])
 	for e in sim.events:
@@ -126,6 +163,10 @@ func _cancel_drag() -> void:
 		world.drag_preview = {}
 
 func _unhandled_input(event: InputEvent) -> void:
+	if menu.is_open():
+		if event is InputEventKey and event.pressed and event.keycode == KEY_ESCAPE:
+			menu.escape()
+		return
 	if event is InputEventKey and event.pressed and not event.echo:
 		_on_key(event)
 		return
@@ -382,8 +423,15 @@ func _run_scenario_from_args() -> bool:
 		background.phase_offset = float(args.bg)
 	_shot_frames = 40 if _shot_path != "" else -1
 	var scenario: String = args.get("scenario", "start")
+	menu.autosave = false
 	if scenario == "start":
 		hud.show_start()
+		return true
+	if scenario == "menu":
+		menu.open_start()
+		return true
+	if scenario == "credits":
+		menu.show_credits()
 		return true
 	start_game(int(args.get("mode", "0")), 5)
 	if scenario == "play" or scenario == "upgrade" or scenario == "build":
@@ -437,6 +485,8 @@ func _run_scenario_from_args() -> bool:
 			if (l.a == ia and (ib == -1 or l.b == ib)) or (l.b == ia and (ib == -1 or l.a == ib)):
 				selection.click(-1, l.id)
 				break
+	if args.has("menu"):
+		menu.open_game_menu()
 	if args.has("dump"):
 		_dump_state(args.dump)
 		get_tree().quit()

@@ -20,7 +20,8 @@ const BIG := Config.LineSize.BIG
 var failures := 0
 var checks := 0
 
-func _init() -> void:
+func _initialize() -> void:
+	await process_frame # root is in the tree from here on (scene tests need _ready)
 	for t in [
 		"test_capacity_limits_delivery",
 		"test_merit_order_green_before_coal",
@@ -79,6 +80,7 @@ func _init() -> void:
 		"test_line_mix_follows_net_flow",
 	]:
 		call(t)
+	preload("res://tests/meta_tests.gd").new().run(self) # save/load, settings, credits, sound
 	print("\n%d checks, %d failures" % [checks, failures])
 	quit(1 if failures > 0 else 0)
 
