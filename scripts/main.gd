@@ -6,11 +6,13 @@ const Geo := preload("res://scripts/geo.gd")
 const Sim := preload("res://scripts/sim/sim.gd")
 const WorldView := preload("res://scripts/world_view.gd")
 const Hud := preload("res://scripts/ui/hud.gd")
+const Background := preload("res://scripts/background.gd")
 const K := Config.Kind
 
 const PLACE_KINDS := { "wind": K.WIND, "solar": K.SOLAR, "battery": K.BATTERY, "hub": K.HUB }
 
 var sim: Sim
+var background
 var world
 var hud
 ## Index into Config.SPEEDS (0 = pause).
@@ -27,6 +29,8 @@ var _shot_path := ""
 var _shot_frames := -1
 
 func _ready() -> void:
+	background = Background.new()
+	add_child(background)
 	world = WorldView.new()
 	add_child(world)
 	hud = Hud.new()
@@ -299,6 +303,8 @@ func _run_scenario_from_args() -> bool:
 	if not args.has("shot") and not args.has("dump"):
 		return false
 	_shot_path = args.get("shot", "")
+	if args.has("bg"):
+		background.phase_offset = float(args.bg)
 	_shot_frames = 40 if _shot_path != "" else -1
 	var scenario: String = args.get("scenario", "start")
 	if scenario == "start":

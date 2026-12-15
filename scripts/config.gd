@@ -108,19 +108,58 @@ const UPGRADES := [
 	{ "id": "grant", "title": "Förderprogramm", "text": "+45 Mio € für den Netzausbau.", "money": 45.0, "money_only": true },
 ]
 
-# --- Colors (Mini-Metro-like flat palette) --------------------------------
+# --- Colors: flat map (game look) + wooden board-game pieces (style 6a) ----
 const C_SEA := Color("dbe6ea")
 const C_LAND := Color("f6f3ec")
+const C_BOARD := Color("e7e2d7")
 const C_BORDER := Color("c9c1b2")
 const C_MOUNTAIN := Color("ddd5c6")
-const C_INK := Color("2b2f36")
-const C_INK_SOFT := Color("6b7079")
-const C_LINE_SMALL := Color("5a6270")
-const C_LINE_BIG := Color("22262d")
-const C_GREEN := Color("2fae7a")
-const C_STORAGE := Color("8a6fd1")
-const C_COAL := Color("8c6d5a")
-const C_DANGER := Color("e0483e")
+const C_INK := Color("3a2e22")
+const C_INK_SOFT := Color("7a6a55")
+const C_GREEN := Color("3f9e5e")
+const C_STORAGE := Color("7a5bb5")
+const C_COAL := Color("8a5a3a")
+const C_DANGER := Color("c0392b")
+const C_DANGER_DARK := Color("8a2219")
+const C_AMBER := Color("e08a1e")
 const C_WIND := Color("2d9cb3")
 const C_SOLAR := Color("f0a32a")
 const C_NIGHT := Color(0.09, 0.12, 0.25)
+
+# Pieces: [top, side]
+const PIECE := {
+	Kind.HOUSING: [Color("c0533f"), Color("7d2f22")],
+	Kind.INDUSTRY: [Color("5f7590"), Color("3c4c60")],
+	Kind.COAL: [Color("3a3330"), Color("1d1917")],
+	Kind.WIND: [Color("f4f1ea"), Color("b9b2a2")],
+	Kind.SOLAR: [Color("2e4a78"), Color("1a2b47")],
+	Kind.BATTERY: [Color("7a5bb5"), Color("4b3574")],
+	Kind.HUB: [Color("e0bd6a"), Color("b08a35")],
+}
+const C_STICK := [Color("d9b07a"), Color("9c7244")]
+const C_CABLE := [Color("34363f"), Color("6a6e7c")]
+const C_BLADE := Color("2f7f7a")
+const C_STAMP := Color("f3ead6")
+
+# UI cards (cardboard)
+const C_CARD := Color("f1e6cc")
+const C_CARD_IN := Color("fff8e6")
+const C_CARD_EDGE := Color("d6c39c")
+const C_PLATE := Color("fbf3dc")
+const C_SLOT := Color("e2cfa4")
+const C_KEYBG := Color("e3d3ae")
+const C_TRACK := Color("dccdaa")
+const C_CHIP := Color("d9a441")
+const C_CHIP_SIDE := Color("9c6f22")
+
+# --- Screen layout -----------------------------------------------------------
+const LEFT_PANEL := Rect2(12, 12, 234, 696)
+const BOARD := Rect2(284, 8, 700, 704)
+const BOARD_RADIUS := 16.0
+const BALANCE := Rect2(352, 16, 576, 66)
+## Info card on the right, anchored to the bottom.
+const INFO_CARD := Rect2(1000, 0, 266, 0)
+
+## Scenery around the board runs its own calm day-night loop, independent of
+## game time (one game day is only REAL_SECONDS_PER_DAY seconds).
+const BG_CYCLE_SECONDS := 480.0

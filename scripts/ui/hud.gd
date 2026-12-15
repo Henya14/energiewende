@@ -15,7 +15,7 @@ signal confirm_answered(yes: bool)
 ## Tools: [id, label, inventory key, shortcut]
 const TOOLS := [
 	["line_small", "Kleine Trasse", "line_small", "1"],
-	["line_big", "HGÜ-Trasse (groß)", "line_big", "2"],
+	["line_big", "HGÜ-Trasse", "line_big", "2"],
 	["wind", "Windpark", "wind", "3"],
 	["solar", "Solarpark", "solar", "4"],
 	["battery", "Speicher", "battery", "5"],
@@ -27,21 +27,25 @@ const TOOLS := [
 var sim
 var theme_res: Theme
 var tool_buttons := {}
-var tool_counts := {}
+var tool_names := {}
+var tool_chips := {}
+var tool_keys := {}
 var speed_buttons: Array = []
 
 var mode_label: Label
+var dial
 var day_label: Label
 var clock_label: Label
+var weather_label: Label
 var co2_bar: ProgressBar
-var co2_label: Label
+var co2_value: Label
 var green_bar: ProgressBar
-var green_label: Label
+var green_value: Label
 var money_box: VBoxContainer
 var money_label: Label
 var money_rate_label: Label
 var balance_bar
-var weather_label: Label
+var info_card: PanelContainer
 var info_title: Label
 var info_body: Label
 var toast_box: VBoxContainer
@@ -50,17 +54,87 @@ var overlay: Control
 func _ready() -> void:
 	theme_res = _make_theme()
 	_build_left()
-	_build_right()
-	toast_box = VBoxContainer.new()
+	_build_info()
 	balance_bar = BalanceBar.new()
-	balance_bar.position = Vector2(356, 8)
-	balance_bar.size = Vector2(568, 68)
+	balance_bar.position = Config.BALANCE.position
+	balance_bar.size = Config.BALANCE.size
 	add_child(balance_bar)
-	toast_box.position = Vector2(400, 604)
+	toast_box = VBoxContainer.new()
+	toast_box.position = Vector2(Config.BOARD.get_center().x - 240, 604)
 	toast_box.size = Vector2(480, 0)
 	toast_box.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	toast_box.add_theme_constant_override("separation", 6)
 	add_child(toast_box)
+
+# --- Small drawn widgets -----------------------------------------------------------
+
+## Day/night dial next to the day counter.
+class Dial extends Control:
+	var night := false
+	func _draw() -> void:
+		var c := size / 2
+		var r := minf(size.x, size.y) / 2 - 2
+		draw_circle(c + Vector2(0, 3), r, Color("10162a") if night else Color("3f79a8"))
+		draw_circle(c, r, Color("26305a") if night else Color("6fa8d6"))
+		draw_circle(c + Vector2(-r * 0.25, -r * 0.3), r * 0.6, Color(1, 1, 1, 0.06))
+		if night:
+			draw_circle(c, r * 0.45, Color("f6dc8c"))
+			draw_circle(c + Vector2(r * 0.25, -r * 0.2), r * 0.4, Color("26305a"))
+		else:
+			for i in 8:
+				var a := i * TAU / 8
+				draw_line(c + Vector2(cos(a), sin(a)) * r * 0.5, c + Vector2(cos(a), sin(a)) * r * 0.72, Color("ffe08a"), 2.0, true)
+			draw_circle(c, r * 0.36, Color("ffd76a"))
+
+## Round key cap with the shortcut number; red when the tool is active.
+class KeyDot extends Control:
+	var key := ""
+	var on := false
+	var font: Font
+	func _draw() -> void:
+		var c := size / 2
+		if on:
+			draw_circle(c + Vector2(0, 2), 10, Color("7d2219"))
+			draw_circle(c, 10, Config.C_DANGER)
+		else:
+			draw_circle(c, 10, Config.C_KEYBG)
+			draw_arc(c, 9.5, PI * 1.1, PI * 1.9, 12, Color(0, 0, 0, 0.12), 1.5, true)
+		var w := font.get_string_size(key, HORIZONTAL_ALIGNMENT_LEFT, -1, 11).x
+		draw_string(font, Vector2(c.x - w / 2, c.y + 4), key, HORIZONTAL_ALIGNMENT_LEFT, -1, 11, Color.WHITE if on else Config.C_INK_SOFT)
+
+## Stock of a tool: a wooden coin and "×n", or a price in money mode.
+class Chips extends Control:
+	var count := -1
+	var price := ""
+	var font: Font
+	func _ellipse(c: Vector2, rx: float, ry: float) -> PackedVector2Array:
+		var pts := PackedVector2Array()
+		for k in 20:
+			var a := k * TAU / 20
+			pts.append(c + Vector2(cos(a) * rx, sin(a) * ry))
+		return pts
+	func _draw() -> void:
+		var right := size.x
+		var y := size.y / 2
+		if price != "":
+			var pw := font.get_string_size(price, HORIZONTAL_ALIGNMENT_LEFT, -1, 12).x
+			draw_string(font, Vector2(right - pw, y + 4.5), price, HORIZONTAL_ALIGNMENT_LEFT, -1, 12, Config.C_INK_SOFT)
+			return
+		if count < 0:
+			return
+		var text := "×%d" % count
+		var tw := font.get_string_size(text, HORIZONTAL_ALIGNMENT_LEFT, -1, 13).x
+		draw_string(font, Vector2(right - tw, y + 4.5), text, HORIZONTAL_ALIGNMENT_LEFT, -1, 13, Config.C_INK if count > 0 else Color("ad9d82"))
+		var cc := Vector2(right - tw - 15, y - 1)
+		if count > 0:
+			draw_colored_polygon(_ellipse(cc + Vector2(0, 4), 9, 6), Color(0, 0, 0, 0.25))
+			draw_colored_polygon(_ellipse(cc + Vector2(0, 3), 9, 6), Config.C_CHIP_SIDE)
+			draw_colored_polygon(_ellipse(cc, 9, 6), Config.C_CHIP)
+			draw_polyline(_ellipse(cc, 6, 3.8), Color(1, 1, 1, 0.25), 1.0, true)
+		else:
+			var e := _ellipse(cc, 8.5, 5.5)
+			e.append(e[0])
+			draw_polyline(e, Color("c4b391"), 1.5, true)
 
 # --- Theme ---------------------------------------------------------------------
 
@@ -77,31 +151,42 @@ func _box(bg: Color, border: Color, radius := 8, border_w := 0, pad := 8) -> Sty
 	s.anti_aliasing = true
 	return s
 
+## Cardboard card: light top edge, thicker darker bottom edge, deep shadow.
+func _card_box(radius := 12, pad := 14) -> StyleBoxFlat:
+	var s := _box(Config.C_CARD, Config.C_CARD_EDGE, radius, 0, pad)
+	s.border_width_bottom = 3
+	s.content_margin_top = pad
+	s.content_margin_bottom = pad
+	s.shadow_color = Color(0.03, 0.03, 0.05, 0.45)
+	s.shadow_size = 14
+	s.shadow_offset = Vector2(4, 8)
+	return s
+
 func _make_theme() -> Theme:
 	var t := Theme.new()
 	t.default_font_size = 14
-	t.default_font = Fonts.body(600)
+	t.default_font = Fonts.body(700)
 	t.set_color("font_color", "Label", Config.C_INK)
-	t.set_stylebox("panel", "PanelContainer", _box(Color("fbf9f4f2"), Color("d9d2c3"), 12, 1, 14))
-	t.set_stylebox("normal", "Button", _box(Color.WHITE, Color("d9d2c3"), 8, 1))
-	t.set_stylebox("hover", "Button", _box(Color("f1ede4"), Color("b9b09d"), 8, 1))
+	t.set_stylebox("panel", "PanelContainer", _card_box())
+	t.set_stylebox("normal", "Button", _box(Config.C_CARD_IN, Config.C_CARD_EDGE, 8, 1))
+	t.set_stylebox("hover", "Button", _box(Color("fff3d6"), Color("b89f72"), 8, 1))
 	t.set_stylebox("pressed", "Button", _box(Config.C_INK, Config.C_INK, 8, 1))
-	t.set_stylebox("hover_pressed", "Button", _box(Color("3d434c"), Config.C_INK, 8, 1))
+	t.set_stylebox("hover_pressed", "Button", _box(Color("4a3d30"), Config.C_INK, 8, 1))
 	t.set_stylebox("focus", "Button", StyleBoxEmpty.new())
-	t.set_stylebox("disabled", "Button", _box(Color("f3f0ea"), Color("e3ddd1"), 8, 1))
+	t.set_stylebox("disabled", "Button", _box(Color("efe5cc"), Color("e0d2b2"), 8, 1))
 	for c in ["font_color", "font_hover_color", "font_focus_color"]:
 		t.set_color(c, "Button", Config.C_INK)
 	t.set_color("font_pressed_color", "Button", Color.WHITE)
 	t.set_color("font_hover_pressed_color", "Button", Color.WHITE)
-	t.set_color("font_disabled_color", "Button", Color("b0aaa0"))
-	t.set_stylebox("background", "ProgressBar", _box(Color("ece7dc"), Color.TRANSPARENT, 4, 0, 0))
+	t.set_color("font_disabled_color", "Button", Color("b0a58e"))
+	t.set_stylebox("background", "ProgressBar", _box(Config.C_TRACK, Color.TRANSPARENT, 4, 0, 0))
 	t.set_stylebox("fill", "ProgressBar", _box(Config.C_COAL, Color.TRANSPARENT, 4, 0, 0))
 	t.set_constant("separation", "VBoxContainer", 6)
 	return t
 
-func _heading(text: String, size: int) -> Label:
+func _heading(text: String, size: int, weight := 750) -> Label:
 	var l := _label(text, size)
-	l.add_theme_font_override("font", Fonts.heading())
+	l.add_theme_font_override("font", Fonts.heading(weight, 36 if size >= 18 else 14))
 	return l
 
 func _label(text: String, size := 14, color := Config.C_INK) -> Label:
@@ -114,9 +199,11 @@ func _label(text: String, size := 14, color := Config.C_INK) -> Label:
 func _bar(fill: Color) -> ProgressBar:
 	var b := ProgressBar.new()
 	b.show_percentage = false
-	b.custom_minimum_size = Vector2(0, 10)
+	b.custom_minimum_size = Vector2(0, 8)
 	b.max_value = 1.0
 	b.step = 0.001
+	b.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	b.size_flags_vertical = Control.SIZE_SHRINK_CENTER
 	b.add_theme_stylebox_override("fill", _box(fill, Color.TRANSPARENT, 4, 0, 0))
 	return b
 
@@ -132,22 +219,47 @@ func _panel(pos: Vector2, size: Vector2) -> VBoxContainer:
 
 # --- Left panel ------------------------------------------------------------------
 
+func _meter(v: VBoxContainer, name: String, fill: Color) -> Array:
+	var row := HBoxContainer.new()
+	row.add_theme_constant_override("separation", 8)
+	var l := _label(name, 13, Config.C_INK_SOFT)
+	l.custom_minimum_size = Vector2(36, 0)
+	var bar := _bar(fill)
+	var value := _label("", 13)
+	value.custom_minimum_size = Vector2(42, 0)
+	value.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
+	row.add_child(l)
+	row.add_child(bar)
+	row.add_child(value)
+	v.add_child(row)
+	return [bar, value]
+
 func _build_left() -> void:
-	var v := _panel(Vector2(12, 12), Vector2(236, 696))
-	v.add_child(_heading("Energiewende", 24))
+	var r := Config.LEFT_PANEL
+	var v := _panel(r.position, r.size)
+	v.add_child(_heading("Energiewende", 22, 800))
 	mode_label = _label("", 12, Config.C_INK_SOFT)
 	v.add_child(mode_label)
 
-	var time_row := HBoxContainer.new()
-	day_label = _heading("Tag 1 / 7", 20)
-	clock_label = _label("07:00", 18, Config.C_INK_SOFT)
-	clock_label.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	clock_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
-	time_row.add_child(day_label)
-	time_row.add_child(clock_label)
-	v.add_child(time_row)
+	var day_row := HBoxContainer.new()
+	day_row.add_theme_constant_override("separation", 10)
+	dial = Dial.new()
+	dial.custom_minimum_size = Vector2(46, 46)
+	day_row.add_child(dial)
+	var day_col := VBoxContainer.new()
+	day_col.add_theme_constant_override("separation", 0)
+	day_col.alignment = BoxContainer.ALIGNMENT_CENTER
+	day_label = _heading("Tag 1 / 7", 22, 800)
+	clock_label = _label("07:00 · Tag", 13, Config.C_INK_SOFT)
+	day_col.add_child(day_label)
+	day_col.add_child(clock_label)
+	day_row.add_child(day_col)
+	v.add_child(day_row)
+	weather_label = _label("", 12, Config.C_INK_SOFT)
+	v.add_child(weather_label)
 
 	var speed_row := HBoxContainer.new()
+	speed_row.add_theme_constant_override("separation", 4)
 	var group := ButtonGroup.new()
 	for i in 4:
 		var b := Button.new()
@@ -156,63 +268,84 @@ func _build_left() -> void:
 		b.button_group = group
 		b.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 		b.focus_mode = Control.FOCUS_NONE
+		b.add_theme_font_size_override("font_size", 13)
 		b.pressed.connect(func(): speed_selected.emit(i))
 		speed_row.add_child(b)
 		speed_buttons.append(b)
 	speed_buttons[0].button_pressed = true
 	v.add_child(speed_row)
 
-	v.add_child(_spacer(4))
-	co2_label = _label("CO₂-Budget", 13)
-	v.add_child(co2_label)
-	co2_bar = _bar(Config.C_COAL)
-	v.add_child(co2_bar)
-	green_label = _label("Ökostrom-Anteil", 13)
-	v.add_child(green_label)
-	green_bar = _bar(Config.C_GREEN)
-	v.add_child(green_bar)
+	v.add_child(_spacer(2))
+	var co2 := _meter(v, "CO₂", Config.C_COAL)
+	co2_bar = co2[0]
+	co2_value = co2[1]
+	var green := _meter(v, "Öko", Config.C_GREEN)
+	green_bar = green[0]
+	green_value = green[1]
 
 	money_box = VBoxContainer.new()
-	money_label = _label("", 18)
+	money_box.add_theme_constant_override("separation", 0)
+	money_label = _heading("", 20, 750)
 	money_rate_label = _label("", 12, Config.C_INK_SOFT)
 	money_box.add_child(money_label)
 	money_box.add_child(money_rate_label)
 	v.add_child(money_box)
 
-	v.add_child(_spacer(4))
-	v.add_child(_label("Bauen", 13, Config.C_INK_SOFT))
+	v.add_child(_spacer(2))
+	v.add_child(_heading("BAUEN", 13, 600))
 	var tgroup := ButtonGroup.new()
+	var slot_on := _box(Config.C_SLOT, Color("c9b68d"), 9, 0, 0)
+	slot_on.border_width_top = 2
 	for t in TOOLS:
 		var b := Button.new()
 		b.toggle_mode = true
 		b.button_group = tgroup
 		b.focus_mode = Control.FOCUS_NONE
-		b.custom_minimum_size = Vector2(0, 32)
+		b.custom_minimum_size = Vector2(0, 34)
+		b.add_theme_stylebox_override("normal", _box(Color(0, 0, 0, 0), Color.TRANSPARENT, 9))
+		b.add_theme_stylebox_override("hover", _box(Color(Config.C_SLOT, 0.45), Color.TRANSPARENT, 9))
+		b.add_theme_stylebox_override("pressed", slot_on)
+		b.add_theme_stylebox_override("hover_pressed", slot_on)
 		var row := HBoxContainer.new()
 		row.mouse_filter = Control.MOUSE_FILTER_IGNORE
 		row.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
-		row.offset_left = 10
-		row.offset_right = -10
-		var name_l := _label("%s  %s" % [t[3], t[1]], 13)
+		row.offset_left = 6
+		row.offset_right = -6
+		row.add_theme_constant_override("separation", 8)
+		var key := KeyDot.new()
+		key.key = t[3]
+		key.font = Fonts.body(800)
+		key.custom_minimum_size = Vector2(22, 0)
+		key.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		var name_l := _label(t[1], 14)
+		name_l.add_theme_font_override("font", Fonts.body(800))
 		name_l.mouse_filter = Control.MOUSE_FILTER_IGNORE
 		name_l.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 		name_l.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
-		var count_l := _label("", 13, Config.C_INK_SOFT)
-		count_l.mouse_filter = Control.MOUSE_FILTER_IGNORE
-		count_l.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
+		var chips := Chips.new()
+		chips.font = Fonts.body(700)
+		chips.custom_minimum_size = Vector2(56, 0)
+		chips.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		row.add_child(key)
 		row.add_child(name_l)
-		row.add_child(count_l)
+		row.add_child(chips)
 		b.add_child(row)
 		b.toggled.connect(func(on: bool):
-			name_l.add_theme_color_override("font_color", Color.WHITE if on else Config.C_INK)
-			count_l.add_theme_color_override("font_color", Color("d5d9de") if on else Config.C_INK_SOFT)
+			key.on = on
+			key.queue_redraw()
 			if on:
 				tool_selected.emit(t[0]))
 		v.add_child(b)
 		tool_buttons[t[0]] = b
-		tool_counts[t[0]] = count_l
+		tool_names[t[0]] = name_l
+		tool_chips[t[0]] = chips
+		tool_keys[t[0]] = key
 
-	var hint := _label("Ziehen: Trasse zwischen zwei Punkten\nRechtsklick: abreißen\nLeertaste: Pause · Tab: alle Zahlen", 11, Config.C_INK_SOFT)
+	var fill := Control.new()
+	fill.size_flags_vertical = Control.SIZE_EXPAND_FILL
+	v.add_child(fill)
+	var hint := _label("Ziehen: Trasse bauen\nRechtsklick: abreißen\nLeertaste: Pause · Tab: Zahlen", 11, Config.C_INK_SOFT)
+	hint.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	v.add_child(hint)
 
 func _spacer(h: float) -> Control:
@@ -227,39 +360,55 @@ func select_tool(tool: String) -> void:
 func select_speed(i: int) -> void:
 	speed_buttons[i].button_pressed = true
 
-# --- Right panel ------------------------------------------------------------------
+# --- Info card (bottom right) ----------------------------------------------------------
 
-func _build_right() -> void:
-	var v := _panel(Vector2(1032, 12), Vector2(236, 696))
-	v.add_child(_label("Wetter", 16))
-	weather_label = _label("", 12, Config.C_INK_SOFT)
-	v.add_child(weather_label)
-	v.add_child(_spacer(8))
-	info_title = _label("", 16)
+func _build_info() -> void:
+	info_card = PanelContainer.new()
+	info_card.theme = theme_res
+	info_card.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	add_child(info_card)
+	var v := VBoxContainer.new()
+	v.add_theme_constant_override("separation", 4)
+	info_card.add_child(v)
+	info_title = _heading("", 17, 750)
 	v.add_child(info_title)
 	info_body = _label("", 12)
 	info_body.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
-	info_body.custom_minimum_size = Vector2(206, 0)
+	info_body.custom_minimum_size = Vector2(Config.INFO_CARD.size.x - 28, 0)
 	v.add_child(info_body)
+	info_card.visible = false
 
 func set_info(title: String, body: String) -> void:
 	info_title.text = title
 	info_body.text = body
 
+func _place_info() -> void:
+	info_card.visible = info_title.text != ""
+	if not info_card.visible:
+		return
+	info_card.size = Vector2(Config.INFO_CARD.size.x, 0) # shrink to content
+	info_card.position = Vector2(Config.INFO_CARD.position.x, 708 - info_card.size.y)
+
 # --- Per frame ------------------------------------------------------------------
 
 func refresh(delta: float) -> void:
+	_place_info()
 	if sim == null:
 		return
 	var money_mode: bool = sim.mode == Config.Mode.MONEY
 	mode_label.text = "Modus B: Budget in Mio €" if money_mode else "Modus A: Trassen-Kontingent"
 	day_label.text = "Tag %d / %d" % [mini(sim.day(), Config.DAYS_TO_WIN), Config.DAYS_TO_WIN]
 	var h: float = sim.hour_of_day()
-	clock_label.text = "%02d:%02d %s" % [int(h), int(fmod(h, 1.0) * 60.0) / 15 * 15, "Tag" if sim.sun() > 0.0 else "Nacht"]
+	var night: bool = sim.sun() <= 0.0
+	clock_label.text = "%02d:%02d · %s" % [int(h), int(fmod(h, 1.0) * 60.0) / 15 * 15, "Nacht" if night else "Tag"]
+	if dial.night != night:
+		dial.night = night
+		dial.queue_redraw()
+	weather_label.text = "Wind %d %%  ·  Sonne %d %%" % [roundi(sim.wind() * 100), roundi(sim.sun() * 100)]
 	co2_bar.value = clampf(sim.co2_share(), 0.0, 1.0)
-	co2_label.text = "CO₂-Budget: %d %% verbraucht" % roundi(sim.co2_share() * 100.0)
+	co2_value.text = "%d %%" % roundi(sim.co2_share() * 100.0)
 	green_bar.value = sim.green_share()
-	green_label.text = "Ökostrom-Anteil (bisher): %d %%" % roundi(sim.green_share() * 100.0)
+	green_value.text = "%d %%" % roundi(sim.green_share() * 100.0)
 
 	money_box.visible = money_mode
 	if money_mode:
@@ -270,18 +419,22 @@ func refresh(delta: float) -> void:
 
 	for t in TOOLS:
 		var key: String = t[2]
-		var lbl: Label = tool_counts[t[0]]
-		if key == "":
-			lbl.text = ""
-			continue
-		var count: int = sim.inventory.get(key, 0)
-		if money_mode and count == 0 and Config.PRICE.has(key):
-			lbl.text = "%.0f Mio" % Config.PRICE[key] + (" +km" if key.begins_with("line") else "")
-		else:
-			lbl.text = "×%d" % count
+		var chips = tool_chips[t[0]]
+		var name_l: Label = tool_names[t[0]]
+		var count := -1
+		var price := ""
+		if key != "":
+			count = sim.inventory.get(key, 0)
+			if money_mode and count == 0 and Config.PRICE.has(key):
+				price = "%.0f Mio" % Config.PRICE[key] + (" +km" if key.begins_with("line") else "")
+		var empty := count == 0 and price == ""
+		name_l.add_theme_color_override("font_color", Color("ad9d82") if empty else Config.C_INK)
+		if chips.count != count or chips.price != price:
+			chips.count = count
+			chips.price = price
+			chips.queue_redraw()
 
 	balance_bar.set_values(sim)
-	weather_label.text = "Wind %d %%  ·  Sonne %d %%" % [roundi(sim.wind() * 100), roundi(sim.sun() * 100)]
 
 # --- Toasts --------------------------------------------------------------------
 
@@ -289,7 +442,11 @@ func toast(text: String, danger := false) -> void:
 	var p := PanelContainer.new()
 	p.theme = theme_res
 	p.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	p.add_theme_stylebox_override("panel", _box(Color(1, 1, 1, 0.96), Config.C_DANGER if danger else Color("d9d2c3"), 10, 1, 10))
+	var box := _box(Config.C_PLATE, Config.C_DANGER if danger else Color(0.48, 0.35, 0.23, 0.6), 8, 1, 10)
+	box.shadow_color = Color(0.05, 0.04, 0.03, 0.3)
+	box.shadow_size = 5
+	box.shadow_offset = Vector2(1, 3)
+	p.add_theme_stylebox_override("panel", box)
 	var l := _label(text, 13, Config.C_DANGER if danger else Config.C_INK)
 	l.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	p.add_child(l)
@@ -323,7 +480,7 @@ func _open_overlay(title: String, body: String, width := 560) -> VBoxContainer:
 	overlay.add_child(center)
 	var panel := PanelContainer.new()
 	panel.custom_minimum_size = Vector2(width, 0)
-	panel.add_theme_stylebox_override("panel", _box(Color("fbf9f4"), Color("d9d2c3"), 16, 1, 26))
+	panel.add_theme_stylebox_override("panel", _card_box(16, 26))
 	center.add_child(panel)
 	var v := VBoxContainer.new()
 	v.add_theme_constant_override("separation", 12)
@@ -341,9 +498,9 @@ func _card(title: String, text: String, height := 120, width := 0) -> Button:
 	b.focus_mode = Control.FOCUS_NONE
 	b.custom_minimum_size = Vector2(width, height)
 	b.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	b.add_theme_stylebox_override("normal", _box(Color.WHITE, Color("d9d2c3"), 12, 1, 14))
-	b.add_theme_stylebox_override("hover", _box(Color("f4f1ea"), Config.C_INK, 12, 2, 14))
-	b.add_theme_stylebox_override("pressed", _box(Color("ece7dc"), Config.C_INK, 12, 2, 14))
+	b.add_theme_stylebox_override("normal", _box(Config.C_CARD_IN, Config.C_CARD_EDGE, 12, 1, 14))
+	b.add_theme_stylebox_override("hover", _box(Color("fff3d6"), Config.C_INK, 12, 2, 14))
+	b.add_theme_stylebox_override("pressed", _box(Config.C_SLOT, Config.C_INK, 12, 2, 14))
 	var v := VBoxContainer.new()
 	v.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	v.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)

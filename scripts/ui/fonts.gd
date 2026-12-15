@@ -24,5 +24,6 @@ static func body(weight := 600) -> Font:
 	return _variant(NUNITO, "nunito%d" % weight, { "wght": weight })
 
 ## Headings.
-static func heading(weight := 650) -> Font:
-	return _variant(FRAUNCES, "fraunces%d" % weight, { "wght": weight, "opsz": 48 })
+## opsz: optical size, small for labels on the map.
+static func heading(weight := 650, opsz := 48) -> Font:
+	return _variant(FRAUNCES, "fraunces%d_%d" % [weight, opsz], { "wght": weight, "opsz": opsz })
