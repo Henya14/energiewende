@@ -14,6 +14,7 @@ const CO := PowerLine.Source.COAL
 const WorldView := preload("res://scripts/world_view.gd")
 const Selection := preload("res://scripts/ui/selection.gd")
 const Background := preload("res://scripts/background.gd")
+const Main := preload("res://scripts/main.gd")
 const K := Config.Kind
 const SMALL := Config.LineSize.SMALL
 const BIG := Config.LineSize.BIG
@@ -81,6 +82,9 @@ func _initialize() -> void:
 		"test_line_mix_follows_net_flow",
 		"test_lines_merging_from_opposite_sides_do_not_cross",
 		"test_background_follows_the_game_clock_smoothly",
+		"test_long_run_does_not_redo_line_paths_every_frame",
+		"test_label_layout_only_checks_nearby_pieces",
+		"test_slow_frames_neither_skip_game_time_nor_layout_every_frame",
 	]:
 		call(t)
 	preload("res://tests/meta_tests.gd").new().run(self) # save/load, settings, credits, sound
@@ -1255,4 +1259,139 @@ func test_background_follows_the_game_clock_smoothly() -> void:
 			v._process(1.0 / 30.0)
 		check(v.daylight() < 0.05, "%s: night after ten seconds (%.2f)" % [v.get_class(), v.daylight()])
 	bg.free()
+
+## Counts the expensive layout steps, so tests can check how often they run.
+class CountingView extends "res://scripts/world_view.gd":
+	var computes := 0
+	var hard_hits := 0
+	var solid_seen := 0
+	func compute_paths() -> void:
+		computes += 1
+		super()
+	func _hard_hit(rc: Rect2, placed: Array, solid: Array) -> bool:
+		hard_hits += 1
+		solid_seen += solid.size()
+		return super(rc, placed, solid)
+
+## A grid that grows like in play: parks in the zones, every new area
+## connected, upgrades taken, for four days.
+func _grown_sim(days: int, each_step: Callable) -> Sim:
+	var s := Sim.new()
+	s.start(Config.Mode.TOKENS, 5)
+	var rng := RandomNumberGenerator.new()
+	rng.seed = 3
+	var steps := 0
+	while s.day() <= days and s.state != "won":
+		if s.state == "upgrade":
+			s.choose_upgrade(0)
+		s.advance(0.25)
+		steps += 1
+		for n in s.nodes.values():
+			n.pressure = 0.0
+		s.co2_used = 0.0
+		if steps % 8 == 0:
+			var zones: Array = Geo.zones()
+			var z: Dictionary = zones[rng.randi_range(0, zones.size() - 1)]
+			s.inventory[Sim.BUILD_KEYS[z.kind]] = 1
+			var r := s.place(z.kind, z.center + Vector2(rng.randf_range(-1, 1), rng.randf_range(-1, 1)) * z.radius * 0.8)
+			if r.ok:
+				var p: Vector2 = s.nodes[r.node_id].pos
+				var best := -1
+				for n in s.nodes.values():
+					if n.is_consumer() and (best == -1 or n.pos.distance_to(p) < s.nodes[best].pos.distance_to(p)):
+						best = n.id
+				s.inventory.line_big = 1
+				s.build_line(r.node_id, best, BIG)
+		for n in s.nodes.values():
+			if n.is_consumer():
+				var linked := false
+				for l in s.lines.values():
+					if l.a == n.id or l.b == n.id:
+						linked = true
+						break
+				if not linked:
+					for m in s.nodes.values():
+						s.inventory.line_small = 1
+						if m.id != n.id and s.build_line(n.id, m.id, SMALL).ok:
+							break
+		each_step.call(s)
+	return s
+
+## Play-testing: the browser build ground to a halt around the end of day 2.
+## Grouping shared stretches compares every segment pair (O(n²)) and ran
+## every frame; now it only runs when a line is added or removed.
+func test_long_run_does_not_redo_line_paths_every_frame() -> void:
+	print("long run: line paths are rebuilt only when the lines change")
+	var view := CountingView.new()
+	view._ready()
+	var frames := [0]
+	var changes := [0]
+	var last_key := [""]
+	var s := _grown_sim(4, func(sim):
+		view.sim = sim
+		for f in 4: # a few frames per sim step
+			view._ensure_paths()
+			frames[0] += 1
+		var key := str(sim.lines.keys())
+		if key != last_key[0]:
+			changes[0] += 1
+			last_key[0] = key
+		check(view.drawn_paths.size() == sim.lines.size(), "every line has a drawn path"))
+	check(s.day() >= 4 and s.lines.size() >= 20, "the grid grew (day %d, %d lines)" % [s.day(), s.lines.size()])
+	check(view.computes <= changes[0] + 1, "paths rebuilt %d times for %d changes in %d frames" % [view.computes, changes[0], frames[0]])
+	# A line taken away is gone from the drawing in the next frame.
+	var some_id: int = s.lines.keys().filter(func(id): return not s.lines[id].auto and not s.lines[id].prebuilt)[0]
+	s.remove_line(some_id)
+	view._ensure_paths()
+	check(not view.drawn_paths.has(some_id), "a removed line is not drawn any more")
+	view.free()
+
+func test_label_layout_only_checks_nearby_pieces() -> void:
+	print("label layout tests each spot against nearby pieces only")
+	var s := _grown_sim(3, func(_sim): pass)
+	var view := CountingView.new()
+	view._ready()
+	view.sim = s
+	view.show_all_numbers = true
+	view.compute_paths()
+	var layout: Array = view._make_layout()
+	check(layout.size() >= s.nodes.size() / 2, "most labels still placed (%d of %d nodes)" % [layout.size(), s.nodes.size()])
+	var avg := float(view.solid_seen) / maxi(1, view.hard_hits)
+	check(avg < s.nodes.size() / 3.0, "a spot is checked against %.1f of %d pieces on average" % [avg, s.nodes.size()])
+	for i in layout.size():
+		for j in range(i + 1, layout.size()):
+			check(not layout[i].rect.intersects(layout[j].rect), "%s and %s do not overlap" % [layout[i].key, layout[j].key])
+		for n in s.nodes.values():
+			var a: Rect2 = layout[i].rect
+			var q := Vector2(clampf(n.pos.x, a.position.x, a.end.x), clampf(n.pos.y, a.position.y, a.end.y))
+			check(q.distance_to(n.pos) >= view.node_extent(n), "%s does not cover %s" % [layout[i].key, n.name])
+	view.free()
+
+func test_slow_frames_neither_skip_game_time_nor_layout_every_frame() -> void:
+	print("slow frames: bounded game time per frame, labels not every frame")
+	# A 60 s gap (browser tab in the background) at 2x used to be 19 game
+	# hours in one frame: hundreds of flow solves at once and a skipped day.
+	var h := Main.sim_hours_for_frame(60.0, 3)
+	check(h <= 0.1 * 24.0 / Config.REAL_SECONDS_PER_DAY * 2.0 + 0.0001, "60 s frame advances %.3f game hours" % h)
+	near(Main.sim_hours_for_frame(1.0 / 60.0, 2), 24.0 / Config.REAL_SECONDS_PER_DAY / 60.0, "a normal frame keeps the normal speed", 0.00001)
+	var s := Sim.new()
+	s.start(Config.Mode.TOKENS, 5)
+	var hour := s.hour_total
+	s.advance(Main.sim_hours_for_frame(600.0, 3))
+	check(s.state == "running" and s.hour_total - hour < 0.2, "no day skipped after a long gap (%.2f h)" % (s.hour_total - hour))
+	# Frames of 0.5 s each: the layout waits a few frames instead of running every frame.
+	var view = WorldView.new()
+	view.sim = s
+	var sig: String = view._signature()
+	view._layout_sig = sig
+	var runs := 0
+	for f in 30:
+		view._process(0.5)
+		if view.layout_due(sig):
+			runs += 1
+			view._layout_age = 0.0
+			view._layout_frames = 0
+	check(runs <= 30 / view.LAYOUT_MIN_FRAMES, "labels laid out %d times in 30 slow frames" % runs)
+	view._layout_sig = "other"
+	check(view.layout_due(sig), "a visible change lays out at once")
 	view.free()
