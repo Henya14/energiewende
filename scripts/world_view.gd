@@ -17,6 +17,9 @@ const ROW_GAP := 3.0
 ## Labels are re-laid out a few times per second, not every frame: numbers
 ## change all the time, but labels should not jitter.
 const LAYOUT_EVERY := 0.2
+## And at most every few frames: on a slow machine (web) a frame can take
+## longer than LAYOUT_EVERY, and the layout must not then run every frame.
+const LAYOUT_MIN_FRAMES := 6
 
 var sim
 var time := 0.0
@@ -43,6 +46,14 @@ var show_all_numbers := false
 var pulses: Array = [] # { pos, t }
 ## line id -> path with the parallel offset applied (also used for hit tests)
 var drawn_paths := {}
+## line id -> bounding box of its drawn path, so label placement can skip
+## lines far away without testing every segment.
+var _path_boxes := {}
+## Which lines drawn_paths was built for. Grouping shared stretches compares
+## every segment with every other one (O(n²)); it only runs when this changes,
+## not every frame (play-testing: the game slowed to a crawl by day 2-3 in
+## the browser as the grid grew).
+var _paths_key := 0
 
 var _f_plate: Font
 var _f_num: Font
@@ -61,6 +72,7 @@ var _boxes := {}
 
 var _layout: Array = []
 var _layout_age := 99.0
+var _layout_frames := 99
 var _layout_sig := ""
 var _layout_side := {} # item key -> side used last time (keeps labels still)
 
@@ -96,6 +108,7 @@ func _ready() -> void:
 func _process(delta: float) -> void:
 	time += delta
 	_layout_age += delta
+	_layout_frames += 1
 	for p in pulses:
 		p.t += delta
 	pulses = pulses.filter(func(p): return p.t < 2.4)
@@ -202,9 +215,10 @@ func _draw() -> void:
 		_draw_node(n)
 	_draw_upcoming()
 	var sig := _signature()
-	if _layout_age >= LAYOUT_EVERY or sig != _layout_sig:
+	if layout_due(sig):
 		_layout = _make_layout()
 		_layout_age = 0.0
+		_layout_frames = 0
 		_layout_sig = sig
 	_draw_layout()
 	_draw_previews()
@@ -253,6 +267,8 @@ func _draw_board() -> void:
 ## one is full, stays visible. Public so tests can check the layout.
 func compute_paths() -> void:
 	drawn_paths.clear()
+	_path_boxes.clear()
+	_paths_key = _lines_key()
 	# 1) All non-empty segments: [line_id, index in clean path, a, b].
 	var clean := {}
 	var segs: Array = []
@@ -302,7 +318,25 @@ func compute_paths() -> void:
 			var slot := ids.find(segs[m][0])
 			offsets[segs[m][0]][segs[m][1]] = (slot - (ids.size() - 1) / 2.0) * LINE_GAP * flip
 	for id in clean:
-		drawn_paths[id] = _offset_segments(clean[id], offsets[id])
+		var drawn := _offset_segments(clean[id], offsets[id])
+		drawn_paths[id] = drawn
+		var box := Rect2(drawn[0], Vector2.ZERO) if not drawn.is_empty() else Rect2()
+		for p in drawn:
+			box = box.expand(p)
+		_path_boxes[id] = box
+
+## Rebuilds drawn_paths only if a line was added, removed or rerouted.
+func _ensure_paths() -> void:
+	if _lines_key() != _paths_key or drawn_paths.size() != sim.lines.size():
+		compute_paths()
+
+## Changes whenever the set of lines or one of their routes changes.
+func _lines_key() -> int:
+	var parts := [sim.get_instance_id()]
+	for line in sim.lines.values():
+		parts.append(line.id)
+		parts.append(hash(line.path))
+	return hash(parts)
 
 const LINE_GAP := 11.0
 
@@ -350,7 +384,7 @@ static func _offset_segments(path: PackedVector2Array, offs: Array) -> PackedVec
 	return out
 
 func _draw_lines() -> void:
-	compute_paths()
+	_ensure_paths()
 	var shadow := Color(0.08, 0.05, 0.03, 0.3)
 	for line in sim.lines.values():
 		var w := W_BIG if line.size == Config.LineSize.BIG else W_SMALL
@@ -590,6 +624,11 @@ func _draw_upcoming() -> void:
 # touches no piece or ring, no earlier label, the balance bar or the board
 # edge; crossing a line is avoided when a free spot exists.
 
+## Labels are laid out again when something visible changed, else every
+## LAYOUT_EVERY seconds but never on consecutive frames when frames are slow.
+func layout_due(sig: String) -> bool:
+	return sig != _layout_sig or (_layout_age >= LAYOUT_EVERY and _layout_frames >= LAYOUT_MIN_FRAMES)
+
 func _signature() -> String:
 	return "%d|%d|%d|%d|%s|%s|%d" % [sim.nodes.size(), sim.lines.size(), hover_node, info_line, show_all_numbers, sim.upcoming().get("name", ""), show_zone_kind]
 
@@ -732,10 +771,16 @@ func _place_group(g: Dictionary, placed: Array, solid: Array) -> Dictionary:
 			order.append(s)
 	var fallback := {}
 	var best := {}
+	# Every candidate spot lies in this box (largest gap below), so only
+	# pieces and labels near it can be in the way.
+	var ext: Vector2 = Vector2(g.r + 58.0, g.r + 58.0) + g.size
+	var area := Rect2(g.center - ext, ext * 2.0)
+	var near_placed := _near_rects(placed, area)
+	var near_solid := _near_solid(solid, area)
 	for gap in [3.0, 8.0, 14.0, 22.0, 32.0, 44.0, 58.0]:
 		for side in order:
 			var rc := Rect2(_side_pos(side, g.center, g.r, g.size.x, g.size.y, gap), g.size)
-			if _hard_hit(rc, placed, solid):
+			if _hard_hit(rc, near_placed, near_solid):
 				continue
 			if not _line_hit(rc, -1):
 				best = { "rect": rc, "side": side }
@@ -781,12 +826,17 @@ func _line_tag(line, placed: Array, solid: Array) -> Dictionary:
 	# never cover a piece, a ring or another label.
 	var best := Rect2()
 	var found := false
+	# Candidates lie at most 64 px across and 36 px along the line from mid.
+	var ext := Vector2(64.0 * absf(nrm.x) + 36.0 * absf(dir.x), 64.0 * absf(nrm.y) + 36.0 * absf(dir.y)) + size / 2.0
+	var area := Rect2(mid - ext, ext * 2.0)
+	var near_placed := _near_rects(placed, area)
+	var near_solid := _near_solid(solid, area)
 	for allow_lines in [false, true]:
 		for d in [20.0, 28.0, 38.0, 50.0, 64.0]:
 			for s in [0.0, -10.0, 10.0, -22.0, 22.0, -36.0, 36.0]:
 				for side in [1.0, -1.0]:
 					var rc := Rect2(mid + nrm * d * side + dir * s - size / 2, size)
-					if _hard_hit(rc, placed, solid):
+					if _hard_hit(rc, near_placed, near_solid):
 						continue
 					if not allow_lines and _line_hit(rc, line.id):
 						continue
@@ -803,6 +853,26 @@ func _line_tag(line, placed: Array, solid: Array) -> Dictionary:
 		return {} # the full line still pulses red; never cover anything
 	placed.append(best)
 	return { "key": "l%d" % line.id, "rows": [row], "sizes": [size], "rect": best, "side": "below", "anchor": mid, "tag": true }
+
+## Placed label rects that a rect inside `area` could touch (_hard_hit pads
+## by 4). Filtering once per label keeps the layout close to linear in the
+## number of pieces instead of testing every spot against every piece.
+static func _near_rects(placed: Array, area: Rect2) -> Array:
+	var grown := area.grow(5.0)
+	var out := []
+	for p in placed:
+		if grown.intersects(p, true):
+			out.append(p)
+	return out
+
+## Pieces ([pos, extent]) that a rect inside `area` could touch.
+static func _near_solid(solid: Array, area: Rect2) -> Array:
+	var out := []
+	for s in solid:
+		var q := Vector2(clampf(s[0].x, area.position.x, area.end.x), clampf(s[0].y, area.position.y, area.end.y))
+		if q.distance_to(s[0]) < s[1] + 3.0:
+			out.append(s)
+	return out
 
 func _hard_hit(rc: Rect2, placed: Array, solid: Array) -> bool:
 	if not Config.BOARD.grow(-6.0).encloses(rc):
@@ -826,8 +896,13 @@ func _line_hit(rc: Rect2, skip: int) -> bool:
 		var line = sim.lines.get(id)
 		var pad := (W_BIG if line != null and line.size == Config.LineSize.BIG else W_SMALL) / 2.0 + 1.0
 		var box := rc.grow(pad)
+		# Cheap box tests first: most lines and segments are far away.
+		if not box.intersects(_path_boxes.get(id, box), true):
+			continue
 		var path: PackedVector2Array = drawn_paths[id]
 		for i in path.size() - 1:
+			if not box.intersects(Rect2(path[i], Vector2.ZERO).expand(path[i + 1]), true):
+				continue
 			if _segment_hits_rect(path[i], path[i + 1], box):
 				return true
 	return false

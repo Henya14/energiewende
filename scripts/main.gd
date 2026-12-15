@@ -26,6 +26,8 @@ var drag_from := -1
 var hover_line := -1
 var pending_coal := -1
 var _last_state := ""
+## Real seconds the sim may advance in one frame at most.
+const MAX_SIM_FRAME_SECONDS := 0.1
 
 # Screenshot automation: godot --path . -- --shot=out.png --scenario=play --hours=12
 var _shot_path := ""
@@ -70,7 +72,11 @@ func _process(delta: float) -> void:
 	if sim == null:
 		return
 	if speed > 0 and sim.state == "running" and pending_coal == -1:
-		sim.advance(delta * 24.0 / Config.REAL_SECONDS_PER_DAY * Config.SPEEDS[speed])
+		# A long frame (slow machine, or the browser tab was in the background
+		# and the page got no frames) must not turn into hours of game time in
+		# one frame: that ran hundreds of flow solves at once and skipped whole
+		# days. The game just runs slower for that frame.
+		sim.advance(sim_hours_for_frame(delta, speed))
 	for e in sim.events:
 		hud.toast(e.text)
 		if e.pos != null:
@@ -80,6 +86,10 @@ func _process(delta: float) -> void:
 		_on_state_changed()
 	hud.refresh(delta)
 	_update_info()
+
+## Game hours one frame of `delta` real seconds advances at speed index i.
+static func sim_hours_for_frame(delta: float, i: int) -> float:
+	return minf(delta, MAX_SIM_FRAME_SECONDS) * 24.0 / Config.REAL_SECONDS_PER_DAY * Config.SPEEDS[i]
 
 func _on_state_changed() -> void:
 	_last_state = sim.state
