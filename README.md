@@ -1,0 +1,68 @@
+# Energiewende (POC)
+
+Stromnetz-Puzzle im Stil von Metro-Spielen: Erzeuger und Verbraucher in
+Deutschland über Trassen mit begrenzter Kapazität verbinden. Eine Woche lang
+überleben, ohne Blackout und ohne das CO₂-Budget zu sprengen.
+
+## Starten
+
+```bash
+godot --path . 
+```
+
+Oder `project.godot` im Godot-Editor (4.8) öffnen und F5 drücken.
+
+## Bedienung
+
+- Ziehen von Punkt zu Punkt: Trasse bauen (Werkzeug 1 klein, 2 groß/HGÜ)
+- Werkzeuge 3–6: Windpark, Solarpark, Speicher, Umspannwerk auf die Karte klicken
+- 7 Bürger-PV: auf ein Wohngebiet klicken
+- Rechtsklick: abreißen; auf einem Kohlekraftwerk: abschalten (Strukturhilfe)
+- Leertaste: Pause
+
+## Zwei Modi zum Vergleichen
+
+- **A: Trassen-Kontingent** – Vorrat an Trassen und Kraftwerken, Nachschub über die Tages-Upgrades.
+- **B: Budget in Mio €** – Städte zahlen für gelieferten Strom, Kohle kostet Brennstoff,
+  Trassen kosten Grundpreis plus Länge. Gratis-Items aus Upgrades werden zuerst verbraucht.
+
+## Regeln in Kürze
+
+- Merit-Order: Wind/Solar zuerst, dann Speicher, dann Kohle. Überschuss lädt Speicher, der Rest wird abgeregelt.
+- Lange Trassen verlieren nutzbare Kapazität (HGÜ halb so viel).
+- Gebirge (Alpen, Harz, Schwarzwald, …) blockieren Trassen: über Umspannwerke umleiten.
+- Potenzialflächen: Wind im Norden und auf See, Sonne im Süden. Bauen geht überall an Land, nur der Ertrag ist schlechter.
+- Ein Verbraucher, der zu lange unterversorgt ist (Ring läuft voll), löst einen Blackout aus.
+
+## Struktur
+
+- `scripts/config.gd` – alle Balance-Zahlen
+- `scripts/geo.gd` – Karte, Orte, Zonen, Gebirge, Trassen-Routing
+- `scripts/sim/` – Simulation ohne Grafik (Fluss-Solver, Spielregeln)
+- `scripts/world_view.gd` – Zeichnen der Karte und des Netzes
+- `scripts/ui/` – Seitenleisten, Overlays
+- `tests/run_tests.gd` – Headless-Tests
+
+## Tests
+
+```bash
+godot --headless --path . --script res://tests/run_tests.gd
+```
+
+## Screenshots (für Entwicklung)
+
+```bash
+godot --path . -- --shot=$PWD/shots/x.png --scenario=play --mode=0 --hours=6
+```
+
+Szenarien: `start`, `play`, `upgrade`, `build` (`--tool=wind --lon= --lat=`), optional `--drag=<Ort>`.
+
+## Web-Export
+
+Braucht die Godot-Export-Templates 4.8 (Editor → Export → Templates verwalten). Danach:
+
+```bash
+godot --headless --path . --export-release "Web" build/web/index.html
+```
+
+Der Export läuft ohne Threads, damit er auf einfachem Hosting (z. B. GitHub Pages) funktioniert.

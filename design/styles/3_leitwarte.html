@@ -1,0 +1,533 @@
+<!DOCTYPE html>
+<html lang="de">
+<head>
+<meta charset="utf-8">
+<title>Energiewende – Stil 3: Leitwarte</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Chakra+Petch:wght@400;500;600&family=Share+Tech+Mono&display=block" rel="stylesheet">
+<style>
+  :root {
+    --bg: #0a0e13; --panel: #0f151c; --edge: #26323e; --edge-hi: #364656;
+    --text: #c9d6e2; --soft: #8394a6; --faint: #56677a;
+    --green: #2ee07f; --coal: #b98a62; --storage: #a98bff; --red: #ff4545; --amber: #ffb020; --cyan: #3ad1e6;
+  }
+  html, body { margin: 0; padding: 0; background: var(--bg); }
+  body { width: 1280px; height: 720px; overflow: hidden; position: relative; font-family: "Chakra Petch", sans-serif; color: var(--text); }
+  canvas { position: absolute; left: 0; top: 0; width: 1280px; height: 720px; }
+  .box { position: absolute; background: linear-gradient(#111922, #0d131a); border: 1px solid var(--edge); border-radius: 4px; box-shadow: inset 0 1px 0 rgba(255,255,255,.04), 0 6px 18px rgba(0,0,0,.5); }
+  .cap { font-size: 10px; letter-spacing: .2em; color: var(--faint); text-transform: uppercase; font-weight: 500; }
+  .mono { font-family: "Share Tech Mono", monospace; }
+  #panel { left: 12px; top: 12px; width: 186px; height: 694px; padding: 12px; box-sizing: border-box; }
+  .clock { margin-top: 8px; padding: 8px 10px; background: #070a0e; border: 1px solid var(--edge); border-radius: 3px; }
+  .clock .d { font-size: 12px; color: var(--soft); letter-spacing: .12em; display: flex; justify-content: space-between; }
+  .clock .t { font-family: "Share Tech Mono", monospace; font-size: 30px; color: var(--text); line-height: 1.1; letter-spacing: .04em; display: flex; align-items: center; justify-content: space-between; }
+  .clock .t span.n { font-size: 11px; font-family: "Chakra Petch"; letter-spacing: .16em; color: var(--cyan); }
+  .stat { display: grid; grid-template-columns: 40px 1fr 36px; align-items: center; gap: 8px; margin-top: 8px; font-size: 11px; color: var(--soft); letter-spacing: .1em; }
+  .led { display: flex; gap: 2px; height: 7px; }
+  .led i { flex: 1; background: #18222c; border-radius: 1px; }
+  .stat b { font-family: "Share Tech Mono"; font-weight: 400; text-align: right; color: var(--text); font-size: 12px; }
+  .tools { margin-top: 16px; }
+  .key { display: grid; grid-template-columns: 24px 1fr 28px; align-items: center; gap: 8px; height: 34px; margin-bottom: 5px; padding: 0 8px 0 6px; border: 1px solid var(--edge); border-radius: 3px; background: #0b1016; font-size: 12.5px; font-weight: 500; letter-spacing: .03em; }
+  .key .k { width: 22px; height: 22px; border-radius: 3px; display: grid; place-items: center; font-family: "Share Tech Mono"; font-size: 13px; color: var(--soft); background: #151e27; border: 1px solid var(--edge-hi); }
+  .key .c { font-family: "Share Tech Mono"; text-align: right; color: var(--text); font-size: 13px; }
+  .key.sel { border-color: var(--cyan); box-shadow: 0 0 0 1px rgba(58,209,230,.25), inset 0 0 14px rgba(58,209,230,.12); }
+  .key.sel .k { color: #061015; background: var(--cyan); border-color: var(--cyan); }
+  .key.empty { color: var(--faint); }
+  .key.empty .c { color: var(--faint); }
+  #bal { left: 336px; top: 12px; width: 572px; height: 70px; padding: 9px 12px 0; box-sizing: border-box; }
+  .row { display: flex; justify-content: space-between; align-items: center; }
+  .alarm { font-size: 12px; font-weight: 600; color: var(--red); letter-spacing: .02em; display: flex; align-items: center; gap: 7px; padding: 1px 8px 1px 6px; border: 1px solid rgba(255,69,69,.7); background: rgba(255,69,69,.1); border-radius: 2px; }
+  .alarm svg { width: 12px; height: 11px; }
+  .graph { position: relative; display: flex; gap: 2px; height: 12px; margin-top: 7px; }
+  .graph i { flex: 1; border-radius: 1px; }
+  .needle { position: absolute; top: -4px; bottom: -4px; width: 2px; margin-left: -1px; background: #fff; box-shadow: 0 0 6px rgba(255,255,255,.7); }
+  .legend { display: flex; gap: 14px; margin-top: 6px; font-size: 10.5px; color: var(--soft); letter-spacing: .06em; }
+  .legend b { font-family: "Share Tech Mono"; font-weight: 400; color: var(--text); font-size: 11.5px; }
+  .legend .sw { display: inline-block; width: 7px; height: 7px; border-radius: 1px; margin-right: 5px; vertical-align: 0; }
+</style>
+</head>
+<body>
+<canvas id="c"></canvas>
+<div id="panel" class="box"></div>
+<div id="bal" class="box"></div>
+<script>
+// ---------------------------------------------------------------------------
+// Shared mockup core: the real game state (exported from Godot) plus the
+// derived "what to show" rules of the calm default view. Styles only draw.
+// ---------------------------------------------------------------------------
+const SCENE = {"lines":[{"a":1,"b":3,"capacity":7.8,"flow_a_to_b":7.2,"flow_coal":7.2,"flow_green":0,"flow_storage":0,"load":0.92,"path":[[455,400],[489.4,365.6],[490.3,365.6]],"size":"big"},{"a":2,"b":4,"capacity":7.6,"flow_a_to_b":4.2,"flow_coal":4.2,"flow_green":0,"flow_storage":0,"load":0.55,"path":[[853.2,354.4],[805.3,306.5],[805.3,282.4]],"size":"big"},{"a":7,"b":9,"capacity":7.2,"flow_a_to_b":5.4,"flow_coal":0,"flow_green":5.4,"flow_storage":0,"load":0.74,"path":[[492.8,140],[533.1,180.3],[533.1,292]],"size":"big"},{"a":8,"b":9,"capacity":3.6,"flow_a_to_b":0.2,"flow_coal":0,"flow_green":0.2,"flow_storage":0,"load":0.07,"path":[[548.2,200],[533.1,215.1],[533.1,292]],"size":"small"},{"a":9,"b":3,"capacity":7.6,"flow_a_to_b":2.8,"flow_coal":-2.8,"flow_green":5.6,"flow_storage":0,"load":0.37,"path":[[533.1,292],[490.3,334.8],[490.3,365.6]],"size":"big"},{"a":10,"b":3,"capacity":3.6,"flow_a_to_b":-3.5,"flow_coal":-3.5,"flow_green":0,"flow_storage":0,"load":0.96,"path":[[502.9,440],[490.3,427.4],[490.3,365.6]],"size":"small"},{"a":11,"b":3,"capacity":3.9,"flow_a_to_b":0,"flow_coal":0,"flow_green":0,"flow_storage":0,"load":0,"path":[[515.5,384],[497.1,365.6],[490.3,365.6]],"size":"small"},{"a":17,"b":9,"capacity":3.6,"flow_a_to_b":-2.8,"flow_coal":-2.8,"flow_green":0,"flow_storage":0,"load":0.78,"path":[[620.3,294.4],[617.9,292],[533.1,292]],"size":"small"},{"a":19,"b":8,"capacity":3.6,"flow_a_to_b":-3.6,"flow_coal":0,"flow_green":-3.6,"flow_storage":0,"load":1,"path":[[633.9,200],[633.9,200],[548.2,200]],"size":"small"},{"a":21,"b":10,"capacity":3.6,"flow_a_to_b":-3.5,"flow_coal":-3.5,"flow_green":0,"flow_storage":0,"load":0.96,"path":[[567.4,475.2],[532.2,440],[502.9,440]],"size":"small"}],"map":{"mountains":[{"name":"Alpen","poly":[[623.8,668],[664.2,671.2],[699.4,671.2],[734.7,660],[775,660],[790.2,680],[780.1,708],[684.3,716],[633.9,716],[618.8,688]]},{"name":"Schwarzwald","poly":[[551.8,620],[550.7,602.6],[547.6,588.7],[543.1,581],[538.2,581],[533.8,588.7],[530.7,602.6],[529.6,620],[530.7,637.4],[533.8,651.3],[538.2,659],[543.1,659],[547.6,651.3],[550.7,637.4]]},{"name":"Harz","poly":[[687.8,344],[685.8,339.1],[679.9,335.2],[671.4,333.1],[662,333.1],[653.5,335.2],[647.6,339.1],[645.5,344],[647.6,348.9],[653.5,352.8],[662,354.9],[671.4,354.9],[679.9,352.8],[685.8,348.9]]},{"name":"Thüringer Wald","poly":[[694.4,432],[692.2,427.8],[685.9,424.5],[676.8,422.6],[666.7,422.6],[657.6,424.5],[651.3,427.8],[649,432],[651.3,436.2],[657.6,439.5],[666.7,441.4],[676.8,441.4],[685.9,439.5],[692.2,436.2]]},{"name":"Erzgebirge","poly":[[820.4,434.4],[816.9,430.6],[807.1,427.5],[793,425.8],[777.3,425.8],[763.1,427.5],[753.3,430.6],[749.8,434.4],[753.3,438.2],[763.1,441.3],[777.3,443],[793,443],[807.1,441.3],[816.9,438.2]]},{"name":"Bayerischer Wald","poly":[[812.8,560],[810.8,553.1],[805.2,547.5],[797.2,544.4],[788.2,544.4],[780.1,547.5],[774.5,553.1],[772.5,560],[774.5,566.9],[780.1,572.5],[788.2,575.6],[797.2,575.6],[805.2,572.5],[810.8,566.9]]}],"outline":[[492.8,224],[480.2,204],[507.9,186.4],[535.6,196],[560.8,173.6],[581,160],[564.4,128],[568.4,92],[606.2,98.4],[633.9,116],[676.8,130.4],[679.3,165.6],[709.5,160],[739.8,148],[785.1,128],[807.8,112],[845.6,168],[855.7,220],[865.8,276],[870.8,324],[885.9,380],[875.8,416],[850.6,412],[830.5,424],[782.6,452],[744.8,460],[759.9,500],[780.1,536],[825.4,580],[785.1,620],[785.1,684],[744.8,668],[684.3,692],[644,700],[613.8,680],[563.4,668],[513,676],[510.4,636],[543.2,568],[482.7,552],[452.5,524],[437.4,476],[447.4,444],[432.3,424],[437.4,388],[429.8,340],[472.6,316],[485.2,276]],"rivers":[[[513,677.6],[510.4,636],[543.2,568],[555.8,524],[546.7,484],[513,455.2],[482.7,408.8],[470.1,372],[439.9,336],[412.2,328]],[[848.1,416],[822.4,400],[767.5,334.4],[727.2,320],[717.1,256],[681.8,216],[633.9,200],[583.5,176],[568.4,168]],[[558.3,648],[603.7,632],[633.9,608],[704.5,584],[739.8,562.4],[785.1,576],[807.8,598.4],[845.6,620]],[[546.7,484],[578.5,476],[628.9,500],[664.2,484],[704.5,476]]],"seas":[[[306.3,-12],[545.7,-12],[548.2,92],[560.8,124],[570.9,168],[543.2,208],[492.8,228],[442.4,220],[306.3,220]],[[664.2,-12],[961.5,-12],[961.5,156],[848.1,176],[800.2,156],[734.7,160],[684.3,176],[669.2,164],[641.5,136],[631.4,104],[669.2,68],[654.1,-12]]],"zones":[{"center":[482.7,136],"factor":1.7,"kind":"wind","name":"Nordsee offshore","radius":58},{"center":[805.3,96],"factor":1.5,"kind":"wind","name":"Ostsee offshore","radius":34},{"center":[598.6,144],"factor":1.35,"kind":"wind","name":"Küste Schleswig-Holstein","radius":50},{"center":[528.1,224],"factor":1.3,"kind":"wind","name":"Küste Niedersachsen","radius":46},{"center":[785.1,216],"factor":1.15,"kind":"wind","name":"Uckermark","radius":50},{"center":[719.6,600],"factor":1.35,"kind":"solar","name":"Bayern Süd","radius":70},{"center":[563.4,584],"factor":1.3,"kind":"solar","name":"Oberrhein","radius":48},{"center":[815.4,324],"factor":1.15,"kind":"solar","name":"Brandenburg","radius":44}]},"nodes":[{"available":9,"blackout_timer":0,"curtailed":0,"delivered":0,"demand":0,"id":1,"kind":"coal","label_side":"left","name":"Rheinisches Revier","pos":[455,400],"produced":7.2,"radius":12,"served_ratio":1,"stored":0},{"available":9,"blackout_timer":0,"curtailed":0,"delivered":0,"demand":0,"id":2,"kind":"coal","label_side":"below","name":"Lausitz","pos":[853.2,354.4],"produced":4.2,"radius":12,"served_ratio":1,"stored":0},{"available":0,"blackout_timer":0,"curtailed":0,"delivered":6.5,"demand":6.5,"id":3,"kind":"industry","label_side":"right","name":"Rhein-Ruhr","pos":[490.3,365.6],"produced":0,"radius":15.6,"served_ratio":1,"stored":0},{"available":0,"blackout_timer":0,"curtailed":0,"delivered":4.2,"demand":4.2,"id":4,"kind":"housing","label_side":"left","name":"Berlin","pos":[805.3,282.4],"produced":0,"radius":11.9,"served_ratio":1,"stored":0},{"available":5.4,"blackout_timer":0,"curtailed":0,"delivered":0,"demand":0,"id":7,"kind":"wind","label_side":"below","name":"Windpark","pos":[492.8,140],"produced":5.4,"radius":10,"served_ratio":1,"stored":0},{"available":3.9,"blackout_timer":0,"curtailed":0,"delivered":0,"demand":0,"id":8,"kind":"wind","label_side":"below","name":"Windpark","pos":[548.2,200],"produced":3.9,"radius":10,"served_ratio":1,"stored":0},{"available":0,"blackout_timer":0,"curtailed":0,"delivered":0,"demand":0,"id":9,"kind":"hub","label_side":"below","name":"Umspannwerk","pos":[533.1,292],"produced":0,"radius":6,"served_ratio":1,"stored":0},{"available":0,"blackout_timer":0,"curtailed":0,"delivered":0,"demand":0,"id":10,"kind":"solar","label_side":"below","name":"Solarpark","pos":[502.9,440],"produced":0,"radius":10,"served_ratio":1,"stored":0},{"available":0,"blackout_timer":0,"curtailed":0,"delivered":0,"demand":0,"id":11,"kind":"battery","label_side":"below","name":"Speicher","pos":[515.5,384],"produced":0,"radius":9,"served_ratio":1,"stored":0},{"available":0,"blackout_timer":0,"curtailed":0,"delivered":2.8,"demand":2.8,"id":17,"kind":"housing","label_side":"below","name":"Hannover","pos":[620.3,294.4],"produced":0,"radius":10.6,"served_ratio":1,"stored":0},{"available":0,"blackout_timer":0.05,"curtailed":0,"delivered":3.6,"demand":4.2,"id":19,"kind":"housing","label_side":"below","name":"Hamburg","pos":[633.9,200],"produced":0,"radius":11.9,"served_ratio":0.86,"stored":0},{"available":0,"blackout_timer":0,"curtailed":0,"delivered":3.5,"demand":3.5,"id":21,"kind":"housing","label_side":"right","name":"Rhein-Main","pos":[567.4,475.2],"produced":0,"radius":11.25,"served_ratio":1,"stored":0}],"summary":{"co2_share":0.106669492336583,"coal_reserve":6.61459398854782,"curtailed":0,"day":2,"green_share":0.635485741865641,"hour":21,"inventory":{"battery":0,"buerger_pv":0,"hub":0,"line_big":1,"line_small":1,"solar":1,"wind":1},"mode":"tokens","money":0,"now_coal":11.3854060114522,"now_demand":21.205625,"now_green":9.23036438112595,"now_storage":0,"now_unserved":0.589854607421875,"sun":0,"tools":["Kleine Trasse","HGÜ-Trasse (groß)","Windpark","Solarpark","Speicher","Umspannwerk","Bürger-PV","Abreißen"],"wind":0.632688061892986},"viewport":[1280,720]};
+// scene_day.json's upcoming entry is Hannover, which is already built in this
+// scene, so the ghost uses the next unbuilt tier-1 site (Chemiedreieck),
+// projected with the game's own lon/lat projection (geo.gd).
+const UPCOMING = { name: "Chemiedreieck", kind: "industry", demand: 3.0 * 1.05, hours: 3, pos: [739.8, 376.0], label_side: "left" };
+const SERVED_RATIO = 0.97;   // Config.SERVED_RATIO
+const FULL_LOAD = 0.97;      // world_view.gd: line counts as full from here
+const NODES = {};
+SCENE.nodes.forEach(n => { NODES[n.id] = n; });
+const SUM = SCENE.summary;
+const MAP = SCENE.map;
+const f1 = v => (Math.round(v * 10) / 10).toFixed(1);
+const isConsumer = n => n.kind === "industry" || n.kind === "housing";
+const isShort = n => isConsumer(n) && n.served_ratio < SERVED_RATIO;
+const isOffshore = z => /offshore/i.test(z.name);
+const lerp = (a, b, t) => a + (b - a) * t;
+const clamp = (v, a, b) => Math.max(a, Math.min(b, v));
+
+// --- geometry ---------------------------------------------------------------
+function dedupe(path) {
+  const out = [];
+  for (const p of path) {
+    const q = out[out.length - 1];
+    if (!q || Math.hypot(p[0] - q[0], p[1] - q[1]) > 0.5) out.push([p[0], p[1]]);
+  }
+  return out;
+}
+function pathLength(path) {
+  let L = 0;
+  for (let i = 0; i < path.length - 1; i++) L += Math.hypot(path[i + 1][0] - path[i][0], path[i + 1][1] - path[i][1]);
+  return L;
+}
+function pointAlong(path, dist) {
+  for (let i = 0; i < path.length - 1; i++) {
+    const a = path[i], b = path[i + 1];
+    const l = Math.hypot(b[0] - a[0], b[1] - a[1]);
+    if (dist <= l || i === path.length - 2) {
+      const t = clamp(dist / Math.max(l, 0.001), 0, 1);
+      return { x: lerp(a[0], b[0], t), y: lerp(a[1], b[1], t), ang: Math.atan2(b[1] - a[1], b[0] - a[0]) };
+    }
+    dist -= l;
+  }
+  const p = path[path.length - 1];
+  return { x: p[0], y: p[1], ang: 0 };
+}
+function centroid(poly) {
+  let x = 0, y = 0;
+  poly.forEach(p => { x += p[0]; y += p[1]; });
+  return [x / poly.length, y / poly.length];
+}
+function intersect(a1, a2, b1, b2) {
+  const d1x = a2[0] - a1[0], d1y = a2[1] - a1[1], d2x = b2[0] - b1[0], d2y = b2[1] - b1[1];
+  const den = d1x * d2y - d1y * d2x;
+  if (Math.abs(den) < 1e-6) return null;
+  const t = ((b1[0] - a1[0]) * d2y - (b1[1] - a1[1]) * d2x) / den;
+  return [a1[0] + d1x * t, a1[1] + d1y * t];
+}
+
+// Lines that run on top of each other (same corridor) are drawn side by side
+// like parallel metro lines, so a small line is never hidden under a big one.
+function buildDrawnPaths(widthOf, gap) {
+  const raw = SCENE.lines.map(l => dedupe(l.path));
+  const out = [];
+  raw.forEach((pts, i) => {
+    const offs = [];
+    const c = centroid(pts);
+    for (let k = 0; k < pts.length - 1; k++) {
+      const a = pts[k], b = pts[k + 1];
+      const len = Math.hypot(b[0] - a[0], b[1] - a[1]);
+      const dx = (b[0] - a[0]) / len, dy = (b[1] - a[1]) / len;
+      let off = 0;
+      for (let j = 0; j < i; j++) {
+        const q = raw[j];
+        for (let m = 0; m < q.length - 1; m++) {
+          const u = q[m], v = q[m + 1];
+          const ul = Math.hypot(v[0] - u[0], v[1] - u[1]);
+          const ex = (v[0] - u[0]) / ul, ey = (v[1] - u[1]) / ul;
+          if (Math.abs(dx * ey - dy * ex) > 0.02) continue;              // not parallel
+          if (Math.abs((a[0] - u[0]) * ey - (a[1] - u[1]) * ex) > 1) continue; // not colinear
+          const t0 = (a[0] - u[0]) * ex + (a[1] - u[1]) * ey, t1 = (b[0] - u[0]) * ex + (b[1] - u[1]) * ey;
+          const ov = Math.min(Math.max(t0, t1), ul) - Math.max(Math.min(t0, t1), 0);
+          if (ov > 4) off = Math.max(off, (widthOf(SCENE.lines[i]) + widthOf(SCENE.lines[j])) / 2 + gap);
+        }
+      }
+      if (off > 0) {
+        const nx = -dy, ny = dx;
+        const mx = (a[0] + b[0]) / 2, my = (a[1] + b[1]) / 2;
+        const side = Math.sign(nx * (c[0] - mx) + ny * (c[1] - my)) || 1;
+        off *= side;
+      }
+      offs.push(off);
+    }
+    if (offs.every(o => o === 0)) { out.push(pts); return; }
+    const segs = [];
+    for (let k = 0; k < pts.length - 1; k++) {
+      const a = pts[k], b = pts[k + 1];
+      const len = Math.hypot(b[0] - a[0], b[1] - a[1]);
+      const nx = -(b[1] - a[1]) / len, ny = (b[0] - a[0]) / len, o = offs[k];
+      segs.push([[a[0] + nx * o, a[1] + ny * o], [b[0] + nx * o, b[1] + ny * o], o]);
+    }
+    const res = [pts[0]];
+    for (let k = 0; k < segs.length; k++) {
+      if (k === 0) {
+        if (segs[0][2] !== 0) { // leave the node with a 45° jog
+          const s = segs[0], l = Math.hypot(s[1][0] - s[0][0], s[1][1] - s[0][1]), o = Math.abs(s[2]);
+          res.push([s[0][0] + (s[1][0] - s[0][0]) / l * o, s[0][1] + (s[1][1] - s[0][1]) / l * o]);
+        }
+        continue;
+      }
+      const p = intersect(segs[k - 1][0], segs[k - 1][1], segs[k][0], segs[k][1]);
+      res.push(p || segs[k][0]);
+    }
+    const s = segs[segs.length - 1];
+    if (s[2] !== 0) {
+      const l = Math.hypot(s[1][0] - s[0][0], s[1][1] - s[0][1]), o = Math.abs(s[2]);
+      res.push([s[1][0] - (s[1][0] - s[0][0]) / l * o, s[1][1] - (s[1][1] - s[0][1]) / l * o]);
+    }
+    res.push(pts[pts.length - 1]);
+    out.push(res);
+  });
+  return out;
+}
+
+// Static flow dots: same spacing and colour mix rule as world_view.gd.
+function flowDots(line, path, spacingScale, phase) {
+  const f = line.flow_a_to_b;
+  if (Math.abs(f) < 0.05) return [];
+  const dir = Math.sign(f);
+  const load = clamp(line.load, 0, 1);
+  const total = pathLength(path);
+  const spacing = lerp(46, 15, load) * (spacingScale || 1);
+  const comps = [Math.max(0, line.flow_green * dir), Math.max(0, line.flow_storage * dir), Math.max(0, line.flow_coal * dir)];
+  const ct = comps[0] + comps[1] + comps[2];
+  const names = ["green", "storage", "coal"];
+  const dots = [];
+  let k = 0;
+  for (let d = spacing * (phase == null ? 0.5 : phase); d < total - 2; d += spacing, k++) {
+    const along = dir > 0 ? d : total - d;
+    const p = pointAlong(path, along);
+    const pick = ((k * 0.618034) % 1) * ct;
+    let acc = 0, col = "coal";
+    for (let s = 0; s < 3; s++) { acc += comps[s]; if (pick <= acc) { col = names[s]; break; } }
+    dots.push({ x: p.x, y: p.y, ang: p.ang + (dir < 0 ? Math.PI : 0), col });
+  }
+  return dots;
+}
+
+// --- calm default view: what text is shown ---------------------------------
+// Names for consumers and coal plants; a red number only where an area is
+// short; producers/hubs stay unlabelled (hover / Tab would show numbers).
+function labelRows(n) {
+  if (isConsumer(n)) {
+    const rows = [];
+    if (isShort(n)) rows.push({ text: f1(n.delivered) + " / " + f1(n.demand) + " GW", bad: true });
+    rows.push({ text: n.name, bad: false });
+    return rows;
+  }
+  if (n.kind === "coal") return [{ text: n.name, bad: false }];
+  if ((n.kind === "wind" || n.kind === "solar") && n.curtailed > 0.1)
+    return [{ text: "+" + f1(n.curtailed) + " abgeregelt", bad: false }];
+  return [];
+}
+// Full lines get a "flow / capacity" pill, set off the line toward the
+// producer end so it never sits on a consumer's own number.
+function fullLines(paths) {
+  const out = [];
+  SCENE.lines.forEach((l, i) => {
+    if (l.load < FULL_LOAD) return;
+    const p = paths[i], L = pathLength(p), mid = pointAlong(p, L / 2);
+    let nx = -Math.sin(mid.ang), ny = Math.cos(mid.ang);
+    if (ny > 0 || (Math.abs(ny) < 0.01 && nx > 0)) { nx = -nx; ny = -ny; } // point up
+    const a = NODES[l.a], b = NODES[l.b];
+    const prod = isConsumer(a) ? b : a;
+    const tx = prod.pos[0] - mid.x, ty = prod.pos[1] - mid.y, tl = Math.hypot(tx, ty) || 1;
+    out.push({ line: l, x: mid.x, y: mid.y, nx, ny, sx: tx / tl, sy: ty / tl,
+      text: f1(Math.abs(l.flow_a_to_b)) + " / " + f1(l.capacity) + " GW" });
+  });
+  return out;
+}
+
+// --- HUD data ---------------------------------------------------------------
+function balance() {
+  const b = { green: SUM.now_green, storage: SUM.now_storage, coal: SUM.now_coal, missing: SUM.now_unserved,
+    reserve: SUM.coal_reserve, curtailed: SUM.curtailed, demand: SUM.now_demand };
+  b.total = Math.max(0.01, b.demand + b.reserve + b.curtailed);
+  const unused = b.reserve + b.curtailed;
+  if (b.missing <= 0.05) b.diag = { text: "Alles versorgt", bad: false };
+  else if (unused > 0.3) b.diag = { text: "−" + f1(b.missing) + " GW: Strom wäre da, Trassen fehlen", bad: true };
+  else b.diag = { text: "−" + f1(b.missing) + " GW: zu wenig Kraftwerke", bad: true };
+  b.parts = [["green", b.green], ["storage", b.storage], ["coal", b.coal], ["missing", b.missing], ["reserve", b.reserve], ["curtailed", b.curtailed]];
+  return b;
+}
+const TOOL_KEYS = ["line_small", "line_big", "wind", "solar", "battery", "hub", "buerger_pv", null];
+const TOOL_SHORT = ["Kleine Trasse", "HGÜ-Trasse", "Windpark", "Solarpark", "Speicher", "Umspannwerk", "Bürger-PV", "Abreißen"];
+function tools() {
+  return SUM.tools.map((name, i) => ({ key: i + 1, name, short: TOOL_SHORT[i], id: TOOL_KEYS[i],
+    count: TOOL_KEYS[i] ? SUM.inventory[TOOL_KEYS[i]] : null, selected: i === 0 }));
+}
+function hh(h) { const H = Math.floor(h), M = Math.round((h - H) * 60); return String(H).padStart(2, "0") + ":" + String(M).padStart(2, "0"); }
+const HUD = { day: "Tag " + SUM.day + " / 7", time: hh(SUM.hour), isNight: SUM.sun <= 0,
+  co2: Math.round(SUM.co2_share * 100), green: Math.round(SUM.green_share * 100) };
+
+
+// ---------------------------------------------------------------------------
+// Style 3: Leitwarte. A grid operator's mimic board at night: the normal
+// state stays grey (ISA-101 idea), colour is spent on flow and on alarms.
+// ---------------------------------------------------------------------------
+const C = {
+  bg: "#0a0e13", out: "#0c1117", sea: "#070c12", land: "#111921", landDot: "#1a2530", border: "#3a4d5e",
+  river: "#1c3b55", mount: "#151e27", mountEdge: "#2b3947",
+  ink: "#c5d2de", inkSoft: "#8394a6", faint: "#56677a", unlit: "#1b2631",
+  lineSmall: "#5d7083", lineBig: "#8ea3b6",
+  green: "#2ee07f", coal: "#b98a62", storage: "#a98bff", red: "#ff4545", amber: "#ffb020", cyan: "#3ad1e6",
+  windDot: [46, 190, 190], solarDot: [230, 180, 60],
+};
+const LBL = '"Chakra Petch", sans-serif', MONO = '"Share Tech Mono", monospace';
+const cv = document.getElementById("c");
+const dpr = Math.max(1, window.devicePixelRatio || 1);
+cv.width = 1280 * dpr; cv.height = 720 * dpr;
+const g = cv.getContext("2d");
+g.scale(dpr, dpr);
+g.lineJoin = "round"; g.lineCap = "round";
+
+const PATHS = buildDrawnPaths(l => (l.size === "big" ? 7 : 3), 4);
+const ringR = n => n.radius + 7;
+const outerR = n => isConsumer(n) ? ringR(n) + (n.blackout_timer > 0.005 ? 8 : 3) : n.kind === "coal" ? ringR(n) + 3 : n.radius + 3;
+
+function polyPath(poly, close) { g.beginPath(); poly.forEach((p, i) => (i ? g.lineTo(p[0], p[1]) : g.moveTo(p[0], p[1]))); if (close) g.closePath(); }
+function inPoly(x, y, pts) {
+  let ins = false;
+  for (let i = 0, j = pts.length - 1; i < pts.length; j = i++) {
+    const a = pts[i], b = pts[j];
+    if ((a[1] > y) !== (b[1] > y) && x < (b[0] - a[0]) * (y - a[1]) / (b[1] - a[1]) + a[0]) ins = !ins;
+  }
+  return ins;
+}
+
+function drawMap() {
+  g.fillStyle = C.out; g.fillRect(0, 0, 1280, 720);
+  // console vignette
+  const v = g.createRadialGradient(640, 380, 200, 640, 380, 820);
+  v.addColorStop(0, "rgba(0,0,0,0)"); v.addColorStop(1, "rgba(0,0,0,0.55)");
+  MAP.seas.forEach(s => { polyPath(s, true); g.fillStyle = C.sea; g.fill(); });
+  polyPath(MAP.outline, true); g.fillStyle = C.land; g.fill();
+  // LED dot matrix; inside potential zones the dots glow faintly in zone colour
+  const step = 8;
+  for (let y = 4; y < 720; y += step) for (let x = 4; x < 1280; x += step) {
+    const onLand = inPoly(x, y, MAP.outline);
+    const onSea = !onLand && MAP.seas.some(s => inPoly(x, y, s));
+    if (!onLand && !onSea) continue;
+    let col = onLand ? "rgba(36,50,64,0.9)" : "rgba(22,36,50,0.8)", rad = 1;
+    for (const z of MAP.zones) {
+      if (isOffshore(z) === onLand) continue;
+      const d = Math.hypot(x - z.center[0], y - z.center[1]) / z.radius;
+      if (d < 1) {
+        const a = d < 0.56 ? 0.55 : d < 0.78 ? 0.38 : 0.22, c = z.kind === "wind" ? C.windDot : C.solarDot;
+        col = `rgba(${c[0]},${c[1]},${c[2]},${a})`; rad = 1.3; break;
+      }
+    }
+    g.fillStyle = col; g.fillRect(x - rad, y - rad, rad * 2, rad * 2);
+  }
+  g.strokeStyle = C.river; g.lineWidth = 1.6;
+  MAP.rivers.forEach(r => { polyPath(r, false); g.stroke(); });
+  MAP.mountains.forEach(m => {
+    polyPath(m.poly, true); g.fillStyle = C.mount; g.fill(); g.strokeStyle = C.mountEdge; g.lineWidth = 1; g.stroke();
+    const c = centroid(m.poly);
+    g.strokeStyle = "#3d4e5f"; g.lineWidth = 1.2; g.beginPath();
+    [-8, 0, 8].forEach(dx => { g.moveTo(c[0] + dx - 4, c[1] + 3); g.lineTo(c[0] + dx, c[1] - 3); g.lineTo(c[0] + dx + 4, c[1] + 3); });
+    g.stroke();
+  });
+  polyPath(MAP.outline, true); g.strokeStyle = C.border; g.lineWidth = 1.3; g.stroke();
+  g.fillStyle = v; g.fillRect(0, 0, 1280, 720);
+}
+
+function stroke(p, w, col) { g.strokeStyle = col; g.lineWidth = w; polyPath(p, false); g.stroke(); }
+function drawLines() {
+  SCENE.lines.forEach((l, i) => {
+    const p = PATHS[i], full = l.load >= FULL_LOAD;
+    if (l.size === "big") { stroke(p, 7, full ? C.red : C.lineBig); stroke(p, 2.2, C.bg); }
+    else stroke(p, 3, full ? C.red : C.lineSmall);
+    if (full) { g.save(); g.shadowColor = C.red; g.shadowBlur = 12; stroke(p, l.size === "big" ? 7 : 3, "rgba(255,69,69,0.85)"); g.restore(); }
+  });
+  // flow as short lit capsules, renewable ones glow
+  SCENE.lines.forEach((l, i) => {
+    flowDots(l, PATHS[i], 0.9).forEach(d => {
+      const col = d.col === "green" ? C.green : d.col === "storage" ? C.storage : C.coal;
+      g.save(); g.translate(d.x, d.y); g.rotate(d.ang);
+      if (d.col !== "coal") { g.shadowColor = col; g.shadowBlur = 8; }
+      g.fillStyle = col;
+      const len = l.size === "big" ? 6 : 5, th = l.size === "big" ? 3 : 3;
+      g.beginPath(); g.roundRect(-len / 2, -th / 2, len, th, th / 2); g.fill();
+      g.restore();
+    });
+  });
+}
+
+function segRing(x, y, R, width, count, share, on, off, glow) {
+  const gap = 0.07, step = Math.PI * 2 / count, lit = share >= 1 ? count : Math.ceil(share * count - 1e-6);
+  g.lineCap = "butt"; g.lineWidth = width;
+  for (let k = 0; k < count; k++) {
+    const a0 = -Math.PI / 2 + k * step + gap / 2, a1 = a0 + step - gap;
+    const isOn = k < lit;
+    if (!isOn && !off) continue;
+    g.save();
+    if (isOn && glow) { g.shadowColor = on; g.shadowBlur = 6; }
+    g.strokeStyle = isOn ? on : off;
+    g.beginPath(); g.arc(x, y, R, a0, a1); g.stroke();
+    g.restore();
+  }
+  g.lineCap = "round";
+}
+
+function glyph(n) {
+  const [x, y] = n.pos, r = n.radius;
+  g.strokeStyle = C.ink; g.fillStyle = "#121a23"; g.lineWidth = 1.5;
+  switch (n.kind) {
+    case "industry": {
+      g.beginPath(); g.roundRect(x - r, y - r, r * 2, r * 2, 3); g.fill(); g.stroke();
+      const s = r * 0.6;
+      g.beginPath(); g.moveTo(x - s, y + s * 0.8); g.lineTo(x - s, y - s * 0.1);
+      for (let k = 0; k < 3; k++) { const x0 = x - s + k * (2 * s / 3); g.lineTo(x0 + 2 * s / 3, y - s * 0.7); g.lineTo(x0 + 2 * s / 3, y - s * 0.1); }
+      g.lineTo(x + s, y + s * 0.8); g.closePath(); g.stroke();
+      break;
+    }
+    case "housing": {
+      g.beginPath(); g.arc(x, y, r, 0, Math.PI * 2); g.fill(); g.stroke();
+      const s = r * 0.5;
+      g.beginPath(); g.moveTo(x - s, y + s); g.lineTo(x - s, y - s * 0.1); g.lineTo(x, y - s * 1.0); g.lineTo(x + s, y - s * 0.1); g.lineTo(x + s, y + s); g.closePath(); g.stroke();
+      g.fillStyle = C.amber; g.fillRect(x - 1.5, y + s * 0.2, 3, 3);
+      break;
+    }
+    case "coal": {
+      g.beginPath(); g.roundRect(x - r, y - r, r * 2, r * 2, 2); g.fill(); g.stroke();
+      g.beginPath(); g.moveTo(x - 6, y + 6); g.lineTo(x - 6, y - 1); g.lineTo(x + 2, y - 1); g.lineTo(x + 2, y + 6);
+      g.moveTo(x + 4, y + 6); g.lineTo(x + 4, y - 7); g.lineTo(x + 7, y - 7); g.lineTo(x + 7, y + 6); g.stroke();
+      break;
+    }
+    case "wind": {
+      g.beginPath(); g.arc(x, y, r, 0, Math.PI * 2); g.fill(); g.stroke();
+      g.beginPath();
+      for (let k = 0; k < 3; k++) { const a = -Math.PI / 2 + k * Math.PI * 2 / 3 + 0.3; g.moveTo(x, y); g.lineTo(x + Math.cos(a) * (r - 2.5), y + Math.sin(a) * (r - 2.5)); }
+      g.stroke();
+      break;
+    }
+    case "solar": {
+      g.globalAlpha = 0.5; // dark at night
+      g.beginPath(); g.rect(x - r, y - r * 0.7, r * 2, r * 1.4); g.fill(); g.stroke();
+      g.beginPath(); g.moveTo(x, y - r * 0.7); g.lineTo(x, y + r * 0.7); g.moveTo(x - r, y); g.lineTo(x + r, y); g.stroke();
+      g.globalAlpha = 1;
+      break;
+    }
+    case "battery": {
+      g.beginPath(); g.roundRect(x - r * 0.7, y - r, r * 1.4, r * 2, 2); g.fill(); g.stroke();
+      g.fillStyle = C.ink; g.fillRect(x - 2.5, y - r - 2.5, 5, 2.5);
+      g.strokeStyle = C.storage; g.beginPath(); g.moveTo(x - r * 0.4, y + r * 0.6); g.lineTo(x + r * 0.4, y + r * 0.6); g.stroke(); // empty: only the floor line
+      break;
+    }
+    case "hub": {
+      g.beginPath(); g.moveTo(x, y - 7); g.lineTo(x + 7, y); g.lineTo(x, y + 7); g.lineTo(x - 7, y); g.closePath(); g.fill(); g.stroke();
+      g.fillStyle = C.ink; g.fillRect(x - 1.5, y - 1.5, 3, 3);
+      break;
+    }
+  }
+}
+
+function drawNodes() {
+  SCENE.nodes.forEach(n => {
+    const [x, y] = n.pos;
+    if (isConsumer(n)) {
+      const ok = n.served_ratio >= SERVED_RATIO;
+      segRing(x, y, ringR(n), 3.5, 24, n.served_ratio, ok ? C.green : C.amber, C.unlit, true);
+      if (n.blackout_timer > 0.005) segRing(x, y, ringR(n) + 6, 2, 24, n.blackout_timer, C.red, "#2a1418", true);
+    } else if (n.kind === "coal") {
+      segRing(x, y, ringR(n), 3, 20, n.available > 0 ? n.produced / n.available : 0, C.coal, C.unlit, false);
+    }
+    glyph(n);
+  });
+}
+
+function alarmTag(text, cx, cy) {
+  g.font = "13px " + MONO;
+  const w = g.measureText(text).width + 30, h = 19;
+  g.save(); g.shadowColor = C.red; g.shadowBlur = 10;
+  g.fillStyle = "rgba(40,10,14,0.95)"; g.fillRect(cx - w / 2, cy - h / 2, w, h);
+  g.restore();
+  g.strokeStyle = C.red; g.lineWidth = 1.2; g.strokeRect(cx - w / 2 + 0.5, cy - h / 2 + 0.5, w - 1, h - 1);
+  // warning triangle: shape + colour + text, never colour alone
+  const tx = cx - w / 2 + 11;
+  g.fillStyle = C.red; g.beginPath(); g.moveTo(tx, cy - 5.5); g.lineTo(tx + 6, cy + 5); g.lineTo(tx - 6, cy + 5); g.closePath(); g.fill();
+  g.fillStyle = "#280a0e"; g.fillRect(tx - 0.8, cy - 2, 1.6, 4); g.fillRect(tx - 0.8, cy + 2.8, 1.6, 1.4);
+  g.fillStyle = "#ff8a8a"; g.textAlign = "left"; g.fillText(text, cx - w / 2 + 21, cy + 4.5);
+  return w;
+}
+function label(text, x, y, col, size, align) {
+  g.font = "500 " + size + "px " + LBL; g.textAlign = align;
+  g.lineWidth = 4; g.strokeStyle = "rgba(10,14,19,0.9)"; g.strokeText(text, x, y);
+  g.fillStyle = col; g.fillText(text, x, y); g.textAlign = "left";
+}
+function drawLabels() {
+  SCENE.nodes.forEach(n => {
+    const rows = labelRows(n);
+    if (!rows.length) return;
+    const [x, y] = n.pos, r = outerR(n) + 5;
+    let yy = 0;
+    rows.forEach((row, k) => {
+      const dy = 4 + (k - (rows.length - 1) / 2) * 16;
+      if (row.bad) {
+        // alarm tag directly under the node, the name below it
+        alarmTag(row.text, x, y + r + 9);
+        yy = 22;
+        return;
+      }
+      const t = row.text.toUpperCase(), col = isConsumer(n) ? C.ink : C.inkSoft;
+      if (n.label_side === "left") label(t, x - r, y + dy, col, 11, "right");
+      else if (n.label_side === "right") label(t, x + r, y + dy, col, 11, "left");
+      else label(t, x, y + r + 10 + yy, col, 11, "center");
+    });
+  });
+}
+function drawPills() {
+  fullLines(PATHS).forEach(f => {
+    const cx = f.x + f.nx * 40 - f.sx * 6, cy = f.y + f.ny * 40 - f.sy * 6;
+    g.strokeStyle = C.red; g.lineWidth = 1; g.setLineDash([2, 2]);
+    g.beginPath(); g.moveTo(cx, cy + 9); g.lineTo(f.x, f.y - 3); g.stroke(); g.setLineDash([]);
+    alarmTag(f.text, cx, cy);
+  });
+}
+function drawGhost() {
+  const [x, y] = UPCOMING.pos;
+  g.strokeStyle = C.cyan; g.globalAlpha = 0.8; g.lineWidth = 1.5; g.setLineDash([4, 4]);
+  g.beginPath(); g.roundRect(x - 13, y - 13, 26, 26, 3); g.stroke(); g.setLineDash([]); g.globalAlpha = 1;
+  label("BALD: " + UPCOMING.name.toUpperCase(), x - 22, y - 1, C.cyan, 11, "right");
+  g.font = "11px " + MONO; g.textAlign = "right"; g.fillStyle = C.inkSoft;
+  g.fillText("T−" + UPCOMING.hours + " H  ·  " + f1(UPCOMING.demand) + " GW", x - 22, y + 13); g.textAlign = "left";
+}
+
+// --- HUD ----------------------------------------------------------------------
+function ledRow(pct, col) {
+  const n = 14, lit = Math.round(pct / 100 * n);
+  return '<span class="led">' + Array.from({ length: n }, (_, i) => `<i style="background:${i < lit ? col : ""}"></i>`).join("") + "</span>";
+}
+function hud() {
+  document.getElementById("panel").innerHTML = `
+    <div class="cap">Energiewende · Netz DE</div>
+    <div class="clock">
+      <div class="d"><span>${HUD.day.toUpperCase()}</span><span>Modus A</span></div>
+      <div class="t">${HUD.time}<span class="n">☾ NACHT</span></div>
+    </div>
+    <div class="stat"><span>CO₂</span>${ledRow(HUD.co2, "var(--coal)")}<b>${HUD.co2}%</b></div>
+    <div class="stat"><span>ÖKO</span>${ledRow(HUD.green, "var(--green)")}<b>${HUD.green}%</b></div>
+    <div class="tools"><div class="cap" style="margin-bottom:8px">Bauen</div>
+    ${tools().map(t => `<div class="key${t.selected ? " sel" : ""}${t.count === 0 ? " empty" : ""}"><span class="k">${t.key}</span><span>${t.short}</span><span class="c">${t.count === null ? "" : "×" + t.count}</span></div>`).join("")}
+    </div>`;
+  const b = balance();
+  const N = 64, cols = { green: "#2ee07f", storage: "#a98bff", coal: "#b98a62", missing: "#ff4545", reserve: "#3a2c22", curtailed: "#123a26" };
+  const cells = [];
+  for (let i = 0; i < N; i++) {
+    const v = (i + 0.5) / N * b.total;
+    let acc = 0, c = "#18222c";
+    for (const [k, val] of b.parts) { acc += val; if (v <= acc) { c = cols[k]; break; } }
+    cells.push(`<i style="background:${c}${c === cols.green ? ";box-shadow:0 0 4px rgba(46,224,127,.5)" : c === cols.missing ? ";box-shadow:0 0 6px rgba(255,69,69,.8)" : ""}"></i>`);
+  }
+  const sw = c => `<span class="sw" style="background:${c}"></span>`;
+  document.getElementById("bal").innerHTML = `
+    <div class="row"><span class="cap">Deutschland jetzt</span>
+      <span class="alarm"><svg viewBox="0 0 12 11"><path d="M6 0 L12 11 H0 Z" fill="#ff4545"/><rect x="5.3" y="3.6" width="1.4" height="3.8" fill="#280a0e"/><rect x="5.3" y="8.3" width="1.4" height="1.3" fill="#280a0e"/></svg>${b.diag.text}</span></div>
+    <div class="graph">${cells.join("")}<span class="needle" style="left:${b.demand / b.total * 100}%"></span></div>
+    <div class="legend"><span>${sw(cols.green)}ÖKO <b>${f1(b.green)}</b></span><span>${sw(cols.coal)}KOHLE <b>${f1(b.coal)}</b></span><span>${sw(cols.missing)}FEHLT <b>${f1(b.missing)}</b></span><span>▮ BEDARF <b>${f1(b.demand)}</b> GW</span><span>${sw(cols.reserve)}RESERVE <b>${f1(b.reserve)}</b></span></div>`;
+}
+
+function render() { drawMap(); drawLines(); drawNodes(); drawPills(); drawLabels(); drawGhost(); hud(); }
+Promise.all(['500 11px "Chakra Petch"', '13px "Share Tech Mono"']).then(fs => Promise.all(fs.map(f => document.fonts.load(f)))).then(render, render);
+</script>
+</body>
+</html>
