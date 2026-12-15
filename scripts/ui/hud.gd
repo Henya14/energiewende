@@ -371,6 +371,7 @@ func _build_left() -> void:
 	build_row.add_child(build_l)
 	undo_button = Button.new()
 	undo_button.text = "Zurück (Z)"
+	undo_button.disabled = true # until a game runs and has something to undo
 	undo_button.focus_mode = Control.FOCUS_NONE
 	undo_button.add_theme_font_size_override("font_size", 12)
 	undo_button.custom_minimum_size = Vector2(0, 24)
