@@ -1,6 +1,8 @@
-## Scenery around the map board: a wind farm landscape. Rotors turn slowly and
-## the light runs its own calm day-night loop (Config.BG_CYCLE_SECONDS), not the
-## game clock: a full game day takes only a few minutes, which would be too busy.
+## Scenery around the map board: a wind farm landscape. In a game the light
+## follows the game clock (play-testing: with its own loop nobody could tell day
+## from night) and the rotors turn with the game's wind. Changes are eased over a
+## few seconds, so nothing jumps. Without a game (start screen) it runs its own
+## calm loop (Config.BG_CYCLE_SECONDS); "--bg" sets that loop's phase.
 extends Node2D
 
 const Config := preload("res://scripts/config.gd")
@@ -20,13 +22,22 @@ const LAYERS := [
 		"night": Color("151b2b"), "day": Color("6f8b78") },
 ]
 
+## Seconds over which light and wind follow a change (time constant).
+const EASE_SECONDS := 1.5
+
 var time := 0.0
-## Start a bit after noon of the scenery loop, so a new game begins in daylight.
+## Start a bit after noon of the scenery loop, so the start screen is in daylight.
 var phase_offset := 0.05
+## Set by main.gd. null = no game: own loop and a steady breeze.
+var sim = null
+
+var _light := 1.0
+var _wind := 0.5
+var _eased_sim = null
 
 var _stars: Array = [] # [pos, size, alpha]
 var _hills: Array = [] # PackedVector2Array per layer
-var _turbines: Array = [] # { pos, s, layer, angle, speed }
+var _turbines: Array = [] # { pos, s, layer, angle, blink, speed }
 
 func _ready() -> void:
 	var rng := RandomNumberGenerator.new()
@@ -45,19 +56,51 @@ func _ready() -> void:
 		for tx in L.xs:
 			var s: float = L.h / 150.0
 			_turbines.append({ "pos": Vector2(tx, _hill(L, tx) - L.h), "base": _hill(L, tx), "s": s, "layer": li,
-				"angle": rng.randf() * TAU, "speed": rng.randf_range(0.25, 0.45) * (1.0 if rng.randf() < 0.7 else 0.8) })
+				"angle": rng.randf() * TAU, "blink": rng.randf() * TAU, "speed": rng.randf_range(0.25, 0.45) * (1.0 if rng.randf() < 0.7 else 0.8) })
 
 func _hill(L: Dictionary, x: float) -> float:
 	return L.base + sin(x * 0.006 + L.base) * L.amp + sin(x * 0.017 + L.base * 0.3) * L.amp * 0.35
 
 func _process(delta: float) -> void:
 	time += delta
+	var light := menu_daylight()
+	var wind := 0.5
+	if sim != null:
+		light = game_daylight(sim.hour_of_day())
+		wind = sim.wind()
+	if sim != _eased_sim:
+		# A new game: take its light at once (the menu loop says nothing about it).
+		_eased_sim = sim
+		_light = light
+		_wind = wind
+	else:
+		var k := 1.0 - exp(-delta / EASE_SECONDS)
+		_light = lerpf(_light, light, k)
+		_wind = lerpf(_wind, wind, k)
+	var spin := rotor_speed(_wind)
+	for t in _turbines:
+		t.angle = fposmod(t.angle + delta * t.speed * spin, TAU)
 	queue_redraw()
 
-## 1 = full day, 0 = full night. Long calm plateaus, slow dawn and dusk.
+## 1 = full day, 0 = full night, eased.
 func daylight() -> float:
+	return _light
+
+## The start screen's own loop: long calm plateaus, slow dawn and dusk.
+func menu_daylight() -> float:
 	var p := fposmod(time / Config.BG_CYCLE_SECONDS + phase_offset, 1.0)
 	return smoothstep(-0.3, 0.3, cos(TAU * p))
+
+## Light at a game hour: 1 by day, 0 by night. Dawn and dusk take about two
+## and a half game hours around 6:00 and 18:00, when the sun (and solar power)
+## comes and goes. Shared with the board's night tint.
+static func game_daylight(h: float) -> float:
+	return smoothstep(4.8, 7.2, h) * (1.0 - smoothstep(16.8, 19.2, h))
+
+## Rotor speed factor for a wind value 0..1: still in a calm, about 1 at an
+## average breeze. Shared with the wind parks on the board.
+static func rotor_speed(wind: float) -> float:
+	return clampf((wind - 0.1) / 0.45, 0.0, 2.0)
 
 func _draw() -> void:
 	var day := daylight()
@@ -117,12 +160,12 @@ func _draw_turbine(t: Dictionary, hill_col: Color, day: float) -> void:
 	draw_colored_polygon(nacelle, col)
 	# Aviation light on top of the nacelle, drawn before the blades so a
 	# passing blade covers it, as on a real turbine.
-	var blink := 0.5 + 0.5 * sin(time * 2.2 + t.angle * 3.0)
+	var blink := 0.5 + 0.5 * sin(time * 2.2 + t.blink)
 	var a_light := blink * (0.2 + 0.8 * (1.0 - day))
 	var lp := p + Vector2(2 * s, -2.6 * s)
 	draw_circle(lp, 3.0 + s * 1.5, Color(1.0, 0.3, 0.24, 0.16 * a_light))
 	draw_circle(lp, 1.2 + s * 0.5, Color(1.0, 0.35, 0.28, a_light))
-	var spin: float = t.angle + time * t.speed
+	var spin: float = t.angle
 	var length := 52.0 * s
 	for b in 3:
 		var a := spin + b * TAU / 3.0
