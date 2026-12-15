@@ -6,6 +6,7 @@ extends Node2D
 const Config := preload("res://scripts/config.gd")
 const Fonts := preload("res://scripts/ui/fonts.gd")
 const Geo := preload("res://scripts/geo.gd")
+const Background := preload("res://scripts/background.gd")
 const K := Config.Kind
 
 const FULL_LOAD := 0.97
@@ -17,6 +18,11 @@ const ROW_GAP := 3.0
 ## Labels are re-laid out a few times per second, not every frame: numbers
 ## change all the time, but labels should not jitter.
 const LAYOUT_EVERY := 0.2
+## Night tint over the board at full night (pieces and labels stay untinted).
+const NIGHT_TINT := 0.36
+## Wind park rotors: radians per second at an average breeze.
+const ROTOR_SPEED := 4.5
+const STREAKS := 16
 
 var sim
 var time := 0.0
@@ -43,6 +49,7 @@ var show_all_numbers := false
 var pulses: Array = [] # { pos, t }
 ## line id -> path with the parallel offset applied (also used for hit tests)
 var drawn_paths := {}
+var _paths_sig := 0
 
 var _f_plate: Font
 var _f_num: Font
@@ -63,6 +70,17 @@ var _layout: Array = []
 var _layout_age := 99.0
 var _layout_sig := ""
 var _layout_side := {} # item key -> side used last time (keeps labels still)
+
+# Weather, eased like the background (Background.EASE_SECONDS) so nothing jumps.
+var _light := 1.0
+var _wind := 0.5
+var _eased_sim = null
+var _rotor := 0.0
+var _rng := RandomNumberGenerator.new()
+# Wind streaks drifting over the board; fixed pool, no allocation per frame.
+var _streak_pos := PackedVector2Array()
+var _streak_age := PackedFloat32Array()
+var _streak_life := PackedFloat32Array()
 
 func _ready() -> void:
 	font = Fonts.body(700)
@@ -92,14 +110,57 @@ func _ready() -> void:
 		for i in 3:
 			rings.append(_clip(_circle(z.center, z.radius * (1.0 - i * 0.22), 40)))
 		_zone_polys.append(rings)
+	_rng.seed = 11
+	_streak_pos.resize(STREAKS)
+	_streak_age.resize(STREAKS)
+	_streak_life.resize(STREAKS)
+	for i in STREAKS:
+		_spawn_streak(i)
+		_streak_age[i] = _rng.randf() * _streak_life[i]
 
 func _process(delta: float) -> void:
 	time += delta
 	_layout_age += delta
+	_update_weather(delta)
 	for p in pulses:
 		p.t += delta
 	pulses = pulses.filter(func(p): return p.t < 2.4)
 	queue_redraw()
+
+func _update_weather(delta: float) -> void:
+	if sim == null:
+		return
+	var light := Background.game_daylight(sim.hour_of_day())
+	var wind: float = sim.wind()
+	if sim != _eased_sim:
+		_eased_sim = sim
+		_light = light
+		_wind = wind
+	else:
+		var k := 1.0 - exp(-delta / Background.EASE_SECONDS)
+		_light = lerpf(_light, light, k)
+		_wind = lerpf(_wind, wind, k)
+	_rotor = fposmod(_rotor + delta * ROTOR_SPEED * Background.rotor_speed(_wind), TAU * 100.0)
+	var v := _streak_velocity()
+	for i in STREAKS:
+		_streak_age[i] += delta
+		_streak_pos[i] += v * delta
+		if _streak_age[i] >= _streak_life[i]:
+			_spawn_streak(i)
+
+## 1 = day, 0 = night, eased. Public for tests.
+func daylight() -> float:
+	return _light
+
+func _streak_velocity() -> Vector2:
+	# Westerly wind, a little downhill on the map.
+	return Vector2(1.0, 0.12) * (20.0 + 120.0 * _wind)
+
+func _spawn_streak(i: int) -> void:
+	var area := Config.BOARD.grow(-60.0)
+	_streak_pos[i] = area.position + Vector2(_rng.randf() * area.size.x * 0.8, _rng.randf() * area.size.y)
+	_streak_age[i] = 0.0
+	_streak_life[i] = _rng.randf_range(2.2, 4.2)
 
 func add_pulse(pos: Vector2) -> void:
 	pulses.append({ "pos": pos, "t": 0.0 })
@@ -190,9 +251,15 @@ func _draw() -> void:
 	_draw_board()
 	if sim == null:
 		return
-	var dark: float = sim.darkness()
-	if dark > 0.0:
-		draw_colored_polygon(_board_poly, Color(Config.C_NIGHT, dark * 0.13))
+	# Night: the board darkens clearly; pieces and labels are drawn after the
+	# tint, so they stay readable. Dawn and dusk get a warm touch.
+	var night := 1.0 - _light
+	if night > 0.01:
+		draw_colored_polygon(_board_poly, Color(Config.C_NIGHT, night * NIGHT_TINT))
+	var dusk := 1.0 - absf(_light * 2.0 - 1.0)
+	if dusk > 0.02:
+		draw_colored_polygon(_board_poly, Color(0.95, 0.55, 0.25, dusk * 0.08))
+	_draw_streaks()
 	# Layers: ring discs and pips, then lines and beads, then the pieces. Lines
 	# run over the rings, so a short line between close neighbours stays visible.
 	for n in sim.nodes.values():
@@ -244,13 +311,42 @@ func _draw_board() -> void:
 				draw_polyline(PackedVector2Array([base + Vector2(-4, 0), base + Vector2(0, -6), base + Vector2(4, 0)]), Color("b4a993"), 1.5, true)
 	draw_polyline(_closed(_outline), Config.C_BORDER, 2.0, true)
 
+## Light streaks drifting with the wind: more and faster when it blows, none
+## in a calm. Under lines and pieces, so they never hide the game.
+func _draw_streaks() -> void:
+	var active := float(STREAKS) * smoothstep(0.12, 0.85, _wind)
+	if active <= 0.0:
+		return
+	var v := _streak_velocity()
+	var d := v.normalized()
+	var length := 24.0 + 36.0 * _wind
+	# Pencil strokes by day, pale ones at night; straight and tapered, so they
+	# do not look like the (blue, winding) rivers.
+	var col := Config.C_INK_SOFT.lerp(Color("e4ecf2"), 1.0 - _light)
+	for i in STREAKS:
+		var p0 := _streak_pos[i]
+		var tip := p0 + d * length
+		# Fade out before the board edge instead of popping off it.
+		var edge := minf(Config.BOARD.end.x - 24.0 - tip.x, Config.BOARD.end.y - 24.0 - tip.y)
+		var fade := clampf(active - i, 0.0, 1.0) * sin(PI * _streak_age[i] / _streak_life[i]) * clampf(edge / 40.0, 0.0, 1.0)
+		if fade <= 0.01:
+			continue
+		for k in 3:
+			draw_line(p0 + d * length * k / 3.0, p0 + d * length * (k + 1) / 3.0, Color(col, (0.15 + 0.25 * k) * fade), 1.0 + 0.4 * k, true)
+
 # --- Lines and flow ---------------------------------------------------------------
 
-## Offsets parallel lines apart. Separate from drawing so tests can lay out labels.
 ## Line paths as drawn. Lines whose routes run along the same stretch (also
 ## lines between different places, e.g. two parks feeding Hamburg over the same
 ## corner) are drawn side by side like metro lines, so every line, and which
 ## one is full, stays visible. Public so tests can check the layout.
+##
+## Slot order inside a bundle (play-testing: a line from the north-west and one
+## from the south-west merged toward Hannover and crossed in an X): a line that
+## leaves the bundle toward the +normal side gets a +normal slot, like on a
+## metro map. Lines that leave further inside the bundle sit further out, so
+## they never cut across a line that goes on. The order only depends on the
+## geometry and the line ids, so it is the same every frame.
 func compute_paths() -> void:
 	drawn_paths.clear()
 	# 1) All non-empty segments: [line_id, index in clean path, a, b].
@@ -290,21 +386,76 @@ func compute_paths() -> void:
 		var members: Array = groups[r]
 		if members.size() < 2:
 			continue
-		var ids: Array = []
-		for m in members:
-			if not ids.has(segs[m][0]):
-				ids.append(segs[m][0])
-		ids.sort()
 		var ref_dir: Vector2 = (segs[members[0]][3] - segs[members[0]][2]).normalized()
+		var keys := _bundle_keys(members, segs, clean, ref_dir)
+		var ids: Array = keys.keys()
+		ids.sort_custom(func(x, y): return keys[x] < keys[y] or (keys[x] == keys[y] and x < y))
 		for m in members:
 			var dir: Vector2 = (segs[m][3] - segs[m][2]).normalized()
 			var flip := 1.0 if dir.dot(ref_dir) > 0.0 else -1.0
 			var slot := ids.find(segs[m][0])
 			offsets[segs[m][0]][segs[m][1]] = (slot - (ids.size() - 1) / 2.0) * LINE_GAP * flip
 	for id in clean:
-		drawn_paths[id] = _offset_segments(clean[id], offsets[id])
+		var line = sim.lines[id]
+		drawn_paths[id] = _offset_segments(clean[id], offsets[id], _fan_len(line.a), _fan_len(line.b))
 
 const LINE_GAP := 11.0
+
+## Sort key per line of one bundle: higher key = slot further toward the
+## +normal side (normal = ref_dir.orthogonal()). Each bundle end the line
+## leaves at adds the side it turns to, weighted by how far inside the bundle
+## it leaves (inner exits must sit outermost) and then by how sharply it turns.
+## A line that ends or runs straight on adds 0.
+static func _bundle_keys(members: Array, segs: Array, clean: Dictionary, u: Vector2) -> Dictionary:
+	var nrm := u.orthogonal()
+	var o: Vector2 = segs[members[0]][2]
+	var lo := INF
+	var hi := -INF
+	var ends := {} # id -> [lo_t, lo_vertex, hi_t, hi_vertex, { seg index: true }]
+	for m in members:
+		var id: int = segs[m][0]
+		var i: int = segs[m][1]
+		if not ends.has(id):
+			ends[id] = [INF, -1, -INF, -1, {}]
+		var e: Array = ends[id]
+		e[4][i] = true
+		for k in 2:
+			var t := u.dot(segs[m][2 + k] - o)
+			lo = minf(lo, t)
+			hi = maxf(hi, t)
+			if t < e[0]:
+				e[0] = t
+				e[1] = i + k
+			if t > e[2]:
+				e[2] = t
+				e[3] = i + k
+	var keys := {}
+	for id in ends:
+		var e: Array = ends[id]
+		var path: PackedVector2Array = clean[id]
+		keys[id] = _exit_key(path, e[1], e[4], -u, nrm, e[0] - lo) + _exit_key(path, e[3], e[4], u, nrm, hi - e[2])
+	return keys
+
+## Where a line leaves a bundle at vertex v: signed by the side it turns to.
+static func _exit_key(path: PackedVector2Array, v: int, own: Dictionary, outward: Vector2, nrm: Vector2, depth: float) -> float:
+	var q := Vector2.INF
+	if v > 0 and not own.has(v - 1):
+		q = path[v - 1]
+	elif v < path.size() - 1 and not own.has(v):
+		q = path[v + 1]
+	if q == Vector2.INF:
+		return 0.0 # the line ends here
+	var d := (q - path[v]).normalized()
+	var turn := atan2(d.dot(nrm), d.dot(outward))
+	if absf(turn) < 0.05:
+		return 0.0
+	# Depth in steps of 4 px outweighs the angle (at most PI < 4).
+	return signf(turn) * (floorf(depth / 4.0) * 4.0 + absf(turn))
+
+## How long before a node a shifted line end bends into the node's centre.
+func _fan_len(node_id: int) -> float:
+	var n = sim.nodes.get(node_id)
+	return 14.0 if n == null else node_radius(n) + 6.0
 
 static func _find_root(parent: Array, i: int) -> int:
 	while parent[i] != i:
@@ -331,26 +482,60 @@ static func _segs_overlap(s1: Array, s2: Array) -> bool:
 	return overlap > 8.0
 
 ## Shifts each segment sideways by its own offset and joins neighbours at the
-## crossing of their shifted lines, so bends stay clean.
-static func _offset_segments(path: PackedVector2Array, offs: Array) -> PackedVector2Array:
+## crossing of their shifted lines, so bends stay clean. A shifted end bends
+## into the node centre over the last fan_a / fan_b pixels, so bundles fan into
+## a city instead of stopping beside it.
+static func _offset_segments(path: PackedVector2Array, offs: Array, fan_a := 0.0, fan_b := 0.0) -> PackedVector2Array:
 	if path.size() < 2:
 		return path
 	var out := PackedVector2Array()
+	var last := path.size() - 1
 	for i in path.size():
-		if i == 0 or i == path.size() - 1:
+		if i == 0 or i == last:
 			var k := 0 if i == 0 else i - 1
-			out.append(path[i] + (path[k + 1] - path[k]).normalized().orthogonal() * offs[k])
+			var off: float = offs[k]
+			var seg := path[k + 1] - path[k]
+			var shifted := path[i] + seg.normalized().orthogonal() * off
+			var fan := minf(fan_a if i == 0 else fan_b, seg.length() * 0.4)
+			if absf(off) < 0.5 or fan < 1.0:
+				out.append(shifted)
+				continue
+			var inward := seg.normalized() * (fan if i == 0 else -fan)
+			if i == 0:
+				out.append(path[i])
+				out.append(shifted + inward)
+			else:
+				out.append(shifted + inward)
+				out.append(path[i])
 			continue
 		var n1 := (path[i] - path[i - 1]).normalized().orthogonal()
 		var n2 := (path[i + 1] - path[i]).normalized().orthogonal()
-		var p1: Vector2 = path[i - 1] + n1 * float(offs[i - 1])
-		var p2: Vector2 = path[i] + n2 * float(offs[i])
+		var o1: float = offs[i - 1]
+		var o2: float = offs[i]
+		var p1: Vector2 = path[i - 1] + n1 * o1
+		var p2: Vector2 = path[i] + n2 * o2
 		var hit = Geometry2D.line_intersects_line(p1, path[i] - path[i - 1], p2, path[i + 1] - path[i])
-		out.append(hit if hit != null else path[i] + (n1 * offs[i - 1] + n2 * offs[i]) / 2.0)
+		# Nearly straight joins put the crossing far away: use the midpoint then.
+		if hit == null or (hit as Vector2).distance_to(path[i]) > maxf(absf(o1), absf(o2)) * 4.0 + 1.0:
+			hit = path[i] + (n1 * o1 + n2 * o2) / 2.0
+		out.append(hit)
 	return out
 
+## compute_paths() compares every segment pair, so it only runs when the set of
+## lines (or a route) changed, not every frame.
+func _update_paths() -> void:
+	var sig: int = sim.get_instance_id()
+	for line in sim.lines.values():
+		var path: PackedVector2Array = line.path
+		sig = sig * 1000003 + line.id * 7919 + path.size()
+		if not path.is_empty():
+			sig = sig * 31 + hash(path[0]) + hash(path[path.size() - 1]) * 17
+	if sig != _paths_sig or drawn_paths.size() != sim.lines.size():
+		_paths_sig = sig
+		compute_paths()
+
 func _draw_lines() -> void:
-	compute_paths()
+	_update_paths()
 	var shadow := Color(0.08, 0.05, 0.03, 0.3)
 	for line in sim.lines.values():
 		var w := W_BIG if line.size == Config.LineSize.BIG else W_SMALL
@@ -514,21 +699,31 @@ func _draw_node(n) -> void:
 				draw_circle(sp, 3.0 + t * 4.0, Color(0.45, 0.42, 0.4, (1.0 - t) * 0.5 * share))
 		K.WIND:
 			_piece("disc", p + Vector2(0, -2), r, col[0], col[1])
-			var spin: float = time * (0.6 + 7.0 * sim.wind() * sim.wind_mult)
+			# Rotors turn with the wind (still in a calm); parks are a bit out of step.
+			var spin: float = _rotor * (0.85 + 0.3 * fposmod(n.id * 0.618, 1.0)) + n.id * 1.3
 			var c := p + Vector2(0, -2)
 			for i in 3:
 				var a: float = spin + i * TAU / 3.0
 				draw_line(c, c + Vector2(cos(a), sin(a)) * r * 0.72, Config.C_BLADE, 2.0, true)
 			draw_circle(c, 1.9, Config.C_BLADE)
 		K.SOLAR:
+			# Sunshine: a warm glow and a glint now and then. Night: a dull panel.
 			var sun: float = clampf(sim.sun() * 1.5, 0.0, 1.0)
 			var c := p + Vector2(0, -2)
 			var rr := r * 1.05
-			_piece("tile", c, rr, col[0].lerp(Color("3d68b0"), sun), col[1], 3)
-			var grid := Color(1, 1, 1, 0.25 + 0.35 * sun)
+			if sun > 0.01:
+				draw_circle(c, rr * 2.0, Color(1.0, 0.8, 0.3, 0.09 * sun))
+				draw_circle(c, rr * 1.5, Color(1.0, 0.84, 0.4, 0.15 * sun))
+			_piece("tile", c, rr, col[0].darkened(0.3).lerp(Color("3d68b0"), sun), col[1], 3)
+			var grid := Color(1, 1, 1, 0.15 + 0.45 * sun)
 			draw_line(c + Vector2(-rr * 0.35, -rr * 0.7), c + Vector2(-rr * 0.35, rr * 0.7), grid, 1.0)
 			draw_line(c + Vector2(rr * 0.35, -rr * 0.7), c + Vector2(rr * 0.35, rr * 0.7), grid, 1.0)
 			draw_line(c + Vector2(-rr, 0), c + Vector2(rr, 0), grid, 1.0)
+			var ph := fposmod(time * 0.3 + n.id * 0.37, 1.0)
+			if sun > 0.05 and ph < 0.3:
+				var x := lerpf(-rr * 0.75, rr * 0.75, ph / 0.3)
+				var a := sin(PI * ph / 0.3) * 0.8 * sun
+				draw_line(c + Vector2(x - rr * 0.22, rr * 0.6), c + Vector2(x + rr * 0.22, -rr * 0.6), Color(1, 1, 1, a), 2.5, true)
 		K.BATTERY:
 			var c := p + Vector2(0, -3)
 			_piece("disc", c, r * 0.85, col[0], col[1], 6)

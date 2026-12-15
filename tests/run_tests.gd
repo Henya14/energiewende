@@ -13,6 +13,7 @@ const ST := PowerLine.Source.STORAGE
 const CO := PowerLine.Source.COAL
 const WorldView := preload("res://scripts/world_view.gd")
 const Selection := preload("res://scripts/ui/selection.gd")
+const Background := preload("res://scripts/background.gd")
 const K := Config.Kind
 const SMALL := Config.LineSize.SMALL
 const BIG := Config.LineSize.BIG
@@ -78,6 +79,8 @@ func _initialize() -> void:
 		"test_power_mix_from_storage_and_battery_charging_not_counted",
 		"test_power_mix_sums_in_a_whole_game",
 		"test_line_mix_follows_net_flow",
+		"test_lines_merging_from_opposite_sides_do_not_cross",
+		"test_background_follows_the_game_clock_smoothly",
 	]:
 		call(t)
 	preload("res://tests/meta_tests.gd").new().run(self) # save/load, settings, credits, sound
@@ -1181,3 +1184,75 @@ func test_line_mix_follows_net_flow() -> void:
 	var m4: Array = FlowSolver.line_mix(fake)
 	near(m4[G], 0.5, "negative direction: green")
 	near(m4[CO], 1.5, "negative direction: coal")
+func _paths_cross(p1: PackedVector2Array, p2: PackedVector2Array, ignore: Vector2) -> bool:
+	for i in p1.size() - 1:
+		for j in p2.size() - 1:
+			var hit = Geometry2D.segment_intersects_segment(p1[i], p1[i + 1], p2[j], p2[j + 1])
+			if hit != null and (hit as Vector2).distance_to(ignore) > 1.0:
+				return true
+	return false
+
+## Play-testing: a line from a park in the north-west and one from Rhein-Ruhr
+## in the south-west merged toward Hannover and crossed in an X. The line that
+## comes from above must stay above, whatever the line ids are, also when it
+## goes on past the city, and both fan into the city.
+func test_lines_merging_from_opposite_sides_do_not_cross() -> void:
+	print("lines merging into a bundle from opposite sides keep their side")
+	var from_north := PackedVector2Array([Vector2(100, 250), Vector2(250, 400), Vector2(400, 400)])
+	var from_south := PackedVector2Array([Vector2(100, 550), Vector2(250, 400), Vector2(400, 400)])
+	var past_city := PackedVector2Array([Vector2(100, 250), Vector2(250, 400), Vector2(700, 400)])
+	for case in [[from_north, from_south], [from_south, from_north], [past_city, from_south], [from_south, past_city]]:
+		var s := empty_sim()
+		var city = add(s, K.HUB, 400)
+		var lines := []
+		for path in case:
+			var start = s._new_node(K.HUB, path[0], "s")
+			var goal: int = city.id
+			if path[path.size() - 1].x > 400:
+				goal = s._new_node(K.HUB, path[path.size() - 1], "far").id
+			lines.append(s._create_line(start.id, goal, SMALL, { "path": path, "length": 400.0 }))
+		var view = WorldView.new()
+		view.sim = s
+		view.compute_paths()
+		var north = lines[0] if case[0][0].y < 400 else lines[1]
+		var south = lines[1] if case[0][0].y < 400 else lines[0]
+		var pn: PackedVector2Array = view.drawn_paths[north.id]
+		var ps: PackedVector2Array = view.drawn_paths[south.id]
+		var yn := _y_at_x(pn, 325.0)
+		var ys := _y_at_x(ps, 325.0)
+		check(yn < ys and ys - yn >= view.LINE_GAP - 0.5, "line from the north runs above (%.1f < %.1f, ids %d/%d)" % [yn, ys, north.id, south.id])
+		check(not _paths_cross(pn, ps, city.pos), "the two lines do not cross (ids %d/%d)" % [north.id, south.id])
+		check(ps[ps.size() - 1].distance_to(city.pos) < 0.5, "the ending line fans into the city centre")
+		view.compute_paths()
+		check(_y_at_x(view.drawn_paths[north.id], 325.0) == yn, "same order when drawn again")
+		view.free()
+
+## Play-testing: nobody could tell day from night, because the scenery ran its
+## own clock. Now it follows the game hour, but eases over a few seconds.
+func test_background_follows_the_game_clock_smoothly() -> void:
+	print("background and board light follow the game clock, eased")
+	near(Background.game_daylight(12.0), 1.0, "noon is day")
+	near(Background.game_daylight(0.0), 0.0, "midnight is night")
+	near(Background.game_daylight(23.0), 0.0, "late evening is night")
+	near(Background.game_daylight(18.0), 0.5, "18:00 is dusk", 0.05)
+	check(Background.game_daylight(7.0) > Background.game_daylight(6.0) and Background.game_daylight(6.0) > Background.game_daylight(5.0), "dawn brightens step by step")
+	check(Background.rotor_speed(0.08) == 0.0, "rotors stand still in a calm")
+	check(Background.rotor_speed(1.0) > Background.rotor_speed(0.5) and Background.rotor_speed(0.5) > 0.5, "more wind, faster rotors")
+	var s := empty_sim(Config.Mode.TOKENS, 12.0)
+	var bg = Background.new()
+	bg._ready()
+	var view = WorldView.new()
+	view._ready()
+	for v in [bg, view]:
+		v.sim = s
+		v._process(0.016)
+		near(v.daylight(), 1.0, "%s: a new game shows its own hour at once" % v.get_class())
+	s.hour_total = 24.0 # midnight
+	for v in [bg, view]:
+		v._process(0.1)
+		check(v.daylight() > 0.9, "%s: no jump to night (%.2f)" % [v.get_class(), v.daylight()])
+		for i in 300:
+			v._process(1.0 / 30.0)
+		check(v.daylight() < 0.05, "%s: night after ten seconds (%.2f)" % [v.get_class(), v.daylight()])
+	bg.free()
+	view.free()

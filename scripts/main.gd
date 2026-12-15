@@ -70,6 +70,7 @@ func start_game(mode: int, seed_value := -1) -> void:
 func use_sim(s: Sim, message: String) -> void:
 	sim = s
 	world.sim = sim
+	background.sim = sim
 	hud.sim = sim
 	hud.close_overlay()
 	_reopen_state_overlay()
@@ -446,6 +447,8 @@ func _run_scenario_from_args() -> bool:
 		sim.advance(0.25)
 		_demo_autoconnect()
 		guard += 1
+	if scenario == "bundle":
+		_demo_bundle()
 	if scenario == "build":
 		var kind: int = PLACE_KINDS[args.get("tool", "wind")]
 		_on_tool_selected(args.get("tool", "wind"))
@@ -558,6 +561,19 @@ func _demo_build() -> void:
 		sim.build_line(sol.node_id, _find("Rhein-Ruhr"), Config.LineSize.SMALL)
 	if bat.ok:
 		sim.build_line(bat.node_id, ruhr, Config.LineSize.SMALL)
+
+## Screenshot helper only: the play-test case of two lines that merge toward
+## Hannover from opposite sides (park in the north-west, Rhein-Ruhr in the
+## south-west), and Hannover on to Berlin.
+func _demo_bundle() -> void:
+	sim.inventory.line_big += 2
+	sim.inventory.line_small += 2
+	sim.inventory.wind += 1
+	var w: Dictionary = sim.place(K.WIND, Geo.project(7.6, 53.25))
+	if w.ok:
+		sim.build_line(w.node_id, _find("Hannover"), Config.LineSize.BIG)
+	sim.build_line(_find("Rhein-Ruhr"), _find("Hannover"), Config.LineSize.SMALL)
+	sim.build_line(_find("Hannover"), _find("Berlin"), Config.LineSize.BIG)
 
 ## Screenshot helper only: connects new consumers to the nearest node.
 func _demo_autoconnect() -> void:

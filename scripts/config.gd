@@ -186,6 +186,6 @@ const BALANCE := Rect2(352, 12, 576, 72)
 ## Info card on the right, anchored to the bottom.
 const INFO_CARD := Rect2(1000, 0, 266, 0)
 
-## Scenery around the board runs its own calm day-night loop, independent of
-## game time (one game day is only REAL_SECONDS_PER_DAY seconds).
+## Day-night loop of the scenery on the start screen (no game yet; "--bg" sets
+## its phase). In a game the scenery follows the game clock.
 const BG_CYCLE_SECONDS := 480.0
