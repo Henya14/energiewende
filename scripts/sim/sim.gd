@@ -35,6 +35,8 @@ var _announced := ""
 var state := "running"
 var end_reason := ""
 var upgrade_choices: Array = []
+## The small daily pick (always all of Config.DAILY_SUPPLY).
+var supply_choices: Array = []
 ## Messages for the UI: { "text": String, "pos": Vector2 or null }.
 var events: Array = []
 
@@ -195,7 +197,7 @@ func _update_power_values() -> void:
 				n.demand = maxf(0.0, net)
 				n.available = maxf(0.0, -net)
 			K.COAL:
-				n.available = Config.RATED[K.COAL]
+				n.available = n.rated if n.rated > 0.0 else Config.RATED[K.COAL]
 			K.WIND:
 				n.available = Config.RATED[K.WIND] * n.site_factor * w * wind_mult
 			K.SOLAR:
@@ -302,7 +304,9 @@ func _lose(reason: String) -> void:
 func _spawn_next() -> void:
 	var place: Dictionary = spawn_pool.pop_front()
 	var n := _add_place(place)
-	events.append({ "text": "Neu: %s (%s, %.1f GW)" % [n.name, Config.KIND_NAMES[n.kind], n.base_demand * growth()], "pos": n.pos })
+	for key in Config.NEW_AREA_GIFT:
+		inventory[key] = inventory.get(key, 0) + Config.NEW_AREA_GIFT[key]
+	events.append({ "text": "Neu: %s (%s, %.1f GW) · +1 kleine Trasse zum Anschließen" % [n.name, Config.KIND_NAMES[n.kind], n.base_demand * growth()], "pos": n.pos })
 	var progress := clampf((hour_total - Config.START_HOUR) / (24.0 * Config.DAYS_TO_WIN), 0.0, 1.0)
 	next_spawn_at = hour_total + spawn_interval(progress)
 
@@ -333,12 +337,21 @@ func _end_of_day(finished_day: int) -> void:
 		pool.append(u)
 	_shuffle(pool)
 	upgrade_choices = pool.slice(0, 3)
+	supply_choices = Config.DAILY_SUPPLY.duplicate()
 	state = "upgrade"
 
-func choose_upgrade(index: int) -> void:
+## Applies the day's picks: one upgrade (index) and one supply item.
+func choose_upgrade(index: int, supply_index := 0) -> void:
 	if state != "upgrade" or index < 0 or index >= upgrade_choices.size():
 		return
+	if supply_index < 0 or supply_index >= supply_choices.size():
+		return
 	var u: Dictionary = upgrade_choices[index]
+	var sup: Dictionary = supply_choices[supply_index]
+	# A new day: what was built yesterday stays built.
+	journal.clear()
+	for key in sup.give:
+		inventory[key] = inventory.get(key, 0) + sup.give[key]
 	for key in u.get("give", {}):
 		inventory[key] = inventory.get(key, 0) + u.give[key]
 	solar_mult += u.get("solar_mult", 0.0)
@@ -349,8 +362,9 @@ func choose_upgrade(index: int) -> void:
 		for line in lines.values():
 			_apply_capacity(line)
 	upgrade_choices = []
+	supply_choices = []
 	state = "running"
-	events.append({ "text": "Upgrade: " + u.title, "pos": null })
+	events.append({ "text": "%s und %s" % [sup.title, u.title], "pos": null })
 	solve(0.0)
 
 # --- Building: lines -------------------------------------------------------------
@@ -366,7 +380,7 @@ func line_base_capacity(size: int) -> float:
 	return Config.LINE_CAPACITY[size] + (small_bonus if size == Config.LineSize.SMALL else 0.0)
 
 func _apply_capacity(line: PowerLine) -> void:
-	line.base_capacity = line_base_capacity(line.size)
+	line.base_capacity = Config.LINE_CAPACITY[Config.LineSize.BIG] if line.auto else line_base_capacity(line.size)
 	line.capacity = line.base_capacity * line_efficiency(line.size, line.length_px)
 
 func parallel_count(a: int, b: int) -> int:
@@ -419,9 +433,11 @@ func build_line(a: int, b: int, size: int) -> Dictionary:
 	var p := line_preview(a, b, size)
 	if not p.ok:
 		return p
+	var before := _wallet()
 	_pay(p, line_key(size))
 	var line := _create_line(a, b, size, { "path": p.path, "length": p.km / Config.KM_PER_PX })
 	line.paid = p.cost
+	_record("build_line", "%s bauen" % Config.LINE_NAMES[size], before, { "line": line })
 	solve(0.0)
 	p["line_id"] = line.id
 	return p
@@ -439,20 +455,76 @@ func _create_line(a: int, b: int, size: int, r: Dictionary) -> PowerLine:
 	lines[line.id] = line
 	return line
 
+## Small line -> big line on the same route: costs a big line, the small one
+## comes back fully (token, or its full price). Never changes state.
+func upgrade_preview(id: int) -> Dictionary:
+	var result := { "ok": false, "reason": "", "cost": 0.0, "uses_token": false, "refund": 0.0 }
+	if not lines.has(id):
+		result.reason = "Keine Trasse"
+		return result
+	var line: PowerLine = lines[id]
+	if line.auto or line.size != Config.LineSize.SMALL:
+		result.reason = "Nur kleine Trassen lassen sich aufwerten"
+		return result
+	result.refund = line.paid
+	var price: float = Config.PRICE.line_big + Config.LINE_PRICE_PER_KM[Config.LineSize.BIG] * line.length_px * Config.KM_PER_PX
+	var big := "line_big"
+	if inventory.get(big, 0) > 0:
+		result.uses_token = true
+		result.ok = true
+	elif mode == Config.Mode.MONEY:
+		result.cost = price
+		result.ok = money + line.paid >= price
+		if not result.ok:
+			result.reason = "Zu wenig Geld (%.0f Mio € nötig)" % (price - line.paid)
+	else:
+		result.reason = "Keine große Trasse im Vorrat"
+	return result
+
+func upgrade_line(id: int) -> Dictionary:
+	var p := upgrade_preview(id)
+	if not p.ok:
+		return p
+	var line: PowerLine = lines[id]
+	var before := _wallet()
+	var old_paid: float = line.paid
+	# One step, nothing in between can fail: give the small line back, pay the big one.
+	if old_paid > 0.0:
+		money += old_paid
+	else:
+		inventory.line_small = inventory.get("line_small", 0) + 1
+	_pay(p, "line_big")
+	line.size = Config.LineSize.BIG
+	line.paid = p.cost
+	_apply_capacity(line)
+	_record("upgrade_line", "Trasse aufwerten", before, { "line": line, "old_paid": old_paid })
+	solve(0.0)
+	return p
+
 func remove_line(id: int) -> void:
 	if not lines.has(id):
 		return
 	var line: PowerLine = lines[id]
+	if line.auto:
+		return
+	var before := _wallet()
+	_drop_line(line)
+	_record("remove_line", "%s abreißen" % Config.LINE_NAMES[line.size], before, { "line": line })
+	solve(0.0)
+
+func _drop_line(line: PowerLine) -> void:
+	if line.auto:
+		lines.erase(line.id)
+		return
 	if line.paid > 0.0:
 		money += line.paid * Config.REFUND_SHARE
 	else:
 		inventory[line_key(line.size)] = inventory.get(line_key(line.size), 0) + 1
-	lines.erase(id)
-	solve(0.0)
+	lines.erase(line.id)
 
 # --- Building: plants and hubs ----------------------------------------------------
 
-const BUILD_KEYS := { K.WIND: "wind", K.SOLAR: "solar", K.BATTERY: "battery", K.HUB: "hub" }
+const BUILD_KEYS := { K.WIND: "wind", K.SOLAR: "solar", K.BATTERY: "battery", K.HUB: "hub", K.COAL: "coal" }
 
 func node_at(p: Vector2, radius := 16.0) -> int:
 	var best := -1
@@ -471,15 +543,21 @@ func place_preview(kind: int, p: Vector2) -> Dictionary:
 		return result
 	var offshore := kind == K.WIND and Geo.in_offshore_zone(p)
 	if not Geo.is_land(p) and not offshore:
-		result.reason = "Nur an Land (Wind auch in den Offshore-Zonen)"
+		result.reason = "Nur an Land" if kind != K.WIND else "Nur an Land (Wind auch in den Offshore-Zonen)"
 		return result
 	var mountain := Geo.mountain_at(p)
 	if mountain != "":
 		result.reason = "%s: hier kann man nicht bauen" % mountain
 		return result
-	if node_at(p, 20.0) != -1:
+	# A coal plant has a supply ring like a town, so it needs more room.
+	if node_at(p, 34.0 if kind == K.COAL else 20.0) != -1:
 		result.reason = "Zu nah an einem anderen Punkt"
 		return result
+	var slots := zone_slots(kind, p)
+	if slots.name != "" and slots.used >= Config.ZONE_SLOTS:
+		result.reason = "%s voll (%d/%d): Park abreißen oder woanders bauen" % [slots.name, slots.used, Config.ZONE_SLOTS]
+		return result
+	result.zone = slots
 	result.factor = Geo.site_factor(kind, p)
 	return _with_payment(result, BUILD_KEYS[kind], Config.PRICE[BUILD_KEYS[kind]])
 
@@ -487,11 +565,17 @@ func place(kind: int, p: Vector2) -> Dictionary:
 	var pv := place_preview(kind, p)
 	if not pv.ok:
 		return pv
+	var before := _wallet()
 	_pay(pv, BUILD_KEYS[kind])
 	var n := _new_node(kind, p, Config.KIND_NAMES[kind])
 	n.site_factor = pv.factor
 	n.base_demand = 0.0
 	n.paid = pv.cost
+	n.built = true
+	if kind == K.COAL:
+		n.rated = Config.NEW_COAL_RATED
+	_auto_link(n)
+	_record("place", "%s bauen" % n.name, before, { "node": n })
 	solve(0.0)
 	pv["node_id"] = n.id
 	return pv
@@ -502,12 +586,43 @@ func can_remove_node(id: int) -> bool:
 func _remove_lines_of(id: int) -> void:
 	for line in lines.values().duplicate():
 		if line.a == id or line.b == id:
-			remove_line(line.id)
+			_drop_line(line)
+
+## The good zone of this kind at p and how many of its slots are taken.
+func zone_slots(kind: int, p: Vector2) -> Dictionary:
+	for z in Geo.zones():
+		if z.kind != kind or p.distance_to(z.center) > z.radius:
+			continue
+		var used := 0
+		for n in nodes.values():
+			if n.kind == kind and n.pos.distance_to(z.center) <= z.radius:
+				used += 1
+		return { "name": z.name, "used": used }
+	return { "name": "", "used": 0 }
+
+## Parks close to each other share one connection: link them for free.
+func _auto_link(n: PowerNode) -> void:
+	if n.kind != K.WIND and n.kind != K.SOLAR:
+		return
+	for o in nodes.values():
+		if o.id == n.id or (o.kind != K.WIND and o.kind != K.SOLAR):
+			continue
+		if o.pos.distance_to(n.pos) > Config.AUTO_LINK_PX:
+			continue
+		var line := _create_line(n.id, o.id, Config.LineSize.SMALL,
+			{ "path": PackedVector2Array([n.pos, o.pos]), "length": n.pos.distance_to(o.pos) })
+		line.auto = true
+		_apply_capacity(line)
 
 func remove_node(id: int) -> void:
 	if not can_remove_node(id):
 		return
 	var n: PowerNode = nodes[id]
+	var before := _wallet()
+	var its_lines: Array = []
+	for line in lines.values():
+		if line.a == id or line.b == id:
+			its_lines.append(line)
 	_remove_lines_of(id)
 	if n.paid > 0.0:
 		money += n.paid * Config.REFUND_SHARE
@@ -515,12 +630,18 @@ func remove_node(id: int) -> void:
 		var key: String = BUILD_KEYS[n.kind]
 		inventory[key] = inventory.get(key, 0) + 1
 	nodes.erase(id)
+	_record("remove_node", "%s abreißen" % n.name, before, { "node": n, "lines": its_lines })
 	solve(0.0)
 
 func shutdown_coal(id: int) -> bool:
-	if not nodes.has(id) or nodes[id].kind != K.COAL:
+	# Only the old plants on the map pay Strukturhilfe; a self-built one is
+	# demolished like a park (remove_node), else build+shutdown would be free loot.
+	if not nodes.has(id) or nodes[id].kind != K.COAL or nodes[id].built:
 		return false
 	var n: PowerNode = nodes[id]
+	# Shutting down pays Strukturhilfe and cannot be taken back. Older entries
+	# could refer to its lines, so the journal starts fresh.
+	journal.clear()
 	_remove_lines_of(id)
 	nodes.erase(id)
 	for key in Config.COAL_SHUTDOWN_REWARD:
@@ -536,11 +657,115 @@ func apply_buerger_pv(id: int) -> Dictionary:
 		return { "ok": false, "reason": "Bürger-PV geht nur auf Wohngebieten" }
 	if inventory.get("buerger_pv", 0) <= 0:
 		return { "ok": false, "reason": "Keine Bürger-PV im Vorrat" }
+	var before := _wallet()
 	inventory.buerger_pv -= 1
 	nodes[id].rooftop_pv += Config.BUERGER_PV_RATED
+	_record("buerger_pv", "Bürger-PV in %s" % nodes[id].name, before, { "node": nodes[id] })
 	events.append({ "text": "Bürger-PV in %s" % nodes[id].name, "pos": nodes[id].pos })
 	solve(0.0)
 	return { "ok": true, "reason": "" }
+
+# --- Undo ---------------------------------------------------------------------------
+# Every build or demolish action writes one entry: what it changed in the
+# wallet (tokens and money) and the objects needed to reverse it. Undo checks
+# everything first and only then changes state, so a refused undo leaves the
+# game exactly as it was. Only the newest entry can be undone (a stack), so
+# an entry never refers to something a later action changed.
+
+## Newest last. { type, label, at, tokens: {key: delta}, money: delta, ... }
+var journal: Array = []
+
+func _wallet() -> Dictionary:
+	return { "inventory": inventory.duplicate(), "money": money }
+
+func _record(type: String, label: String, before: Dictionary, data: Dictionary) -> void:
+	var tokens := {}
+	for key in inventory:
+		var d: int = inventory[key] - before.inventory.get(key, 0)
+		if d != 0:
+			tokens[key] = d
+	var entry := { "type": type, "label": label, "at": hour_total, "tokens": tokens, "money": money - before.money }
+	entry.merge(data)
+	journal.append(entry)
+	if journal.size() > Config.UNDO_MAX:
+		journal.pop_front()
+
+## Entries older than the window go. Older entries lie lower in the stack, so
+## the expired ones are always at the bottom.
+func _prune_journal() -> void:
+	while not journal.is_empty() and hour_total - journal[0].at > Config.UNDO_HOURS:
+		journal.pop_front()
+
+## What the next undo would take back, or "" if nothing.
+func undo_label() -> String:
+	_prune_journal()
+	return "" if journal.is_empty() else journal.back().label
+
+func undo() -> Dictionary:
+	_prune_journal()
+	if journal.is_empty():
+		return { "ok": false, "reason": "Nichts zum Zurücknehmen" }
+	var e: Dictionary = journal.back()
+	var reason := _undo_blocker(e)
+	if reason != "":
+		return { "ok": false, "reason": reason }
+	# All checks passed: from here on nothing can fail half-way.
+	for key in e.tokens:
+		inventory[key] = inventory.get(key, 0) - e.tokens[key]
+	money -= e.money
+	match e.type:
+		"build_line":
+			lines.erase(e.line.id)
+		"remove_line":
+			_restore_line(e.line)
+		"place":
+			for line in lines.values().duplicate():
+				if line.a == e.node.id or line.b == e.node.id:
+					lines.erase(line.id)
+			nodes.erase(e.node.id)
+		"remove_node":
+			nodes[e.node.id] = e.node
+			for line in e.lines:
+				_restore_line(line)
+		"buerger_pv":
+			e.node.rooftop_pv -= Config.BUERGER_PV_RATED
+		"upgrade_line":
+			e.line.size = Config.LineSize.SMALL
+			e.line.paid = e.old_paid
+			_apply_capacity(e.line)
+	journal.pop_back()
+	solve(0.0)
+	return { "ok": true, "reason": "", "label": e.label }
+
+func _restore_line(line: PowerLine) -> void:
+	_apply_capacity(line)
+	lines[line.id] = line
+
+## Why the newest entry cannot be undone right now, or "".
+func _undo_blocker(e: Dictionary) -> String:
+	for key in e.tokens:
+		if inventory.get(key, 0) - e.tokens[key] < 0:
+			return "Zurück geht nicht: der Vorrat wurde schon verbaut"
+	if money - e.money < -0.001:
+		return "Zurück geht nicht: zu wenig Geld (%.0f Mio € nötig)" % e.money
+	match e.type:
+		"build_line", "upgrade_line":
+			if not lines.has(e.line.id):
+				return "Die Trasse gibt es nicht mehr"
+		"remove_line":
+			if not nodes.has(e.line.a) or not nodes.has(e.line.b):
+				return "Ein Ende der Trasse gibt es nicht mehr"
+			if parallel_count(e.line.a, e.line.b) >= Config.MAX_PARALLEL:
+				return "Höchstens %d Trassen zwischen zwei Punkten" % Config.MAX_PARALLEL
+		"place", "buerger_pv":
+			if not nodes.has(e.node.id):
+				return "Das gibt es nicht mehr"
+		"remove_node":
+			for line in e.lines:
+				var other: int = line.b if line.a == e.node.id else line.a
+				if not nodes.has(other):
+					return "Eine Verbindung gibt es nicht mehr"
+	return ""
 
 # --- Read helpers for the UI ----------------------------------------------------------
 

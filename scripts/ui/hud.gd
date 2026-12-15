@@ -9,11 +9,13 @@ const K := Config.Kind
 signal tool_selected(tool: String)
 signal speed_selected(speed: int)
 signal mode_chosen(mode: int)
-signal upgrade_chosen(index: int)
+signal upgrade_chosen(index: int, supply_index: int)
 signal confirm_answered(yes: bool)
+signal undo_pressed
 
 ## Tools: [id, label, inventory key, shortcut]
 const TOOLS := [
+	["select", "Auswählen", "", "0"],
 	["line_small", "Kleine Trasse", "line_small", "1"],
 	["line_big", "HGÜ-Trasse", "line_big", "2"],
 	["wind", "Windpark", "wind", "3"],
@@ -21,7 +23,8 @@ const TOOLS := [
 	["battery", "Speicher", "battery", "5"],
 	["hub", "Umspannwerk", "hub", "6"],
 	["buerger_pv", "Bürger-PV", "buerger_pv", "7"],
-	["demolish", "Abreißen", "", "8"],
+	["coal", "Kohlekraftwerk", "coal", "8"],
+	["demolish", "Abreißen", "", "9"],
 ]
 
 var sim
@@ -31,6 +34,10 @@ var tool_names := {}
 var tool_chips := {}
 var tool_keys := {}
 var speed_buttons: Array = []
+var undo_button: Button
+## True while main.gd sets a tool button from code: the button must not report
+## that back, or main would read it as "same tool again" and deselect it.
+var _syncing := false
 
 var mode_label: Label
 var dial
@@ -182,6 +189,13 @@ func _make_theme() -> Theme:
 	t.set_stylebox("background", "ProgressBar", _box(Config.C_TRACK, Color.TRANSPARENT, 4, 0, 0))
 	t.set_stylebox("fill", "ProgressBar", _box(Config.C_COAL, Color.TRANSPARENT, 4, 0, 0))
 	t.set_constant("separation", "VBoxContainer", 6)
+	var tip := _box(Color("2f261d"), Color("5a4a39"), 7, 1, 10)
+	tip.shadow_color = Color(0, 0, 0, 0.35)
+	tip.shadow_size = 6
+	t.set_stylebox("panel", "TooltipPanel", tip)
+	t.set_color("font_color", "TooltipLabel", Color("f6ecd3"))
+	t.set_font("font", "TooltipLabel", Fonts.body(600))
+	t.set_font_size("font_size", "TooltipLabel", 13)
 	return t
 
 func _heading(text: String, size: int, weight := 750) -> Label:
@@ -217,6 +231,54 @@ func _panel(pos: Vector2, size: Vector2) -> VBoxContainer:
 	p.add_child(v)
 	return v
 
+## [title, text] for a tool: the info card and the tooltip use the same words.
+static func tool_help(tool: String) -> Array:
+	match tool:
+		"select":
+			return ["Auswählen", "Klicke auf ein Gebiet, ein Kraftwerk oder eine Trasse, um Details zu sehen. Ein Klick ins Leere hebt die Auswahl auf.\n\nZum Bauen links ein Werkzeug wählen (1–9). Nochmal klicken oder Esc: zurück zum Auswählen."]
+		"line_small":
+			return ["Kleine Trasse", "Von einem Punkt zum anderen ziehen. Günstig, aber wenig Kapazität und mehr Verlust auf langen Strecken. Bis zu 3 Trassen nebeneinander."]
+		"line_big":
+			return ["Große Trasse (HGÜ)", "Viel Kapazität und halber Verlust: gut für den langen Weg von Nord nach Süd.\n\nAuf eine kleine Trasse klicken: zur großen aufwerten. Die kleine kommt zurück in den Vorrat."]
+		"wind":
+			return ["Windpark", "Auf die Karte klicken. Türkise Zonen: viel Wind, je 4 Plätze. Parks nah beieinander verbinden sich selbst. Auf See nur in den Offshore-Zonen."]
+		"solar":
+			return ["Solarpark", "Auf die Karte klicken. Gelbe Zonen: viel Sonne, je 4 Plätze. Parks nah beieinander verbinden sich selbst. Nachts kein Strom."]
+		"battery":
+			return ["Speicher", "Lädt mit Ökostrom, der sonst abgeregelt würde, und hilft abends und nachts."]
+		"hub":
+			return ["Umspannwerk", "Ein Knotenpunkt, um Trassen zu verzweigen oder um ein Gebirge herumzuführen."]
+		"buerger_pv":
+			return ["Bürger-PV", "Auf ein Wohngebiet klicken: Solar auf den Dächern senkt den Bedarf am Tag."]
+		"coal":
+			return ["Kohlekraftwerk", "Auf die Karte klicken. Liefert %.0f GW, Tag und Nacht, egal wie das Wetter ist. Jede GWh Kohlestrom verbraucht CO₂-Budget.\n\nGut, um eine große Stadt zu überbrücken, bis genug Wind, Sonne und Speicher da sind. Danach abreißen." % Config.NEW_COAL_RATED]
+		"demolish":
+			return ["Abreißen", "Trasse oder Kraftwerk anklicken. Der Vorrat (oder die Hälfte des Preises) kommt zurück."]
+	return ["", ""]
+
+## Tooltip on a control and its children (labels ignore the mouse by default).
+## Godot tooltips do not wrap, so the text is wrapped here.
+func _tip(c: Control, text: String) -> void:
+	c.tooltip_text = _wrap(text, 46)
+	if c.mouse_filter == Control.MOUSE_FILTER_IGNORE:
+		c.mouse_filter = Control.MOUSE_FILTER_PASS
+	for child in c.get_children():
+		if child is Control and child.mouse_filter != Control.MOUSE_FILTER_IGNORE:
+			_tip(child, text)
+
+static func _wrap(text: String, width: int) -> String:
+	var out: PackedStringArray = []
+	for para in text.split("\n"):
+		var line := ""
+		for word in para.split(" ", false):
+			if line != "" and line.length() + 1 + word.length() > width:
+				out.append(line)
+				line = word
+			else:
+				line = word if line == "" else line + " " + word
+		out.append(line)
+	return "\n".join(out)
+
 # --- Left panel ------------------------------------------------------------------
 
 func _meter(v: VBoxContainer, name: String, fill: Color) -> Array:
@@ -240,6 +302,7 @@ func _build_left() -> void:
 	v.add_child(_heading("Energiewende", 22, 800))
 	mode_label = _label("", 12, Config.C_INK_SOFT)
 	v.add_child(mode_label)
+	_tip(mode_label, "Modus A: Du baust aus einem Vorrat (Münzen neben den Werkzeugen). Nach jedem Tag gibt es Nachschub.\n\nModus B: Du bezahlst mit Geld, Trassen kosten pro km.")
 
 	var day_row := HBoxContainer.new()
 	day_row.add_theme_constant_override("separation", 10)
@@ -255,8 +318,10 @@ func _build_left() -> void:
 	day_col.add_child(clock_label)
 	day_row.add_child(day_col)
 	v.add_child(day_row)
+	_tip(day_row, "Ziel: Halte 7 Tage durch, ohne Blackout und unter dem CO₂-Budget. Nach jedem Tag wählst du ein Upgrade.\n\nDie Uhr zählt die Spielzeit: Abends brauchen Wohngebiete am meisten Strom, nachts liefert Solar nichts.")
 	weather_label = _label("", 12, Config.C_INK_SOFT)
 	v.add_child(weather_label)
+	_tip(weather_label, "Wetter jetzt, in Prozent der vollen Leistung. Der Wind ändert sich laufend, die Sonne folgt der Uhrzeit.")
 
 	var speed_row := HBoxContainer.new()
 	speed_row.add_theme_constant_override("separation", 4)
@@ -270,6 +335,7 @@ func _build_left() -> void:
 		b.focus_mode = Control.FOCUS_NONE
 		b.add_theme_font_size_override("font_size", 13)
 		b.pressed.connect(func(): speed_selected.emit(i))
+		_tip(b, ["Pause (Leertaste): In Ruhe planen und bauen, die Zeit steht.", "Halbes Tempo.", "Normales Tempo: ein Tag dauert 2,5 Minuten.", "Doppeltes Tempo."][i])
 		speed_row.add_child(b)
 		speed_buttons.append(b)
 	speed_buttons[0].button_pressed = true
@@ -277,9 +343,11 @@ func _build_left() -> void:
 
 	v.add_child(_spacer(2))
 	var co2 := _meter(v, "CO₂", Config.C_COAL)
+	_tip(co2[0].get_parent(), "CO₂-Budget der Woche: so viel ist schon verbraucht. Jede GWh Kohlestrom kostet Budget. Bei 100 % ist das Spiel verloren.\n\nZiel: Kohle nur laufen lassen, wenn Wind, Sonne und Speicher nicht reichen. Ein neues Kohlekraftwerk kann einen Engpass überbrücken, kostet aber Budget.")
 	co2_bar = co2[0]
 	co2_value = co2[1]
 	var green := _meter(v, "Öko", Config.C_GREEN)
+	_tip(green[0].get_parent(), "Ökostrom-Anteil: so viel des bisher gelieferten Stroms kam aus Wind, Sonne und Speichern.\n\nJe höher, desto besser: Er steht am Ende in deiner Bilanz. Mehr Parks, Trassen und Speicher heben ihn.")
 	green_bar = green[0]
 	green_value = green[1]
 
@@ -290,10 +358,25 @@ func _build_left() -> void:
 	money_box.add_child(money_label)
 	money_box.add_child(money_rate_label)
 	v.add_child(money_box)
+	_tip(money_box, "Budget in Mio €. Städte zahlen für gelieferten Strom, Kohle kostet Brennstoff.\n\nBilanz: so viel kommt pro Spielstunde dazu oder geht weg.")
 
 	v.add_child(_spacer(2))
-	v.add_child(_heading("BAUEN", 13, 600))
+	var build_row := HBoxContainer.new()
+	var build_l := _heading("BAUEN", 13, 600)
+	build_l.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	build_l.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
+	build_row.add_child(build_l)
+	undo_button = Button.new()
+	undo_button.text = "Zurück (Z)"
+	undo_button.focus_mode = Control.FOCUS_NONE
+	undo_button.add_theme_font_size_override("font_size", 12)
+	undo_button.custom_minimum_size = Vector2(0, 24)
+	undo_button.pressed.connect(func(): undo_pressed.emit())
+	build_row.add_child(undo_button)
+	v.add_child(build_row)
 	var tgroup := ButtonGroup.new()
+	# Clicking the active tool again releases it: back to select mode.
+	tgroup.allow_unpress = true
 	var slot_on := _box(Config.C_SLOT, Color("c9b68d"), 9, 0, 0)
 	slot_on.border_width_top = 2
 	for t in TOOLS:
@@ -301,7 +384,7 @@ func _build_left() -> void:
 		b.toggle_mode = true
 		b.button_group = tgroup
 		b.focus_mode = Control.FOCUS_NONE
-		b.custom_minimum_size = Vector2(0, 34)
+		b.custom_minimum_size = Vector2(0, 30)
 		b.add_theme_stylebox_override("normal", _box(Color(0, 0, 0, 0), Color.TRANSPARENT, 9))
 		b.add_theme_stylebox_override("hover", _box(Color(Config.C_SLOT, 0.45), Color.TRANSPARENT, 9))
 		b.add_theme_stylebox_override("pressed", slot_on)
@@ -333,18 +416,24 @@ func _build_left() -> void:
 		b.toggled.connect(func(on: bool):
 			key.on = on
 			key.queue_redraw()
+			if _syncing:
+				return
 			if on:
-				tool_selected.emit(t[0]))
+				tool_selected.emit(t[0])
+			else:
+				_check_released.call_deferred(tgroup))
 		v.add_child(b)
 		tool_buttons[t[0]] = b
 		tool_names[t[0]] = name_l
 		tool_chips[t[0]] = chips
 		tool_keys[t[0]] = key
+		var help := tool_help(t[0])
+		_tip(b, "%s (Taste %s)\n%s" % [help[0], t[3], help[1]])
 
 	var fill := Control.new()
 	fill.size_flags_vertical = Control.SIZE_EXPAND_FILL
 	v.add_child(fill)
-	var hint := _label("Ziehen: Trasse bauen\nRechtsklick: abreißen\nLeertaste: Pause · Tab: Zahlen", 11, Config.C_INK_SOFT)
+	var hint := _label("Esc: zurück zum Auswählen · Z: zurück\nRechtsklick: abreißen\nLeertaste: Pause · Tab: Zahlen", 11, Config.C_INK_SOFT)
 	hint.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	v.add_child(hint)
 
@@ -354,8 +443,14 @@ func _spacer(h: float) -> Control:
 	return c
 
 func select_tool(tool: String) -> void:
-	if tool_buttons.has(tool):
+	if tool_buttons.has(tool) and not tool_buttons[tool].button_pressed:
+		_syncing = true
 		tool_buttons[tool].button_pressed = true
+		_syncing = false
+
+func _check_released(group: ButtonGroup) -> void:
+	if group.get_pressed_button() == null:
+		tool_selected.emit("select")
 
 func select_speed(i: int) -> void:
 	speed_buttons[i].button_pressed = true
@@ -435,6 +530,11 @@ func refresh(delta: float) -> void:
 			chips.queue_redraw()
 
 	balance_bar.set_values(sim)
+	var undo_label: String = sim.undo_label()
+	undo_button.disabled = undo_label == ""
+	var undo_tip := _wrap("Nimmt zurück: %s.\nGeht für Aktionen der letzten %d Spielstunden. In der Pause vergeht keine Zeit." % [undo_label, int(Config.UNDO_HOURS)], 46) if undo_label != "" else "Nichts zum Zurücknehmen"
+	if undo_button.tooltip_text != undo_tip:
+		undo_button.tooltip_text = undo_tip
 
 # --- Toasts --------------------------------------------------------------------
 
@@ -536,16 +636,33 @@ func show_start() -> void:
 	v.add_child(row)
 	v.add_child(_label("Ziehen von Punkt zu Punkt baut eine Trasse. Rechtsklick reißt ab. Rechtsklick auf ein Kohlekraftwerk schaltet es ab.", 12, Config.C_INK_SOFT))
 
-func show_upgrades(choices: Array, finished_day: int) -> void:
-	var v := _open_overlay("Tag %d geschafft" % finished_day, "Wähle eine Verbesserung für morgen:", 680)
-	var row := HBoxContainer.new()
-	row.add_theme_constant_override("separation", 12)
-	for i in choices.size():
-		var u: Dictionary = choices[i]
-		var c := _card(u.title, u.text, 130)
-		c.pressed.connect(func(): upgrade_chosen.emit(i))
-		row.add_child(c)
-	v.add_child(row)
+## Two picks per day: one small supply item and one upgrade, then "Weiter".
+func show_upgrades(choices: Array, supply: Array, finished_day: int) -> void:
+	var v := _open_overlay("Tag %d geschafft" % finished_day, "Wähle Nachschub und eine Verbesserung für morgen.", 700)
+	var picked := [-1, -1] # [supply, upgrade]
+	var go := Button.new()
+	go.text = "Weiter"
+	go.disabled = true
+	go.custom_minimum_size = Vector2(0, 40)
+	go.pressed.connect(func(): upgrade_chosen.emit(picked[1], picked[0]))
+	for section in 2:
+		var items: Array = supply if section == 0 else choices
+		v.add_child(_heading(["NACHSCHUB · wähle 1", "VERBESSERUNG · wähle 1"][section], 13, 600))
+		var row := HBoxContainer.new()
+		row.add_theme_constant_override("separation", 12)
+		var group := ButtonGroup.new()
+		for i in items.size():
+			var c := _card(items[i].title, items[i].text, 96 if section == 0 else 132)
+			c.toggle_mode = true
+			c.button_group = group
+			c.add_theme_stylebox_override("hover_pressed", _box(Config.C_SLOT, Config.C_INK, 12, 2, 14))
+			c.toggled.connect(func(on: bool):
+				if on:
+					picked[section] = i
+					go.disabled = picked[0] == -1 or picked[1] == -1)
+			row.add_child(c)
+		v.add_child(row)
+	v.add_child(go)
 
 func show_confirm(title: String, body: String) -> void:
 	var v := _open_overlay(title, body, 460)

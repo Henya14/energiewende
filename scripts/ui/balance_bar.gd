@@ -29,7 +29,9 @@ func _ready() -> void:
 	_bg.shadow_size = 6
 	_bg.shadow_offset = Vector2(2, 4)
 	_bg.anti_aliasing = true
-	mouse_filter = Control.MOUSE_FILTER_IGNORE
+	# PASS so the bar can show tooltips (see _get_tooltip).
+	mouse_filter = Control.MOUSE_FILTER_PASS
+	tooltip_text = " "
 
 func set_values(sim) -> void:
 	green = sim.now_green
@@ -45,7 +47,7 @@ func set_values(sim) -> void:
 func status() -> Array:
 	var unused := coal_reserve + curtailed
 	if missing <= 0.05:
-		return ["Alles versorgt", Config.C_GREEN]
+		return ["Bedarf gedeckt", Config.C_GREEN]
 	if unused > 0.3:
 		return ["−%.1f GW: Strom wäre da, Trassen fehlen" % missing, Config.C_DANGER]
 	return ["−%.1f GW: zu wenig Kraftwerke" % missing, Config.C_DANGER]
@@ -54,15 +56,27 @@ func _draw() -> void:
 	draw_style_box(_bg, Rect2(Vector2.ZERO, size))
 	_rounded_outline(Rect2(Vector2(4.5, 4.5), size - Vector2(9, 9)), 7.0, Color(0.48, 0.35, 0.23, 0.45))
 	var pad := 14.0
-	draw_string(_title_font, Vector2(pad, 22), "Deutschland jetzt", HORIZONTAL_ALIGNMENT_LEFT, -1, 13, Config.C_INK_SOFT)
+	var title := "Deutschland jetzt"
+	draw_string(_title_font, Vector2(pad, 22), title, HORIZONTAL_ALIGNMENT_LEFT, -1, 13, Config.C_INK_SOFT)
+	var title_end := pad + _title_font.get_string_size(title, HORIZONTAL_ALIGNMENT_LEFT, -1, 13).x
+
+	var bar := _bar_rect()
+	draw_rect(bar, Color("e2d3b0"))
+	var total := _total()
+	# Play-testing: a status at the far right read like "fill the whole bar".
+	# The status now sits at the demand wedge (the goal), and the part right of
+	# it is labelled as unused.
+	var dx := bar.position.x + bar.size.x * demand / total
 	var st := status()
 	var f800 := Fonts.body(800)
 	var sw := f800.get_string_size(st[0], HORIZONTAL_ALIGNMENT_LEFT, -1, 13).x
-	draw_string(f800, Vector2(size.x - pad - sw, 22), st[0], HORIZONTAL_ALIGNMENT_LEFT, -1, 13, st[1])
-
-	var bar := Rect2(Vector2(pad, 30), Vector2(size.x - pad * 2, 14))
-	draw_rect(bar, Color("e2d3b0"))
-	var total := maxf(0.01, demand + coal_reserve + curtailed)
+	var sx := clampf(dx - 10 - sw, title_end + 14, size.x - pad - sw)
+	draw_string(f800, Vector2(sx, 22), st[0], HORIZONTAL_ALIGNMENT_LEFT, -1, 13, st[1])
+	var unused_text := "ungenutzt"
+	var uw := _font.get_string_size(unused_text, HORIZONTAL_ALIGNMENT_LEFT, -1, 12).x
+	var ux := maxf(dx + 10, sx + sw + 12)
+	if bar.end.x - ux > uw + 6:
+		draw_string(_font, Vector2(ux, 22), unused_text, HORIZONTAL_ALIGNMENT_LEFT, -1, 12, Config.C_INK_SOFT)
 	var x := bar.position.x
 	var parts := [
 		[green, Config.C_GREEN], [storage, Config.C_STORAGE], [coal, Config.C_COAL], [missing, Config.C_DANGER],
@@ -84,7 +98,6 @@ func _draw() -> void:
 	_round_corners(bar, bar.size.y / 2.0)
 
 	# Demand marker: a small dark wooden wedge.
-	var dx := bar.position.x + bar.size.x * demand / total
 	var by := bar.position.y
 	draw_colored_polygon(PackedVector2Array([Vector2(dx + 2, by + 17), Vector2(dx - 4, by - 4), Vector2(dx + 8, by - 4)]), Color(0.08, 0.05, 0.03, 0.3))
 	draw_colored_polygon(PackedVector2Array([Vector2(dx, by + 15), Vector2(dx - 6, by - 7), Vector2(dx + 6, by - 7)]), Color("2d2620"))
@@ -97,14 +110,46 @@ func _draw() -> void:
 	legend.append(["Kohle %.1f" % coal, Config.C_COAL])
 	if missing > 0.05:
 		legend.append(["fehlt %.1f" % missing, Config.C_DANGER])
-	legend.append(["▼ Bedarf %.1f GW" % demand, Config.C_INK])
+	legend.append(["Bedarf %.1f GW" % demand, Config.C_INK, "wedge"])
 	legend.append(["Reserve %.1f" % coal_reserve, Config.C_INK_SOFT])
 	if curtailed > 0.05:
 		legend.append(["abgeregelt %.1f" % curtailed, Config.C_INK_SOFT])
 	var lx := pad
 	for item in legend:
+		if item.size() > 2:
+			# Small drawn wedge like the demand marker (the font has no ▼ glyph on the web).
+			draw_colored_polygon(PackedVector2Array([Vector2(lx, 52), Vector2(lx + 8, 52), Vector2(lx + 4, 59)]), Color("2d2620"))
+			lx += 12
 		draw_string(_font, Vector2(lx, 60), item[0], HORIZONTAL_ALIGNMENT_LEFT, -1, 12, item[1])
 		lx += _font.get_string_size(item[0], HORIZONTAL_ALIGNMENT_LEFT, -1, 12).x + 14
+
+func _bar_rect() -> Rect2:
+	return Rect2(Vector2(14, 30), Vector2(size.x - 28, 14))
+
+func _total() -> float:
+	return maxf(0.01, demand + coal_reserve + curtailed)
+
+## Explains the part of the bar under the mouse.
+func _get_tooltip(at: Vector2) -> String:
+	var general := "Der Strom in ganz Deutschland, jetzt gerade.\nLinks vom Dreieck: der Bedarf und woher er kommt.\nRechts davon: was ungenutzt bleibt.\nDer Balken muss nicht voll sein: Ziel ist,\ndass links nichts Rotes fehlt."
+	var bar := _bar_rect()
+	if at.y < bar.position.y - 8 or at.y > bar.end.y + 4:
+		return general
+	var x := bar.position.x
+	var parts := [
+		[green, "Öko: Strom aus Wind und Sonne, der gerade\nbei Städten und Industrie ankommt."],
+		[storage, "Speicher: gibt gespeicherten Ökostrom ab."],
+		[coal, "Kohle: läuft, weil Ökostrom nicht reicht.\nJede GWh kostet CO₂-Budget."],
+		[missing, "Fehlt: Bedarf, der nicht gedeckt ist.\nBleibt das so, droht ein Blackout."],
+		[coal_reserve, "Reserve: Kohle-Leistung, die gerade nicht\ngebraucht wird. Dein Puffer, kostet nichts."],
+		[curtailed, "Abgeregelt: Ökostrom, der nicht wegkommt,\nweil Trassen fehlen oder gerade zu viel da ist.\nMehr Trassen oder ein Speicher helfen."],
+	]
+	for part in parts:
+		var w: float = bar.size.x * part[0] / _total()
+		if at.x >= x and at.x < x + w:
+			return part[1]
+		x += w
+	return general
 
 ## Paint the panel colour over the bar's square corners, so it looks rounded.
 func _round_corners(r: Rect2, radius: float) -> void:

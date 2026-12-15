@@ -12,6 +12,8 @@ var capacity := 0.0
 var length_px := 0.0
 var path := PackedVector2Array()
 var prebuilt := false
+## Free link between two close parks; goes away with its park.
+var auto := false
 ## What the player paid in money mode (for the refund).
 var paid := 0.0
 

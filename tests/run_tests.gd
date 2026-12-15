@@ -7,6 +7,7 @@ const Geo := preload("res://scripts/geo.gd")
 const Sim := preload("res://scripts/sim/sim.gd")
 const PowerNode := preload("res://scripts/sim/power_node.gd")
 const WorldView := preload("res://scripts/world_view.gd")
+const Selection := preload("res://scripts/ui/selection.gd")
 const K := Config.Kind
 const SMALL := Config.LineSize.SMALL
 const BIG := Config.LineSize.BIG
@@ -40,6 +41,22 @@ func _init() -> void:
 		"test_coal_reserve_is_unused_coal_capacity",
 		"test_places_keep_a_minimum_distance",
 		"test_labels_never_overlap_in_the_dense_numbers_view",
+		"test_select_mode_picks_and_clears",
+		"test_choosing_a_tool_shows_the_tool_not_the_old_pick",
+		"test_same_tool_again_or_escape_goes_back_to_select",
+		"test_a_zone_holds_at_most_four_parks",
+		"test_close_parks_connect_by_themselves",
+		"test_built_coal_plant_is_smaller_and_has_no_shutdown_reward",
+		"test_undo_build_line_gives_the_token_back",
+		"test_undo_place_removes_park_and_its_auto_links_full_refund",
+		"test_undo_demolish_restores_park_and_lines",
+		"test_refused_undo_changes_nothing",
+		"test_undo_is_newest_first_and_twice_undoes_two",
+		"test_undo_expires_and_is_cleared_by_shutdown",
+		"test_upgrade_small_line_to_big_and_undo",
+		"test_upgrade_refused_changes_nothing",
+		"test_week_demand_stays_below_buildable_supply",
+		"test_lines_sharing_a_stretch_are_drawn_side_by_side",
 	]:
 		call(t)
 	print("\n%d checks, %d failures" % [checks, failures])
@@ -233,12 +250,20 @@ func test_day_end_offers_upgrades_and_applies_choice() -> void:
 	check(s.upgrade_choices.size() == 3, "three choices")
 	for u in s.upgrade_choices:
 		check(not u.get("money_only", false), "no money cards in token mode")
+	check(s.supply_choices.size() == 3, "three supply picks too")
 	var chosen: Dictionary = s.upgrade_choices[0]
+	var sup: Dictionary = s.supply_choices[2]
 	var before := s.inventory.duplicate()
-	s.choose_upgrade(0)
+	s.choose_upgrade(0, 9)
+	check(s.state == "upgrade" and s.inventory == before, "invalid supply pick changes nothing")
+	s.choose_upgrade(0, 2)
 	check(s.state == "running", "running again")
-	for key in chosen.get("give", {}):
-		check(s.inventory[key] == before[key] + chosen.give[key], "gave " + key)
+	var want := {}
+	for g in [chosen.get("give", {}), sup.give]:
+		for key in g:
+			want[key] = want.get(key, 0) + g[key]
+	for key in want:
+		check(s.inventory[key] == before.get(key, 0) + want[key], "gave " + key)
 	var hour_before := s.hour_total
 	s.advance(0.5)
 	check(s.hour_total > hour_before, "time moves on after choosing")
@@ -321,16 +346,18 @@ func test_week_with_spawns_runs_and_ends() -> void:
 
 func test_spawns_start_every_12_hours_and_speed_up() -> void:
 	print("spawn pace")
-	near(Sim.spawn_interval(0.0), 12.0, "12 h at the start")
-	near(Sim.spawn_interval(1.0), 5.0, "5 h at the end")
+	near(Sim.spawn_interval(0.0), Config.SPAWN_INTERVAL_START, "slow at the start")
+	near(Sim.spawn_interval(1.0), Config.SPAWN_INTERVAL_END, "faster at the end")
 	check(Sim.spawn_interval(0.5) < Sim.spawn_interval(0.2), "gets faster over the week")
 	var s := Sim.new()
 	s.start(Config.Mode.TOKENS, 3)
 	var start_nodes := s.nodes.size()
-	s.advance(11.5)
-	check(s.nodes.size() == start_nodes, "nothing new before 12 h")
+	var small: int = s.inventory.line_small
+	s.advance(Config.SPAWN_INTERVAL_START - 0.5)
+	check(s.nodes.size() == start_nodes, "nothing new before the first interval")
 	s.advance(1.0)
-	check(s.nodes.size() == start_nodes + 1, "first new area after 12 h")
+	check(s.nodes.size() == start_nodes + 1, "first new area after the first interval")
+	check(s.inventory.line_small == small + 1, "a new area brings one small line")
 
 func test_new_area_is_announced_before_it_appears() -> void:
 	print("spawn warning")
@@ -411,4 +438,313 @@ func test_labels_never_overlap_in_the_dense_numbers_view() -> void:
 		for n in s.nodes.values():
 			var q := Vector2(clampf(n.pos.x, a.position.x, a.end.x), clampf(n.pos.y, a.position.y, a.end.y))
 			check(q.distance_to(n.pos) >= view.node_extent(n), "%s does not cover %s" % [layout[i].key, n.name])
+	view.free()
+
+func test_select_mode_picks_and_clears() -> void:
+	print("select mode: click picks a node or line, empty map clears")
+	var sel := Selection.new()
+	check(sel.tool == "select", "starts in select mode")
+	check(sel.info_source() == ["tool", "select"], "card explains select mode")
+	sel.click(4, -1)
+	check(sel.info_source() == ["node", 4], "clicked node on the card")
+	sel.click(-1, 7)
+	check(sel.info_source() == ["line", 7], "clicked line replaces the node")
+	sel.click(-1, -1)
+	check(sel.info_source() == ["tool", "select"], "empty map clears the pick")
+	sel.click(4, -1)
+	sel.forget_missing(false, false)
+	check(sel.node == -1, "demolished node is dropped")
+
+func test_choosing_a_tool_shows_the_tool_not_the_old_pick() -> void:
+	print("choosing a tool replaces the picked node on the card")
+	var sel := Selection.new()
+	sel.click(4, -1)
+	check(sel.choose_tool("wind") == "wind", "wind active")
+	check(sel.info_source() == ["tool", "wind"], "card shows the wind tool, not the old node")
+	sel.click(9, -1)
+	check(sel.info_source() == ["tool", "wind"], "clicks while building do not pick")
+
+func test_same_tool_again_or_escape_goes_back_to_select() -> void:
+	print("the active tool again, or Esc, deselects it")
+	var sel := Selection.new()
+	sel.choose_tool("line_small")
+	check(sel.choose_tool("line_small") == "select", "same tool again: select mode")
+	sel.choose_tool("solar")
+	sel.escape()
+	check(sel.tool == "select" and sel.info_source() == ["tool", "select"], "Esc: select mode, nothing picked")
+
+func _zone(name: String) -> Dictionary:
+	for z in Geo.zones():
+		if z.name == name:
+			return z
+	return {}
+
+func test_a_zone_holds_at_most_four_parks() -> void:
+	print("zone slots")
+	var s := empty_sim()
+	var z := _zone("Bayern Süd")
+	var c: Vector2 = z.center
+	for i in 4:
+		var r := s.place(K.SOLAR, c + Vector2(-36 + i * 24, 0))
+		check(r.ok, "park %d fits (%s)" % [i + 1, r.reason])
+	var full := s.place_preview(K.SOLAR, c + Vector2(0, 30))
+	check(not full.ok, "fifth park refused")
+	check("4/4" in full.reason, "reason names the slots: " + full.reason)
+	near(s.zone_slots(K.SOLAR, c).used, 4, "4 used")
+	check(s.place_preview(K.WIND, c + Vector2(0, 30)).ok, "wind is not counted in a solar zone")
+	s.remove_node(s.node_at(c + Vector2(-36, 0)))
+	check(s.place_preview(K.SOLAR, c + Vector2(0, 30)).ok, "demolishing frees a slot")
+
+func test_close_parks_connect_by_themselves() -> void:
+	print("auto connection")
+	var s := empty_sim()
+	var c: Vector2 = _zone("Bayern Süd").center
+	var a: int = s.place(K.SOLAR, c).node_id
+	var b: int = s.place(K.SOLAR, c + Vector2(30, 0)).node_id
+	var far: int = s.place(K.SOLAR, c + Vector2(-80, 0)).node_id
+	var autos := s.lines.values().filter(func(l): return l.auto)
+	check(autos.size() == 1, "one automatic link (got %d)" % autos.size())
+	check(s.parallel_count(a, b) == 1, "close parks linked")
+	check(s.parallel_count(a, far) == 0, "far park not linked")
+	near(s.inventory.line_small, 5, "auto link costs no line")
+	check(autos[0].capacity >= Config.LINE_CAPACITY[BIG] * 0.95, "auto link is not a bottleneck")
+	s.remove_line(autos[0].id)
+	check(s.parallel_count(a, b) == 1, "auto link cannot be demolished by itself")
+	s.remove_node(b)
+	check(s.lines.is_empty(), "auto link goes with its park")
+	near(s.inventory.line_small, 5, "no line refunded")
+
+func _state(s: Sim) -> String:
+	var ln := s.lines.keys()
+	ln.sort()
+	var nd := s.nodes.keys()
+	nd.sort()
+	return "%s|%s|%s|%.3f|%d" % [str(nd), str(ln), str(s.inventory), s.money, s.journal.size()]
+
+func test_built_coal_plant_is_smaller_and_has_no_shutdown_reward() -> void:
+	print("built coal plant")
+	var s := empty_sim()
+	s.inventory["coal"] = 1
+	var old = add(s, K.COAL, 200)
+	var p := s.place(K.COAL, Geo.project(10.0, 52.0))
+	check(p.ok and p.uses_token, "coal built from the token")
+	var c = s.nodes[p.node_id]
+	check(c.built and not old.built, "marked as built")
+	s.solve(0.0)
+	near(c.available, Config.NEW_COAL_RATED, "new plant has its own power")
+	near(old.available, Config.RATED[K.COAL], "old plant keeps 9 GW")
+	var wind_before: int = s.inventory.wind
+	check(not s.shutdown_coal(c.id), "no Strukturhilfe for a self-built plant")
+	check(s.nodes.has(c.id) and s.inventory.wind == wind_before, "nothing changed by the refused shutdown")
+	check(s.can_remove_node(c.id), "can be demolished")
+	s.remove_node(c.id)
+	check(s.inventory.coal == 1 and s.inventory.wind == wind_before, "token back, no reward")
+
+func test_undo_build_line_gives_the_token_back() -> void:
+	print("undo: build line")
+	var s := empty_sim()
+	var a = add(s, K.COAL, 400)
+	var b = add(s, K.HUB, 450)
+	var r := s.build_line(a.id, b.id, SMALL)
+	check(s.undo_label() == "Kleine Trasse bauen", "label names the action")
+	check(s.undo().ok, "undone")
+	check(s.lines.is_empty() and s.inventory.line_small == 5, "line gone, token back")
+	check(s.journal.is_empty(), "journal empty")
+	check(not s.undo().ok, "a second undo has nothing left")
+	check(s.inventory.line_small == 5, "and changes nothing")
+
+func test_undo_place_removes_park_and_its_auto_links_full_refund() -> void:
+	print("undo: place park (money mode, full price back)")
+	var s := empty_sim(Config.Mode.MONEY)
+	for key in s.inventory:
+		s.inventory[key] = 0
+	s.money = 100.0
+	var pos := Geo.project(9.5, 53.0)
+	var p1 := s.place(K.WIND, pos)
+	var p2 := s.place(K.WIND, pos + Vector2(30, 0))
+	check(s.lines.size() == 1, "auto link between the parks")
+	near(s.money, 100.0 - 2 * Config.PRICE.wind, "two parks paid")
+	check(s.undo().ok, "undone")
+	check(not s.nodes.has(p2.node_id) and s.nodes.has(p1.node_id), "only the newest park gone")
+	check(s.lines.is_empty(), "its auto link gone")
+	near(s.money, 100.0 - Config.PRICE.wind, "full price back, not half")
+
+func test_undo_demolish_restores_park_and_lines() -> void:
+	print("undo: demolish park with lines")
+	var s := empty_sim()
+	var hub = add(s, K.HUB, 300)
+	var p := s.place(K.WIND, Geo.project(9.5, 53.0))
+	var r := s.build_line(p.node_id, hub.id, BIG)
+	var before := _state(s)
+	s.remove_node(p.node_id)
+	check(not s.nodes.has(p.node_id) and s.lines.is_empty(), "demolished")
+	check(s.undo().ok, "undone")
+	check(s.nodes.has(p.node_id) and s.lines.has(r.line_id), "park and line back with the same ids")
+	check(_state(s).get_slice("|", 0) == before.get_slice("|", 0), "same nodes")
+	check(s.inventory.wind == 4 and s.inventory.line_big == 4, "refunded tokens taken back")
+	s.remove_line(r.line_id)
+	check(s.undo().ok and s.lines.has(r.line_id), "demolished line comes back")
+
+func test_refused_undo_changes_nothing() -> void:
+	print("undo: refused when the refund is spent")
+	var s := empty_sim(Config.Mode.MONEY)
+	for key in s.inventory:
+		s.inventory[key] = 0
+	s.money = 100.0
+	var p := s.place(K.WIND, Geo.project(9.5, 53.0))
+	s.remove_node(p.node_id)
+	s.money = 1.0 # the refund was spent on something else
+	var before := _state(s)
+	var r := s.undo()
+	check(not r.ok and r.reason.contains("Geld"), "refused with the reason")
+	check(_state(s) == before, "state and journal unchanged")
+	s.money = 50.0
+	check(s.undo().ok and s.nodes.has(p.node_id), "works once the money is there")
+	near(s.money, 50.0 - Config.PRICE.wind * Config.REFUND_SHARE, "exactly the refund taken back")
+	print("undo: refused when the token is used")
+	var t := empty_sim()
+	var a = add(t, K.COAL, 400)
+	var b = add(t, K.HUB, 450)
+	var l := t.build_line(a.id, b.id, SMALL)
+	t.remove_line(l.line_id)
+	t.inventory.line_small = 0
+	var before_t := _state(t)
+	check(not t.undo().ok, "refused without the token")
+	check(_state(t) == before_t, "nothing changed")
+
+func test_undo_is_newest_first_and_twice_undoes_two() -> void:
+	print("undo: newest first")
+	var s := empty_sim()
+	var a = add(s, K.COAL, 400)
+	var b = add(s, K.HUB, 450)
+	var c = add(s, K.HUB, 500)
+	var l1 := s.build_line(a.id, b.id, SMALL)
+	var l2 := s.build_line(b.id, c.id, BIG)
+	s.undo()
+	check(s.lines.has(l1.line_id) and not s.lines.has(l2.line_id), "newest gone first")
+	s.undo()
+	check(s.lines.is_empty() and s.inventory.line_small == 5 and s.inventory.line_big == 5, "both gone, all tokens back")
+
+func test_undo_expires_and_is_cleared_by_shutdown() -> void:
+	print("undo: window and shutdown")
+	var s := empty_sim()
+	var a = add(s, K.COAL, 400)
+	var b = add(s, K.HUB, 450)
+	s.build_line(a.id, b.id, SMALL)
+	s.hour_total += Config.UNDO_HOURS + 0.1
+	check(s.undo_label() == "", "too old to undo")
+	check(not s.undo().ok and s.lines.size() == 1, "line stays")
+	s.build_line(a.id, b.id, SMALL)
+	check(s.undo_label() != "", "fresh action undoable")
+	s.shutdown_coal(a.id)
+	check(s.undo_label() == "", "shutdown clears the journal")
+
+func test_upgrade_small_line_to_big_and_undo() -> void:
+	print("line upgrade: small -> big")
+	var s := empty_sim()
+	var a = add(s, K.COAL, 400)
+	var b = add(s, K.HUB, 450)
+	var r := s.build_line(a.id, b.id, SMALL)
+	check(s.inventory.line_small == 4, "small used")
+	var u := s.upgrade_line(r.line_id)
+	check(u.ok, "upgraded")
+	check(s.lines[r.line_id].size == BIG, "same line is big now")
+	near(s.lines[r.line_id].base_capacity, Config.LINE_CAPACITY[BIG], "big capacity")
+	check(s.inventory.line_small == 5 and s.inventory.line_big == 4, "small back, big used")
+	check(not s.upgrade_line(r.line_id).ok, "a big line cannot be upgraded again")
+	check(s.undo().ok, "undo upgrade")
+	check(s.lines[r.line_id].size == SMALL and s.inventory.line_small == 4 and s.inventory.line_big == 5, "small again, tokens as before")
+	print("line upgrade: money mode")
+	var m := empty_sim(Config.Mode.MONEY)
+	for key in m.inventory:
+		m.inventory[key] = 0
+	m.money = 100.0
+	var c = add(m, K.COAL, 400)
+	var d = add(m, K.HUB, 450)
+	var rm := m.build_line(c.id, d.id, SMALL)
+	var after_build := m.money
+	var um := m.upgrade_line(rm.line_id)
+	check(um.ok, "bought the upgrade")
+	near(m.money, after_build + rm.cost - um.cost, "small price back in full, big price paid")
+	check(m.undo().ok, "undo")
+	near(m.money, after_build, "money as before the upgrade")
+
+func test_upgrade_refused_changes_nothing() -> void:
+	print("line upgrade: refused")
+	var s := empty_sim()
+	s.inventory.line_big = 0
+	var a = add(s, K.COAL, 400)
+	var b = add(s, K.HUB, 450)
+	var r := s.build_line(a.id, b.id, SMALL)
+	var before := _state(s)
+	var u := s.upgrade_line(r.line_id)
+	check(not u.ok and u.reason != "", "refused without a big line")
+	check(_state(s) == before and s.lines[r.line_id].size == SMALL, "nothing changed")
+
+## The balance promise from play-testing: peak demand never outgrows what the
+## player can have built by then (start stock + daily picks + area gifts),
+## estimated with an average evening output per item.
+func test_week_demand_stays_below_buildable_supply() -> void:
+	print("balance: demand vs buildable supply")
+	var s := Sim.new()
+	s.start(Config.Mode.TOKENS, 5)
+	var evening := { "wind": 2.5, "coal": Config.NEW_COAL_RATED, "battery": Config.RATED[K.BATTERY] }
+	var supply := Config.RATED[K.COAL] * 2.0 # the two old plants
+	for key in evening:
+		supply += evening[key] * Config.START_INVENTORY_TOKENS.get(key, 0)
+	var peak := 0.0
+	var day := 1
+	while s.day() <= Config.DAYS_TO_WIN and s.state != "won":
+		if s.state == "upgrade":
+			s.state = "running"
+			supply += 2.5 * 2 # e.g. +1 wind park and an upgrade worth about one park
+		for n in s.nodes.values():
+			n.pressure = 0.0
+		s.co2_used = 0.0
+		s._step(0.25)
+		peak = maxf(peak, s.now_demand)
+		if s.day() != day:
+			check(peak <= supply, "day %d: peak %.1f GW <= buildable %.1f GW" % [day, peak, supply])
+			peak = 0.0
+			day = s.day()
+
+func _y_at_x(path: PackedVector2Array, x: float) -> float:
+	for i in path.size() - 1:
+		var a := path[i]
+		var b := path[i + 1]
+		if absf(a.y - b.y) < 0.01 and x >= minf(a.x, b.x) and x <= maxf(a.x, b.x):
+			return a.y
+	return INF
+
+## Play-testing: two parks fed Hamburg and Hannover over the same corner and
+## it was unclear which line was full. Lines on a shared stretch must not lie
+## on top of each other.
+func test_lines_sharing_a_stretch_are_drawn_side_by_side() -> void:
+	print("lines on a shared stretch side by side")
+	var s := empty_sim()
+	var a = add(s, K.HUB, 100)
+	var b = add(s, K.HUB, 300)
+	var c = s._new_node(K.HUB, Vector2(400, 500), "c")
+	var straight := PackedVector2Array([Vector2(100, 400), Vector2(300, 400)])
+	var l1 := s._create_line(a.id, b.id, SMALL, { "path": straight, "length": 200.0 })
+	var l2 := s._create_line(a.id, c.id, SMALL, { "path": PackedVector2Array([Vector2(100, 400), Vector2(300, 400), Vector2(400, 500)]), "length": 341.0 })
+	var l3 := s._create_line(b.id, a.id, BIG, { "path": PackedVector2Array([Vector2(300, 400), Vector2(100, 400)]), "length": 200.0 })
+	var view = WorldView.new()
+	view.sim = s
+	view.compute_paths()
+	var ys := []
+	for l in [l1, l2, l3]:
+		ys.append(_y_at_x(view.drawn_paths[l.id], 200.0))
+	ys.sort()
+	check(ys[2] != INF, "every line has a straight piece at x=200 (%s)" % str(ys))
+	check(ys[1] - ys[0] >= view.LINE_GAP - 0.5 and ys[2] - ys[1] >= view.LINE_GAP - 0.5, "three distinct tracks %s" % str(ys))
+	var end: Vector2 = view.drawn_paths[l2.id][view.drawn_paths[l2.id].size() - 1]
+	check(end.distance_to(Vector2(400, 500)) < 0.5, "the part only l2 uses is not shifted")
+	var lone := empty_sim()
+	var p = add(lone, K.HUB, 100)
+	var q = add(lone, K.HUB, 300)
+	var only := lone._create_line(p.id, q.id, SMALL, { "path": straight, "length": 200.0 })
+	view.sim = lone
+	view.compute_paths()
+	check(view.drawn_paths[only.id] == straight, "a single line stays where it is")
 	view.free()

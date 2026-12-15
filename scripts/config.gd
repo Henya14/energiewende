@@ -34,12 +34,13 @@ const RECOVER_HOURS := 10.0
 ## A consumer counts as served above this ratio.
 const SERVED_RATIO := 0.97
 ## Demand grows by this share per game day.
-const DEMAND_GROWTH_PER_DAY := 0.05
-## Hours between new consumers: every 12 h at the start, then faster and
-## faster until every 5 h at the end of the week. No random jitter, so the
-## rhythm is easy to learn.
-const SPAWN_INTERVAL_START := 12.0
-const SPAWN_INTERVAL_END := 5.0
+const DEMAND_GROWTH_PER_DAY := 0.03
+## Hours between new consumers: every 16 h at the start, then faster until
+## every 10 h at the end of the week. No random jitter, so the rhythm is easy
+## to learn. Tuned with the daily rewards so that peak demand (about 11 GW on
+## day 1, 55 GW on day 7) stays below what the player can build.
+const SPAWN_INTERVAL_START := 16.0
+const SPAWN_INTERVAL_END := 10.0
 ## A new area is announced this many hours before it appears.
 const SPAWN_WARNING_HOURS := 3.0
 
@@ -54,6 +55,8 @@ const RATED := {
 	Kind.SOLAR: 5.0,
 	Kind.BATTERY: 3.0, # charge/discharge power
 }
+## A coal plant the player builds: smaller than the old ones on the map.
+const NEW_COAL_RATED := 4.0
 const BATTERY_CAPACITY := 18.0 # GWh
 const BUERGER_PV_RATED := 1.5
 
@@ -67,20 +70,24 @@ const LINE_NAMES := { LineSize.SMALL: "Kleine Trasse", LineSize.BIG: "Große Tra
 const LOSS_PER_KM := { LineSize.SMALL: 0.0008, LineSize.BIG: 0.0004 }
 const MIN_EFFICIENCY := 0.55
 const MAX_PARALLEL := 3
+## Parks per good zone.
+const ZONE_SLOTS := 4
+## Parks closer than this (about 55 km) connect by themselves.
+const AUTO_LINK_PX := 40.0
 const KM_PER_PX := 1.39
 
 # --- Economy ------------------------------------------------------------
 ## Inventory keys are shared by both modes. In token mode an item can only be
 ## built from inventory. In money mode free items are used first, then money.
 const START_INVENTORY_TOKENS := {
-	"line_small": 4, "line_big": 1, "wind": 2, "solar": 2, "battery": 0, "hub": 1, "buerger_pv": 0,
+	"line_small": 6, "line_big": 2, "wind": 3, "solar": 2, "battery": 1, "hub": 2, "buerger_pv": 0, "coal": 1,
 }
 const START_INVENTORY_MONEY := {
-	"line_small": 0, "line_big": 0, "wind": 0, "solar": 0, "battery": 0, "hub": 0, "buerger_pv": 0,
+	"line_small": 0, "line_big": 0, "wind": 0, "solar": 0, "battery": 0, "hub": 0, "buerger_pv": 0, "coal": 0,
 }
-const START_MONEY := 120.0
+const START_MONEY := 170.0
 const PRICE := {
-	"line_small": 3.0, "line_big": 9.0, "wind": 22.0, "solar": 14.0, "battery": 28.0, "hub": 4.0,
+	"line_small": 3.0, "line_big": 9.0, "wind": 22.0, "solar": 14.0, "battery": 28.0, "hub": 4.0, "coal": 30.0,
 }
 ## Line price per km on top of the base price.
 const LINE_PRICE_PER_KM := { LineSize.SMALL: 0.01, LineSize.BIG: 0.025 }
@@ -93,15 +100,29 @@ const COAL_FUEL_PER_GWH := 0.05
 const COAL_SHUTDOWN_REWARD := { "line_small": 2, "wind": 1 }
 const COAL_SHUTDOWN_MONEY := 40.0
 
-# --- Upgrades -----------------------------------------------------------
+## Undo: actions younger than this (game hours) can be taken back, at most
+## UNDO_MAX of them. While paused no time passes, so everything stays undoable.
+const UNDO_HOURS := 2.0
+const UNDO_MAX := 20
+
+## Every new area brings one small line, so it can always be connected.
+const NEW_AREA_GIFT := { "line_small": 1 }
+
+# --- Daily rewards ---------------------------------------------------------
+## After each day the player picks one small supply item AND one upgrade.
+const DAILY_SUPPLY := [
+	{ "id": "s_wind", "title": "+1 Windpark", "text": "Stark im Norden und auf See.", "give": { "wind": 1 } },
+	{ "id": "s_solar", "title": "+1 Solarpark", "text": "Stark im Süden, nachts nichts.", "give": { "solar": 1 } },
+	{ "id": "s_lines", "title": "+2 kleine Trassen", "text": "Für neue Verbindungen.", "give": { "line_small": 2 } },
+]
+## Three of these are offered each day.
 const UPGRADES := [
-	{ "id": "small_lines", "title": "+3 kleine Trassen", "text": "Viele Wege, wenig Kapazität je Weg.", "give": { "line_small": 3 } },
-	{ "id": "big_line", "title": "+1 große Trasse (HGÜ)", "text": "Ein Weg, viel Kapazität, wenig Verlust.", "give": { "line_big": 1 } },
+	{ "id": "big_line", "title": "+1 große Trasse (HGÜ)", "text": "Viel Kapazität. Kann auch eine kleine Trasse aufwerten.", "give": { "line_big": 1 } },
 	{ "id": "wind", "title": "+2 Windparks", "text": "Stark im Norden und auf See.", "give": { "wind": 2 } },
 	{ "id": "solar", "title": "+2 Solarparks", "text": "Stark im Süden, nachts nichts.", "give": { "solar": 2 } },
-	{ "id": "battery", "title": "+1 Speicher", "text": "Lädt mit Überschuss, hilft nachts.", "give": { "battery": 1 } },
-	{ "id": "hubs", "title": "+2 Umspannwerke", "text": "Knotenpunkte für Umwege und Verteilung.", "give": { "hub": 2 } },
-	{ "id": "buerger_pv", "title": "Bürger-PV", "text": "Dächer eines Wohngebiets: senkt den Bedarf am Tag.", "give": { "buerger_pv": 1 } },
+	{ "id": "battery", "title": "+1 Speicher", "text": "Lädt mit Überschuss, hilft abends und nachts.", "give": { "battery": 1 } },
+	{ "id": "hubs", "title": "+2 Umspannwerke, +2 kleine Trassen", "text": "Knotenpunkte für Umwege und Verteilung.", "give": { "hub": 2, "line_small": 2 } },
+	{ "id": "buerger_pv", "title": "2× Bürger-PV", "text": "Dächer von Wohngebieten: senkt den Bedarf am Tag.", "give": { "buerger_pv": 2 } },
 	{ "id": "solar_research", "title": "Solarforschung", "text": "Alle Solarparks +20 %.", "solar_mult": 0.2 },
 	{ "id": "wind_research", "title": "Größere Rotoren", "text": "Alle Windparks +15 %.", "wind_mult": 0.15 },
 	{ "id": "cables", "title": "Hochtemperaturseile", "text": "Kleine Trassen +1 GW Kapazität.", "small_bonus": 1.0 },

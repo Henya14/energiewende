@@ -104,8 +104,10 @@ func _vgradient(y0: float, y1: float, c0: Color, c1: Color) -> void:
 func _draw_turbine(t: Dictionary, hill_col: Color, day: float) -> void:
 	var p: Vector2 = t.pos
 	var s: float = t.s
-	# Silhouette at night, pale grey towers by day (far ones fade into the haze).
-	var col := hill_col.lerp(Color("eef1f2").lerp(hill_col, 0.25 + t.layer * 0.1), day)
+	# Night: a silhouette clearly darker than sky and hills, so the red light
+	# always sits on a visible turbine. Day: pale grey, far ones fade into haze.
+	var night_col := hill_col.darkened(0.35)
+	var col := night_col.lerp(Color("eef1f2").lerp(hill_col, 0.25 + t.layer * 0.1), day)
 	draw_colored_polygon(PackedVector2Array([
 		Vector2(p.x - 3 * s, t.base), Vector2(p.x - 1.2 * s, p.y), Vector2(p.x + 1.2 * s, p.y), Vector2(p.x + 3 * s, t.base)]), col)
 	var nacelle := PackedVector2Array()
@@ -113,18 +115,18 @@ func _draw_turbine(t: Dictionary, hill_col: Color, day: float) -> void:
 		var a := k * TAU / 12.0
 		nacelle.append(p + Vector2(2 * s + cos(a) * 5 * s, sin(a) * 2.6 * s))
 	draw_colored_polygon(nacelle, col)
+	# Aviation light on top of the nacelle, drawn before the blades so a
+	# passing blade covers it, as on a real turbine.
+	var blink := 0.5 + 0.5 * sin(time * 2.2 + t.angle * 3.0)
+	var a_light := blink * (0.2 + 0.8 * (1.0 - day))
+	var lp := p + Vector2(2 * s, -2.6 * s)
+	draw_circle(lp, 3.0 + s * 1.5, Color(1.0, 0.3, 0.24, 0.16 * a_light))
+	draw_circle(lp, 1.2 + s * 0.5, Color(1.0, 0.35, 0.28, a_light))
 	var spin: float = t.angle + time * t.speed
 	var length := 52.0 * s
 	for b in 3:
 		var a := spin + b * TAU / 3.0
 		var blade := PackedVector2Array([Vector2(0, -2.2 * s), Vector2(length * 0.3, -3.0 * s), Vector2(length * 0.7, -1.8 * s),
 			Vector2(length, 0), Vector2(length * 0.5, 1.2 * s), Vector2(0, 1.6 * s)])
-		var xf := Transform2D(a, p)
-		draw_colored_polygon(xf * blade, col)
+		draw_colored_polygon(Transform2D(a, p) * blade, col)
 	draw_circle(p, 2.4 * s, col.darkened(0.08))
-	# Aviation light: slow red blink, mostly visible at night.
-	var blink := 0.5 + 0.5 * sin(time * 2.2 + t.angle * 3.0)
-	var a_light := blink * (0.25 + 0.75 * (1.0 - day))
-	var lp := p + Vector2(2 * s, -3 * s)
-	draw_circle(lp, 5.0 + s * 2.0, Color(1.0, 0.3, 0.24, 0.18 * a_light))
-	draw_circle(lp, 1.4 + s * 0.6, Color(1.0, 0.35, 0.28, a_light))

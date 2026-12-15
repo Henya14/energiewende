@@ -16,6 +16,10 @@ var pressure := 0.0
 var spawned_at := 0.0
 ## What the player paid in money mode (for the refund).
 var paid := 0.0
+## Built by the player (only matters for coal: no Strukturhilfe on shutdown).
+var built := false
+## Power in GW; 0 means the default for the kind (Config.RATED).
+var rated := 0.0
 
 # Results of the last flow solve (GW).
 var demand := 0.0

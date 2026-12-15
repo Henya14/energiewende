@@ -7,9 +7,10 @@ const Sim := preload("res://scripts/sim/sim.gd")
 const WorldView := preload("res://scripts/world_view.gd")
 const Hud := preload("res://scripts/ui/hud.gd")
 const Background := preload("res://scripts/background.gd")
+const Selection := preload("res://scripts/ui/selection.gd")
 const K := Config.Kind
 
-const PLACE_KINDS := { "wind": K.WIND, "solar": K.SOLAR, "battery": K.BATTERY, "hub": K.HUB }
+const PLACE_KINDS := { "wind": K.WIND, "solar": K.SOLAR, "battery": K.BATTERY, "hub": K.HUB, "coal": K.COAL }
 
 var sim: Sim
 var background
@@ -18,7 +19,9 @@ var hud
 ## Index into Config.SPEEDS (0 = pause).
 var speed := 0
 var _speed_before_pause := 2
-var tool := "line_small"
+## Active tool; "select" means nothing gets built. Mirrors selection.tool.
+var tool := "select"
+var selection := Selection.new()
 var drag_from := -1
 var hover_line := -1
 var pending_coal := -1
@@ -36,9 +39,10 @@ func _ready() -> void:
 	hud = Hud.new()
 	add_child(hud)
 	hud.tool_selected.connect(_on_tool_selected)
+	hud.undo_pressed.connect(_undo)
 	hud.speed_selected.connect(_on_speed_selected)
 	hud.mode_chosen.connect(start_game)
-	hud.upgrade_chosen.connect(func(i): sim.choose_upgrade(i))
+	hud.upgrade_chosen.connect(func(i, j): sim.choose_upgrade(i, j))
 	hud.confirm_answered.connect(_on_confirm)
 	if not _run_scenario_from_args():
 		hud.show_start()
@@ -55,9 +59,9 @@ func start_game(mode: int, seed_value := -1) -> void:
 	# Start paused so the player can look at the map first.
 	hud.select_speed(0)
 	speed = 0
-	hud.select_tool("line_small")
+	selection = Selection.new()
+	_on_tool_selected("select")
 	hud.toast("Pausiert: schau dir die Karte an, dann Leertaste oder 1×")
-	_on_tool_selected("line_small")
 
 # --- Time ---------------------------------------------------------------------
 
@@ -82,7 +86,7 @@ func _on_state_changed() -> void:
 	_cancel_drag()
 	match sim.state:
 		"upgrade":
-			hud.show_upgrades(sim.upgrade_choices, sim.day() - 1)
+			hud.show_upgrades(sim.upgrade_choices, sim.supply_choices, sim.day() - 1)
 		"running":
 			hud.close_overlay()
 		"lost", "won":
@@ -104,7 +108,8 @@ func _on_speed_selected(i: int) -> void:
 # --- Tools and input ----------------------------------------------------------------
 
 func _on_tool_selected(t: String) -> void:
-	tool = t
+	tool = selection.choose_tool(t)
+	hud.select_tool(tool) # keeps the buttons in step (e.g. same tool again -> select)
 	_cancel_drag()
 	world.place_kind = PLACE_KINDS.get(t, -1)
 	world.place_preview = {}
@@ -144,20 +149,29 @@ func _on_key(event: InputEventKey) -> void:
 	if event.keycode == KEY_SPACE:
 		hud.select_speed(0 if speed > 0 else _speed_before_pause)
 		_on_speed_selected(0 if speed > 0 else _speed_before_pause)
-	elif event.keycode >= KEY_1 and event.keycode <= KEY_8:
-		hud.select_tool(Hud.TOOLS[event.keycode - KEY_1][0])
+	elif event.keycode >= KEY_1 and event.keycode <= KEY_9:
+		_on_tool_selected(Hud.TOOLS[event.keycode - KEY_1 + 1][0])
+	elif event.keycode == KEY_0:
+		_on_tool_selected("select")
+	elif event.keycode == KEY_Z:
+		_undo()
 	elif event.keycode == KEY_TAB:
 		world.show_all_numbers = not world.show_all_numbers
 		hud.toast("Zahlen-Ansicht an" if world.show_all_numbers else "Zahlen-Ansicht aus")
 	elif event.keycode == KEY_ESCAPE:
-		_cancel_drag()
+		if drag_from != -1:
+			_cancel_drag()
+		else:
+			selection.escape()
+			_on_tool_selected("select")
 
 func _on_move(pos: Vector2) -> void:
 	var n: int = world.node_at(pos)
 	world.hover_node = n
 	hover_line = world.line_at(pos) if n == -1 else -1
-	world.hover_line = hover_line if tool == "demolish" else -1
-	world.info_line = hover_line
+	var upgradable: bool = tool == "line_big" and hover_line != -1 and sim.upgrade_preview(hover_line).ok
+	world.hover_line = hover_line if tool == "demolish" or upgradable else -1
+	world.hover_upgrade = upgradable
 	if drag_from != -1:
 		world.drag_pos = pos
 		if n != -1 and n != drag_from:
@@ -170,15 +184,21 @@ func _on_move(pos: Vector2) -> void:
 
 func _on_left_down(pos: Vector2) -> void:
 	var n: int = world.node_at(pos)
-	world.selected_node = n
 	match tool:
+		"select":
+			selection.click(n, world.line_at(pos) if n == -1 else -1)
 		"line_small", "line_big":
+			if n == -1 and tool == "line_big":
+				var l: int = world.line_at(pos)
+				if l != -1:
+					var ru: Dictionary = sim.upgrade_line(l)
+					hud.toast("Trasse aufgewertet: die kleine ist zurück im Vorrat" if ru.ok else ru.reason, not ru.ok)
 			if n != -1:
 				drag_from = n
 				world.drag_from = n
 				world.drag_pos = pos
 				world.drag_preview = { "reason": "Ziel wählen", "ok": false }
-		"wind", "solar", "battery", "hub":
+		"wind", "solar", "battery", "hub", "coal":
 			var r: Dictionary = sim.place(PLACE_KINDS[tool], pos)
 			if not r.ok:
 				hud.toast(r.reason, true)
@@ -205,7 +225,7 @@ func _demolish_at(pos: Vector2) -> void:
 	var n: int = world.node_at(pos)
 	if n != -1:
 		var node = sim.nodes[n]
-		if node.kind == K.COAL:
+		if node.kind == K.COAL and not node.built:
 			pending_coal = n
 			var reward := "+2 kleine Trassen und +1 Windpark"
 			if sim.mode == Config.Mode.MONEY:
@@ -219,6 +239,8 @@ func _demolish_at(pos: Vector2) -> void:
 		return
 	var l: int = world.line_at(pos)
 	if l != -1:
+		if sim.lines[l].auto:
+			hud.toast("Parkverbindung: verschwindet mit dem Park", true)
 		sim.remove_line(l)
 
 func _on_confirm(yes: bool) -> void:
@@ -227,17 +249,27 @@ func _on_confirm(yes: bool) -> void:
 	pending_coal = -1
 	hud.close_overlay()
 
+func _undo() -> void:
+	if sim == null or sim.state != "running" or pending_coal != -1:
+		return
+	_cancel_drag()
+	var r: Dictionary = sim.undo()
+	hud.toast("Zurückgenommen: " + r.label if r.ok else r.reason, not r.ok)
+
 # --- Info panel ---------------------------------------------------------------------
 
+## The card shows the last explicit choice (picked node/line or tool), never
+## what the mouse happens to hover: that was confusing in play-testing.
 func _update_info() -> void:
-	var id: int = world.hover_node if world.hover_node != -1 else world.selected_node
+	selection.forget_missing(sim.nodes.has(selection.node), sim.lines.has(selection.line))
+	world.selected_node = selection.node
+	world.info_line = hover_line if hover_line != -1 else selection.line
+	var src := selection.info_source()
 	var info: Array
-	if id != -1 and sim.nodes.has(id):
-		info = _node_info(sim.nodes[id])
-	elif hover_line != -1 and sim.lines.has(hover_line):
-		info = _line_info(sim.lines[hover_line])
-	else:
-		info = _tool_help()
+	match src[0]:
+		"node": info = _node_info(sim.nodes[src[1]])
+		"line": info = _line_info(sim.lines[src[1]])
+		_: info = _tool_help()
 	hud.set_info(info[0], info[1])
 
 func _node_info(n) -> Array:
@@ -252,7 +284,8 @@ func _node_info(n) -> Array:
 			if n.rooftop_pv > 0.0:
 				body += "\nBürger-PV auf den Dächern: %.1f GW" % n.rooftop_pv
 		K.COAL:
-			body = "Zuverlässig, aber jede GWh verbraucht CO₂-Budget. Läuft nur, wenn Ökostrom nicht reicht.\n\nLiefert %.1f von %.1f GW\n\nRechtsklick: abschalten (Strukturhilfe)" % [n.produced, n.available]
+			body = "Zuverlässig, aber jede GWh verbraucht CO₂-Budget. Läuft nur, wenn Ökostrom nicht reicht.\n\nLiefert %.1f von %.1f GW" % [n.produced, n.available]
+			body += "\n\nSelbst gebaut. Rechtsklick: abreißen (ohne Strukturhilfe)" if n.built else "\n\nRechtsklick: abschalten (Strukturhilfe)"
 		K.WIND, K.SOLAR:
 			body = "Standort-Ertrag: %d %%\nVerfügbar: %.1f GW\nEingespeist: %.1f GW\nAbgeregelt: %.1f GW" % [roundi(n.site_factor * 100), n.available, n.produced, n.curtailed]
 			if n.curtailed > 0.2:
@@ -274,24 +307,7 @@ func _line_info(l) -> Array:
 	return [title, body]
 
 func _tool_help() -> Array:
-	match tool:
-		"line_small":
-			return ["Kleine Trasse", "Von einem Punkt zum anderen ziehen. Günstig, aber wenig Kapazität und mehr Verlust auf langen Strecken. Bis zu 3 Trassen nebeneinander."]
-		"line_big":
-			return ["Große Trasse (HGÜ)", "Viel Kapazität und halber Verlust: gut für den langen Weg von Nord nach Süd."]
-		"wind":
-			return ["Windpark", "Auf die Karte klicken. Türkise Zonen: viel Wind. Auf See nur in den Offshore-Zonen. Im Süden weht wenig."]
-		"solar":
-			return ["Solarpark", "Auf die Karte klicken. Gelbe Zonen: viel Sonne. Nachts liefert Solar nichts."]
-		"battery":
-			return ["Speicher", "Lädt mit Ökostrom, der sonst abgeregelt würde, und hilft abends und nachts."]
-		"hub":
-			return ["Umspannwerk", "Ein Knotenpunkt, um Trassen zu verzweigen oder um ein Gebirge herumzuführen."]
-		"buerger_pv":
-			return ["Bürger-PV", "Auf ein Wohngebiet klicken: Solar auf den Dächern senkt den Bedarf am Tag."]
-		"demolish":
-			return ["Abreißen", "Trasse oder Kraftwerk anklicken. Der Vorrat (oder die Hälfte des Preises) kommt zurück."]
-	return ["", ""]
+	return Hud.tool_help(tool)
 
 # --- Screenshot automation ------------------------------------------------------------
 
@@ -324,15 +340,21 @@ func _run_scenario_from_args() -> bool:
 		_demo_autoconnect()
 		guard += 1
 	if scenario == "build":
-		hud.select_tool(args.get("tool", "wind"))
+		var kind: int = PLACE_KINDS[args.get("tool", "wind")]
+		_on_tool_selected(args.get("tool", "wind"))
 		var p := Geo.project(float(args.get("lon", "8.6")), float(args.get("lat", "53.6")))
+		# --parks=N: N parks already standing left of the cursor (cluster shot).
+		sim.inventory[Sim.BUILD_KEYS[kind]] = sim.inventory.get(Sim.BUILD_KEYS[kind], 0) + int(args.get("parks", "0")) + 1
+		for i in int(args.get("parks", "0")):
+			sim.place(kind, p + Vector2(-36 - 34 * i, 10 * (i % 2)))
+		world.place_kind = kind
 		world.place_pos = p
-		world.place_preview = sim.place_preview(PLACE_KINDS.get(tool, K.WIND), p)
+		world.place_preview = sim.place_preview(kind, p)
 	if args.has("drag"):
 		var from := _find("Rhein-Ruhr")
 		var to := _find(args.drag)
 		if from != -1 and to != -1:
-			hud.select_tool("line_big")
+			_on_tool_selected("line_big")
 			drag_from = from
 			world.drag_from = from
 			world.drag_pos = sim.nodes[to].pos

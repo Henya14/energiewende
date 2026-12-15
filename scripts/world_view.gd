@@ -25,6 +25,8 @@ var font: Font
 # Set by main.gd for previews and highlights.
 var hover_node := -1
 var hover_line := -1
+## The hovered line would be upgraded on click (green), not demolished (red).
+var hover_upgrade := false
 var selected_node := -1
 var drag_from := -1
 var drag_pos := Vector2.ZERO
@@ -168,24 +170,6 @@ func _closed(poly: PackedVector2Array) -> PackedVector2Array:
 	c.append(poly[0])
 	return c
 
-func _offset_path(path: PackedVector2Array, offset: float) -> PackedVector2Array:
-	if absf(offset) < 0.01 or path.size() < 2:
-		return path
-	var out := PackedVector2Array()
-	for i in path.size():
-		var n := Vector2.ZERO
-		if i > 0:
-			n += (path[i] - path[i - 1]).normalized().orthogonal()
-		if i < path.size() - 1:
-			n += (path[i + 1] - path[i]).normalized().orthogonal()
-		n = n.normalized()
-		var scale := 1.0
-		if i > 0 and i < path.size() - 1:
-			var seg := (path[i] - path[i - 1]).normalized().orthogonal()
-			scale = 1.0 / maxf(0.5, n.dot(seg))
-		out.append(path[i] + n * offset * scale)
-	return out
-
 func _seg_lens(path: PackedVector2Array) -> Array:
 	var out := []
 	for i in path.size() - 1:
@@ -263,21 +247,107 @@ func _draw_board() -> void:
 # --- Lines and flow ---------------------------------------------------------------
 
 ## Offsets parallel lines apart. Separate from drawing so tests can lay out labels.
+## Line paths as drawn. Lines whose routes run along the same stretch (also
+## lines between different places, e.g. two parks feeding Hamburg over the same
+## corner) are drawn side by side like metro lines, so every line, and which
+## one is full, stays visible. Public so tests can check the layout.
 func compute_paths() -> void:
 	drawn_paths.clear()
-	var groups := {}
+	# 1) All non-empty segments: [line_id, index in clean path, a, b].
+	var clean := {}
+	var segs: Array = []
 	for line in sim.lines.values():
-		var key := "%d-%d" % [mini(line.a, line.b), maxi(line.a, line.b)]
-		if not groups.has(key):
-			groups[key] = []
-		groups[key].append(line)
-	for key in groups:
-		var group: Array = groups[key]
-		for i in group.size():
-			var line = group[i]
-			var sign := 1.0 if line.a < line.b else -1.0
-			var offset := (i - (group.size() - 1) / 2.0) * 11.0 * sign
-			drawn_paths[line.id] = _offset_path(line.path, offset)
+		var path := PackedVector2Array()
+		for p in line.path:
+			if path.is_empty() or path[path.size() - 1].distance_to(p) > 0.5:
+				path.append(p)
+		clean[line.id] = path
+		for i in path.size() - 1:
+			segs.append([line.id, i, path[i], path[i + 1]])
+	# 2) Group overlapping collinear segments of different lines (union-find).
+	var parent: Array = range(segs.size())
+	for i in segs.size():
+		for j in range(i + 1, segs.size()):
+			if segs[i][0] != segs[j][0] and _segs_overlap(segs[i], segs[j]):
+				var ri := _find_root(parent, i)
+				var rj := _find_root(parent, j)
+				if ri != rj:
+					parent[rj] = ri
+	var groups := {}
+	for i in segs.size():
+		var r := _find_root(parent, i)
+		if not groups.has(r):
+			groups[r] = []
+		groups[r].append(i)
+	# 3) Slots inside each group, measured along one shared normal.
+	var offsets := {} # line_id -> Array of per-segment offsets
+	for id in clean:
+		var arr := []
+		arr.resize(maxi(0, clean[id].size() - 1))
+		arr.fill(0.0)
+		offsets[id] = arr
+	for r in groups:
+		var members: Array = groups[r]
+		if members.size() < 2:
+			continue
+		var ids: Array = []
+		for m in members:
+			if not ids.has(segs[m][0]):
+				ids.append(segs[m][0])
+		ids.sort()
+		var ref_dir: Vector2 = (segs[members[0]][3] - segs[members[0]][2]).normalized()
+		for m in members:
+			var dir: Vector2 = (segs[m][3] - segs[m][2]).normalized()
+			var flip := 1.0 if dir.dot(ref_dir) > 0.0 else -1.0
+			var slot := ids.find(segs[m][0])
+			offsets[segs[m][0]][segs[m][1]] = (slot - (ids.size() - 1) / 2.0) * LINE_GAP * flip
+	for id in clean:
+		drawn_paths[id] = _offset_segments(clean[id], offsets[id])
+
+const LINE_GAP := 11.0
+
+static func _find_root(parent: Array, i: int) -> int:
+	while parent[i] != i:
+		parent[i] = parent[parent[i]]
+		i = parent[i]
+	return i
+
+## Same direction (or opposite), on the same line, and sharing a stretch.
+static func _segs_overlap(s1: Array, s2: Array) -> bool:
+	var a: Vector2 = s1[2]
+	var d1: Vector2 = s1[3] - s1[2]
+	var d2: Vector2 = s2[3] - s2[2]
+	var len1 := d1.length()
+	if len1 < 1.0 or d2.length() < 1.0:
+		return false
+	var u := d1 / len1
+	if absf(u.cross(d2.normalized())) > 0.02:
+		return false
+	if absf(u.cross(s2[2] - a)) > 2.5:
+		return false
+	var t0 := u.dot(s2[2] - a)
+	var t1 := u.dot(s2[3] - a)
+	var overlap := minf(len1, maxf(t0, t1)) - maxf(0.0, minf(t0, t1))
+	return overlap > 8.0
+
+## Shifts each segment sideways by its own offset and joins neighbours at the
+## crossing of their shifted lines, so bends stay clean.
+static func _offset_segments(path: PackedVector2Array, offs: Array) -> PackedVector2Array:
+	if path.size() < 2:
+		return path
+	var out := PackedVector2Array()
+	for i in path.size():
+		if i == 0 or i == path.size() - 1:
+			var k := 0 if i == 0 else i - 1
+			out.append(path[i] + (path[k + 1] - path[k]).normalized().orthogonal() * offs[k])
+			continue
+		var n1 := (path[i] - path[i - 1]).normalized().orthogonal()
+		var n2 := (path[i + 1] - path[i]).normalized().orthogonal()
+		var p1: Vector2 = path[i - 1] + n1 * float(offs[i - 1])
+		var p2: Vector2 = path[i] + n2 * float(offs[i])
+		var hit = Geometry2D.line_intersects_line(p1, path[i] - path[i - 1], p2, path[i + 1] - path[i])
+		out.append(hit if hit != null else path[i] + (n1 * offs[i - 1] + n2 * offs[i]) / 2.0)
+	return out
 
 func _draw_lines() -> void:
 	compute_paths()
@@ -287,11 +357,17 @@ func _draw_lines() -> void:
 		draw_polyline(_shifted(drawn_paths[line.id], Vector2(2, 3)), shadow, w, true)
 	for line in sim.lines.values():
 		var path: PackedVector2Array = drawn_paths[line.id]
+		if line.auto:
+			# Free link inside a park cluster: a short plain cable.
+			draw_polyline(path, Config.C_INK, 5.0, true)
+			draw_polyline(path, Config.C_PLATE, 1.6, true)
+			continue
 		var big: bool = line.size == Config.LineSize.BIG
 		var w := W_BIG if big else W_SMALL
 		var full: bool = line.load_ratio() >= FULL_LOAD
 		if line.id == hover_line:
-			draw_polyline(path, Color(Config.C_DANGER, 0.35) if drag_from == -1 else Color(Config.C_INK, 0.2), w + 7.0, true)
+			var hc := Color(Config.C_GREEN, 0.45) if hover_upgrade else Color(Config.C_DANGER, 0.35)
+			draw_polyline(path, hc if drag_from == -1 else Color(Config.C_INK, 0.2), w + 7.0, true)
 		if big:
 			draw_polyline(path, Config.C_CABLE[0], w, true)
 			draw_polyline(_shifted(path, Vector2(-1, -1.6)), Config.C_CABLE[1], 2.0, true)
@@ -524,8 +600,11 @@ func _node_rows(n) -> Array:
 		K.INDUSTRY, K.HOUSING:
 			var rows := []
 			var num := "%.1f / %.1f GW" % [n.delivered, n.demand]
+			# Play-testing: "2.7 / 3.0 GW" on a town looked like a line's load.
+			# A short problem badge per kind: towns say what is missing,
+			# lines say they are full.
 			if n.served_ratio() < Config.SERVED_RATIO:
-				rows.append({ "text": num, "style": "badge" })
+				rows.append({ "text": "fehlt %.1f GW" % (n.demand - n.delivered), "style": "badge" })
 			elif detail:
 				rows.append({ "text": num, "style": "num", "col": Config.C_GREEN })
 			rows.append({ "text": n.name, "style": "plate" })
@@ -695,7 +774,8 @@ func _line_tag(line, placed: Array, solid: Array) -> Dictionary:
 	var mid := _point_along(path, seg_lens, total * 0.5)
 	var dir := (_point_along(path, seg_lens, minf(total, total * 0.5 + 4.0)) - _point_along(path, seg_lens, maxf(0.0, total * 0.5 - 4.0))).normalized()
 	var nrm := dir.orthogonal()
-	var row := { "text": "%.1f / %.1f GW" % [absf(line.flow), line.capacity], "style": "badge" if full else "num", "col": Config.C_INK }
+	var text := "Trasse voll · %.1f GW" % line.capacity if full else "%.1f / %.1f GW" % [absf(line.flow), line.capacity]
+	var row := { "text": text, "style": "badge" if full else "num", "col": Config.C_INK }
 	var size := _row_size(row)
 	# First try spots that cross no other line, then accept crossing lines;
 	# never cover a piece, a ring or another label.
@@ -866,9 +946,18 @@ func _draw_previews() -> void:
 	if place_kind != -1 and not place_preview.is_empty():
 		var ok2: bool = place_preview.get("ok", false)
 		draw_circle(place_pos, 12, Color(Config.C_INK if ok2 else Config.C_DANGER, 0.25))
+		if ok2 and (place_kind == K.WIND or place_kind == K.SOLAR):
+			for n in sim.nodes.values():
+				if (n.kind == K.WIND or n.kind == K.SOLAR) and n.pos.distance_to(place_pos) <= Config.AUTO_LINK_PX:
+					draw_dashed_line(place_pos, n.pos, Config.C_INK_SOFT, 2.0, 4.0, true, true)
 		var text2: String
 		if place_kind == K.WIND or place_kind == K.SOLAR:
 			text2 = "Ertrag %d %%" % roundi(place_preview.get("factor", 1.0) * 100)
+			var zone: Dictionary = place_preview.get("zone", {})
+			if zone.get("name", "") != "":
+				text2 += " · Platz %d/%d" % [zone.used + 1, Config.ZONE_SLOTS]
+		elif place_kind == K.COAL:
+			text2 = "Kohlekraftwerk · %.0f GW" % Config.NEW_COAL_RATED
 		else:
 			text2 = Config.KIND_NAMES[place_kind]
 		if place_preview.get("cost", 0.0) > 0.0:
