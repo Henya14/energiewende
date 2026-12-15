@@ -347,9 +347,13 @@ func _run_scenario_from_args() -> bool:
 		sim.inventory[Sim.BUILD_KEYS[kind]] = sim.inventory.get(Sim.BUILD_KEYS[kind], 0) + int(args.get("parks", "0")) + 1
 		for i in int(args.get("parks", "0")):
 			sim.place(kind, p + Vector2(-36 - 34 * i, 10 * (i % 2)))
+		# --place: build it there too (e.g. a hub put into a line).
+		if args.has("place"):
+			sim.inventory[Sim.BUILD_KEYS[kind]] += 1
+			sim.place(kind, p)
 		world.place_kind = kind
 		world.place_pos = p
-		world.place_preview = sim.place_preview(kind, p)
+		world.place_preview = {} if args.has("place") else sim.place_preview(kind, p)
 	if args.has("drag"):
 		var from := _find("Rhein-Ruhr")
 		var to := _find(args.drag)
@@ -455,8 +459,12 @@ func _demo_autoconnect() -> void:
 				best_d = d
 				best = m.id
 		if best != -1:
-			sim.inventory.line_small += 1
-			sim.build_line(n.id, best, Config.LineSize.SMALL)
+			# A small line that cannot carry the evening peak would end the demo in a blackout.
+			var size := Config.LineSize.SMALL
+			if sim.line_preview(n.id, best, size).capacity < n.base_demand * sim.growth() * 1.4:
+				size = Config.LineSize.BIG
+			sim.inventory[Sim.line_key(size)] += 1
+			sim.build_line(n.id, best, size)
 
 func _tick_screenshot() -> void:
 	if _shot_frames < 0:

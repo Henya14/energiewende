@@ -945,11 +945,11 @@ func _draw_previews() -> void:
 		_draw_tag(drag_pos + Vector2(14, -10), _line_preview_text(drag_preview), ok)
 	if place_kind != -1 and not place_preview.is_empty():
 		var ok2: bool = place_preview.get("ok", false)
-		draw_circle(place_pos, 12, Color(Config.C_INK if ok2 else Config.C_DANGER, 0.25))
-		if ok2 and (place_kind == K.WIND or place_kind == K.SOLAR):
-			for n in sim.nodes.values():
-				if (n.kind == K.WIND or n.kind == K.SOLAR) and n.pos.distance_to(place_pos) <= Config.AUTO_LINK_PX:
-					draw_dashed_line(place_pos, n.pos, Config.C_INK_SOFT, 2.0, 4.0, true, true)
+		var at: Vector2 = place_preview.get("pos", place_pos)
+		draw_circle(at, 12, Color(Config.C_INK if ok2 else Config.C_DANGER, 0.25))
+		if ok2:
+			for id in sim.auto_link_partners(place_kind, at):
+				draw_dashed_line(at, sim.nodes[id].pos, Config.C_INK_SOFT, 2.0, 4.0, true, true)
 		var text2: String
 		if place_kind == K.WIND or place_kind == K.SOLAR:
 			text2 = "Ertrag %d %%" % roundi(place_preview.get("factor", 1.0) * 100)
@@ -960,6 +960,8 @@ func _draw_previews() -> void:
 			text2 = "Kohlekraftwerk · %.0f GW" % Config.NEW_COAL_RATED
 		else:
 			text2 = Config.KIND_NAMES[place_kind]
+		if place_preview.has("splits_line"):
+			text2 += " · Wird in die Trasse eingefügt"
 		if place_preview.get("cost", 0.0) > 0.0:
 			text2 += " · %.0f Mio €" % place_preview.cost
 		if not ok2:

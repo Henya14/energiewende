@@ -57,6 +57,15 @@ func _init() -> void:
 		"test_upgrade_refused_changes_nothing",
 		"test_week_demand_stays_below_buildable_supply",
 		"test_lines_sharing_a_stretch_are_drawn_side_by_side",
+		"test_storage_joins_a_park_cluster_for_free_and_undo_removes_the_links",
+		"test_hub_on_a_line_is_put_into_it_and_undo_restores_the_line",
+		"test_battery_on_a_line_splits_it_and_joins_parks",
+		"test_refused_placement_on_a_line_changes_nothing",
+		"test_split_line_refunds_like_the_whole_line",
+		"test_routes_keep_clear_of_other_places",
+		"test_route_without_a_free_candidate_keeps_the_old_choice",
+		"test_spawns_take_turns_between_north_middle_and_south",
+		"test_frankfurt_is_a_constant_demand_area",
 	]:
 		call(t)
 	print("\n%d checks, %d failures" % [checks, failures])
@@ -748,3 +757,277 @@ func test_lines_sharing_a_stretch_are_drawn_side_by_side() -> void:
 	view.compute_paths()
 	check(view.drawn_paths[only.id] == straight, "a single line stays where it is")
 	view.free()
+
+# --- Grid rules from the play-test meeting --------------------------------------
+
+## Full state including line geometry and money, for all-or-nothing checks.
+func _full_state(s: Sim) -> String:
+	var out := _state(s)
+	var ids := s.lines.keys()
+	ids.sort()
+	for id in ids:
+		var l = s.lines[id]
+		out += "|%d:%d-%d s%d p%.3f t%s %s" % [id, l.a, l.b, l.size, l.paid, l.refund_token, str(l.path)]
+	return out
+
+func _autos_of(s: Sim, id: int) -> Array:
+	return s.lines.values().filter(func(l): return l.auto and (l.a == id or l.b == id))
+
+func test_storage_joins_a_park_cluster_for_free_and_undo_removes_the_links() -> void:
+	print("storage next to parks joins the cluster")
+	var s := empty_sim()
+	var c := Geo.project(9.5, 53.0)
+	var w1: int = s.place(K.WIND, c).node_id
+	var w2: int = s.place(K.WIND, c + Vector2(30, 0)).node_id
+	var before := _full_state(s)
+	var at := c + Vector2(15, 20)
+	check(s.auto_link_partners(K.BATTERY, at) == [w1, w2], "preview lists both parks")
+	var b := s.place(K.BATTERY, at)
+	check(b.ok, "storage placed")
+	var links := _autos_of(s, b.node_id)
+	check(links.size() == 2, "linked to both parks (got %d)" % links.size())
+	check(s.inventory.line_small == 5 and s.inventory.line_big == 5, "no line token used")
+	check(links.all(func(l): return l.capacity >= Config.LINE_CAPACITY[BIG] * 0.95), "links are no bottleneck")
+	s.solve(0.0)
+	check(s.nodes[b.node_id].battery_flow > 0.0, "storage charges from the parks")
+	print("storage: a park next to a storage links to it, two storages alone do not")
+	var w3: int = s.place(K.WIND, at + Vector2(-5, 30)).node_id
+	check(s.parallel_count(w3, b.node_id) == 1, "new park links to the storage")
+	var b2 := s.place(K.BATTERY, at + Vector2(200, 0))
+	var b3 := s.place(K.BATTERY, at + Vector2(225, 0))
+	check(b2.ok and b3.ok and s.parallel_count(b2.node_id, b3.node_id) == 0, "storage alone does not link to storage")
+	print("storage: undo removes its links again")
+	for i in 4:
+		check(s.undo().ok, "undo %d" % i)
+	check(_full_state(s).get_slice("|", 1) == before.get_slice("|", 1), "lines as before the storage")
+	check(s.inventory.battery == 5 and s.inventory.wind == 3, "tokens back")
+	check(_autos_of(s, w1).size() == 1, "only the park-park link left")
+
+func _line_world() -> Array:
+	var s := empty_sim()
+	var a = s._new_node(K.COAL, Vector2(480, 400), "A")
+	var b = s._new_node(K.INDUSTRY, Vector2(720, 400), "B")
+	b.base_demand = 3.0
+	return [s, a, b]
+
+func test_hub_on_a_line_is_put_into_it_and_undo_restores_the_line() -> void:
+	print("hub on a line: the line is split, no extra line token")
+	var w := _line_world()
+	var s: Sim = w[0]
+	var a = w[1]
+	var b = w[2]
+	var r := s.build_line(a.id, b.id, BIG)
+	check(r.ok, "line built")
+	var old = s.lines[r.line_id]
+	var old_path: PackedVector2Array = old.path
+	var before := _full_state(s)
+	var click := Vector2(600, 405)
+	var pv := s.place_preview(K.HUB, click)
+	check(pv.ok and pv.get("splits_line", -1) == r.line_id, "preview says it goes into the line")
+	check(pv.pos.distance_to(Vector2(600, 400)) < 0.01, "preview snaps onto the line")
+	check(s.place_preview(K.HUB, Vector2(600, 400 + Config.SPLIT_SNAP_PX + 3)).get("splits_line", -1) == -1, "farther away: no split")
+	var p := s.place(K.HUB, click)
+	check(p.ok, "hub placed")
+	var hub = s.nodes[p.node_id]
+	check(hub.pos.distance_to(Vector2(600, 400)) < 0.01, "hub sits on the line")
+	check(not s.lines.has(r.line_id), "old line replaced")
+	check(s.lines.size() == 2, "two lines (got %d)" % s.lines.size())
+	check(s.parallel_count(a.id, hub.id) == 1 and s.parallel_count(hub.id, b.id) == 1, "A-hub and hub-B")
+	check(s.lines.values().all(func(l): return l.size == BIG), "same size")
+	near(s.lines.values().reduce(func(acc, l): return acc + l.length_px, 0.0), old.length_px, "lengths add up", 0.1)
+	check(s.inventory.line_big == 4 and s.inventory.hub == 4, "only the hub token used")
+	s.solve(0.0)
+	check(b.served_ratio() > 0.99, "power still flows through the hub")
+	print("hub on a line: undo gives the very same line back")
+	check(s.undo().ok, "undone")
+	check(_full_state(s) == before, "state exactly as before")
+	check(s.lines[r.line_id] == old and old.path == old_path and old.size == BIG, "same line object, path and size")
+	check(not s.nodes.has(p.node_id) and s.inventory.hub == 5, "hub gone, token back")
+	print("hub on a line: demolishing the hub refunds per line")
+	var p2 := s.place(K.HUB, click)
+	s.remove_node(p2.node_id)
+	check(s.lines.is_empty(), "both halves gone with the hub")
+	check(s.inventory.line_big == 5 and s.inventory.hub == 5, "one big line and the hub back, nothing extra")
+
+func test_battery_on_a_line_splits_it_and_joins_parks() -> void:
+	print("storage on a line next to a park")
+	var w := _line_world()
+	var s: Sim = w[0]
+	var a = w[1]
+	var b = w[2]
+	var r := s.build_line(a.id, b.id, SMALL)
+	var park := s.place(K.SOLAR, Vector2(600, 430))
+	check(park.ok, "park placed below the line")
+	var before := _full_state(s)
+	var p := s.place(K.BATTERY, Vector2(600, 403))
+	check(p.ok and p.get("splits_line", -1) == r.line_id, "storage put into the line")
+	check(s.parallel_count(a.id, p.node_id) == 1 and s.parallel_count(p.node_id, b.id) == 1, "split")
+	check(s.parallel_count(p.node_id, park.node_id) == 1, "and linked to the park")
+	check(s.undo().ok and _full_state(s) == before, "undo restores line and removes the link")
+
+func test_refused_placement_on_a_line_changes_nothing() -> void:
+	print("placement on a line: refused paths change nothing")
+	var w := _line_world()
+	var s: Sim = w[0]
+	var a = w[1]
+	var b = w[2]
+	var r := s.build_line(a.id, b.id, SMALL)
+	var before := _full_state(s)
+	var close := s.place(K.HUB, Vector2(490, 404))
+	check(not close.ok and close.reason.contains("Zu nah"), "snapped point too close to an end: " + close.reason)
+	check(_full_state(s) == before, "nothing changed")
+	s.inventory.hub = 0
+	var before_none := _full_state(s)
+	var none := s.place(K.HUB, Vector2(600, 404))
+	check(not none.ok and _full_state(s) == before_none, "no hub token: refused, nothing changed")
+	s.inventory.hub = 5
+	var wind := s.place(K.WIND, Vector2(600, 404))
+	check(wind.ok and not wind.has("splits_line") and s.lines.has(r.line_id), "a park never splits a line")
+	print("placement on a line: mountain rule applies at the snapped point")
+	var t := empty_sim()
+	var harz: Vector2 = Geo.project(10.65, 51.75)
+	var x = t._new_node(K.HUB, harz + Vector2(-80, 0), "x")
+	var y = t._new_node(K.HUB, harz + Vector2(80, 0), "y")
+	var through := t._create_line(x.id, y.id, SMALL, { "path": PackedVector2Array([x.pos, y.pos]), "length": 160.0 })
+	var before_t := _full_state(t)
+	var m := t.place(K.HUB, harz + Vector2(0, 5))
+	check(not m.ok and m.reason.contains("Harz"), "refused in the Harz: " + m.reason)
+	check(_full_state(t) == before_t and t.lines.has(through.id), "line untouched")
+	print("placement on a line: an auto link is never split")
+	var u := empty_sim()
+	var c := Geo.project(9.5, 53.0)
+	u.place(K.WIND, c)
+	u.place(K.WIND, c + Vector2(36, 0))
+	var pv := u.place_preview(K.HUB, c + Vector2(18, 2))
+	check(not pv.has("splits_line"), "auto link not split")
+
+func test_split_line_refunds_like_the_whole_line() -> void:
+	print("split line: money refund split by length")
+	var w := _line_world()
+	var s: Sim = w[0]
+	s.mode = Config.Mode.MONEY
+	for key in s.inventory:
+		s.inventory[key] = 0
+	s.money = 100.0
+	var r := s.build_line(w[1].id, w[2].id, SMALL)
+	var price: float = r.cost
+	check(price > 0.0, "line paid with money")
+	var p := s.place(K.HUB, Vector2(560, 401))
+	check(p.ok, "hub bought")
+	var halves := s.lines.values()
+	near(halves[0].paid + halves[1].paid, price, "halves carry the full price", 0.001)
+	var money_before := s.money
+	s.remove_node(p.node_id)
+	near(s.money - money_before, (price + Config.PRICE.hub) * Config.REFUND_SHARE, "refund as for line + hub", 0.001)
+	print("split line: tokens, upgrading the token-free half gives nothing back")
+	var t := _line_world()
+	var u: Sim = t[0]
+	u.build_line(t[1].id, t[2].id, SMALL)
+	var h := u.place(K.HUB, Vector2(600, 400))
+	var free_half = u.lines.values().filter(func(l): return not l.refund_token)
+	check(free_half.size() == 1, "one half carries no token")
+	var small: int = u.inventory.line_small
+	check(u.upgrade_line(free_half[0].id).ok, "upgraded")
+	check(u.inventory.line_small == small and u.inventory.line_big == 4, "no small token back, big used")
+	check(free_half[0].refund_token, "now paid with a big token")
+	check(u.undo().ok and not free_half[0].refund_token and u.inventory.line_big == 5, "undo restores it")
+	u.remove_node(h.node_id)
+	check(u.inventory.line_small == 5 and u.inventory.hub == 5, "demolishing the hub: one small line back, no extra")
+
+func _min_dist(path: PackedVector2Array, q: Vector2) -> float:
+	var best := INF
+	for i in path.size() - 1:
+		best = minf(best, Geometry2D.get_closest_point_to_segment(q, path[i], path[i + 1]).distance_to(q))
+	return best
+
+## Play-test: Rhein-Ruhr -> Berlin ran straight through Hannover and looked
+## connected there.
+func test_routes_keep_clear_of_other_places() -> void:
+	print("routing: a line does not run through other places")
+	var ruhr := Geo.project(7.15, 51.48)
+	var berlin := Geo.project(13.4, 52.52)
+	var hannover := Geo.project(9.73, 52.37)
+	var plain := Geo.route(ruhr, berlin)
+	check(_min_dist(plain.path, hannover) < Config.ROUTE_NODE_CLEARANCE, "without obstacles it passes Hannover (the bug)")
+	check(plain.has("blocked_by") and plain.blocked_by == "", "Geo.route still works without obstacles")
+	var s := empty_sim()
+	var r_id: int = s._new_node(K.INDUSTRY, ruhr, "Rhein-Ruhr").id
+	var b_id: int = s._new_node(K.HOUSING, berlin, "Berlin").id
+	s._new_node(K.HOUSING, hannover, "Hannover")
+	var pv := s.line_preview(r_id, b_id, BIG)
+	check(pv.ok, "line possible")
+	check(_min_dist(pv.path, hannover) >= Config.ROUTE_NODE_CLEARANCE, "keeps clear of Hannover (%.0f px)" % _min_dist(pv.path, hannover))
+	check(Geo.path_blocked_by(pv.path) == "", "and of mountains")
+	var built := s.build_line(r_id, b_id, BIG)
+	check(s.lines[built.line_id].path == pv.path, "the built line takes the previewed route")
+	check(pv.path[0] == ruhr and pv.path[pv.path.size() - 1] == berlin, "route still ends at both places")
+
+func test_route_without_a_free_candidate_keeps_the_old_choice() -> void:
+	print("routing: if every candidate passes a place, the old route stays")
+	var a := Vector2(500, 400)
+	var b := Vector2(700, 300)
+	var old := Geo.route(a, b)
+	# Obstacles on every candidate: next to both ends' first steps.
+	var obstacles := PackedVector2Array([a + Vector2(12, 0), a + Vector2(8, -8), a + Vector2(10, -4)])
+	var r := Geo.route(a, b, obstacles)
+	check(r.path == old.path, "same path as without obstacles")
+	check(r.passes_node, "and it says so")
+	var mid := Geo.route(a, b, PackedVector2Array([a + (b - a) * 0.5 + Vector2(0, 0)]))
+	check(not mid.passes_node and _min_dist(mid.path, a + (b - a) * 0.5) >= Config.ROUTE_NODE_CLEARANCE, "single obstacle avoided")
+
+func test_spawns_take_turns_between_north_middle_and_south() -> void:
+	print("spawns: tiers in order, regions take turns")
+	for t in [1, 2, 3]:
+		var regions := {}
+		for place in Geo.PLACES:
+			if place.tier == t:
+				regions[Geo.region(place)] = true
+		check(regions.size() == 3, "tier %d has north, middle and south (%s)" % [t, str(regions.keys())])
+	for seed_value in [1, 2, 3, 4, 5, 6, 7, 8, 9, 10]:
+		var s := Sim.new()
+		s.start(Config.Mode.TOKENS, seed_value)
+		var pool := s.spawn_pool
+		var ok_tiers := true
+		for i in pool.size() - 1:
+			if pool[i].tier > pool[i + 1].tier:
+				ok_tiers = false
+		check(ok_tiers, "seed %d: tiers stay in order" % seed_value)
+		var first3 := {}
+		for i in 3:
+			first3[Geo.region(pool[i])] = true
+		check(first3.size() == 3, "seed %d: first three spawns from three regions" % seed_value)
+		for i in 5:
+			check(Geo.region(pool[i]) != Geo.region(pool[i + 1]), "seed %d: spawn %d and %d from different regions" % [seed_value, i + 1, i + 2])
+		# Play the first two days and look at what actually appeared.
+		var start_names := {}
+		for n in s.nodes.values():
+			start_names[n.name] = true
+		while s.hour_total < Config.START_HOUR + 48.0 and s.state != "lost":
+			if s.state == "upgrade":
+				s.choose_upgrade(0)
+			for n in s.nodes.values():
+				n.pressure = 0.0
+			s.advance(1.0)
+		var seen := {}
+		for n in s.nodes.values():
+			if start_names.has(n.name):
+				continue
+			for place in Geo.PLACES:
+				if place.name == n.name:
+					seen[Geo.region(place)] = true
+		check(seen.has("north") and seen.has("south"), "seed %d: first two days bring north and south (%s)" % [seed_value, str(seen.keys())])
+	var a := Sim.new()
+	a.start(Config.Mode.TOKENS, 1)
+	var b := Sim.new()
+	b.start(Config.Mode.TOKENS, 1)
+	check(a.spawn_pool.map(func(p): return p.name) == b.spawn_pool.map(func(p): return p.name), "same seed, same order")
+
+func test_frankfurt_is_a_constant_demand_area() -> void:
+	print("Frankfurt/Rhein-Main")
+	var found := {}
+	for place in Geo.PLACES:
+		if place.name == "Frankfurt/Rhein-Main":
+			found = place
+	check(not found.is_empty(), "Frankfurt is on the map")
+	check(found.get("kind", -1) == K.INDUSTRY and absf(found.get("demand", 0.0) - 3.0) < 0.01, "constant demand, 3 GW")
+	check(Geo.region(found) == "middle", "in the middle region")

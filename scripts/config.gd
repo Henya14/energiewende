@@ -74,6 +74,11 @@ const MAX_PARALLEL := 3
 const ZONE_SLOTS := 4
 ## Parks closer than this (about 55 km) connect by themselves.
 const AUTO_LINK_PX := 40.0
+## An Umspannwerk or Speicher placed this close to a line is put into it.
+const SPLIT_SNAP_PX := 8.0
+## Routes keep this distance from places other than their two ends, so a
+## line never looks connected to a town it only passes.
+const ROUTE_NODE_CLEARANCE := 18.0
 const KM_PER_PX := 1.39
 
 # --- Economy ------------------------------------------------------------

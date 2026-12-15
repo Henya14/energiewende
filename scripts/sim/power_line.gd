@@ -16,6 +16,9 @@ var prebuilt := false
 var auto := false
 ## What the player paid in money mode (for the refund).
 var paid := 0.0
+## Gives a line token back when demolished (if nothing was paid). False for
+## the second half of a line split by an Umspannwerk: the line was one token.
+var refund_token := true
 
 var flow := 0.0
 ## Signed flow per source, used to color the animated dots.

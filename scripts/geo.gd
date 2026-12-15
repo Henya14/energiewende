@@ -109,28 +109,42 @@ static func _build_zones() -> Array:
 ## Places. tier 0 = start, higher tiers appear later. demand in GW.
 ## Regions instead of single cities (Rhein-Ruhr covers Köln, Essen, Duisburg, ...)
 ## and at least ~48 px between places, so the map stays readable.
+## Every tier has places in the north, the middle and the south (see region()),
+## so the spawns can alternate regions (play-test: early games were all north).
 const PLACES := [
 	{ "name": "Rheinisches Revier", "kind": Config.Kind.COAL, "lon": 6.3, "lat": 50.85, "tier": 0, "label": "left" },
 	{ "name": "Lausitz", "kind": Config.Kind.COAL, "lon": 14.35, "lat": 51.62, "tier": 0 },
 	{ "name": "Rhein-Ruhr", "kind": Config.Kind.INDUSTRY, "lon": 7.15, "lat": 51.48, "demand": 6.0, "tier": 0, "label": "right" },
 	{ "name": "Berlin", "kind": Config.Kind.HOUSING, "lon": 13.4, "lat": 52.52, "demand": 3.0, "tier": 0, "label": "left" },
 	{ "name": "Hamburg", "kind": Config.Kind.HOUSING, "lon": 10.0, "lat": 53.55, "demand": 3.0, "tier": 1 },
-	{ "name": "Chemiedreieck", "kind": Config.Kind.INDUSTRY, "lon": 12.1, "lat": 51.35, "demand": 3.0, "tier": 1, "label": "left" },
-	{ "name": "Rhein-Main", "kind": Config.Kind.HOUSING, "lon": 8.68, "lat": 50.11, "demand": 2.5, "tier": 1, "label": "right" },
 	{ "name": "Hannover", "kind": Config.Kind.HOUSING, "lon": 9.73, "lat": 52.37, "demand": 2.0, "tier": 1 },
-	{ "name": "Wolfsburg", "kind": Config.Kind.INDUSTRY, "lon": 10.78, "lat": 52.42, "demand": 3.0, "tier": 1 },
-	{ "name": "Stuttgart", "kind": Config.Kind.INDUSTRY, "lon": 9.18, "lat": 48.78, "demand": 4.0, "tier": 2 },
-	{ "name": "München", "kind": Config.Kind.HOUSING, "lon": 11.58, "lat": 48.14, "demand": 3.0, "tier": 2 },
-	{ "name": "Rhein-Neckar", "kind": Config.Kind.INDUSTRY, "lon": 8.43, "lat": 49.40, "demand": 4.0, "tier": 2, "label": "left" },
-	{ "name": "Nürnberg", "kind": Config.Kind.HOUSING, "lon": 11.08, "lat": 49.45, "demand": 2.0, "tier": 2 },
+	{ "name": "Chemiedreieck", "kind": Config.Kind.INDUSTRY, "lon": 12.1, "lat": 51.35, "demand": 3.0, "tier": 1, "label": "left" },
+	# Housing, the airport and the data centres: constant demand like industry.
+	{ "name": "Frankfurt/Rhein-Main", "kind": Config.Kind.INDUSTRY, "lon": 8.68, "lat": 50.11, "demand": 3.0, "tier": 1, "label": "right" },
+	{ "name": "Nürnberg", "kind": Config.Kind.HOUSING, "lon": 11.08, "lat": 49.45, "demand": 2.0, "tier": 1 },
+	{ "name": "Rhein-Neckar", "kind": Config.Kind.INDUSTRY, "lon": 8.43, "lat": 49.40, "demand": 4.0, "tier": 1, "label": "left" },
+	{ "name": "Wolfsburg", "kind": Config.Kind.INDUSTRY, "lon": 10.78, "lat": 52.42, "demand": 3.0, "tier": 2 },
 	{ "name": "Bremen", "kind": Config.Kind.HOUSING, "lon": 8.8, "lat": 53.08, "demand": 2.0, "tier": 2 },
 	{ "name": "Dresden", "kind": Config.Kind.HOUSING, "lon": 13.74, "lat": 51.05, "demand": 2.0, "tier": 2 },
-	{ "name": "Ingolstadt", "kind": Config.Kind.INDUSTRY, "lon": 11.42, "lat": 48.85, "demand": 3.0, "tier": 3, "label": "right" },
+	{ "name": "Stuttgart", "kind": Config.Kind.INDUSTRY, "lon": 9.18, "lat": 48.78, "demand": 4.0, "tier": 2 },
+	{ "name": "München", "kind": Config.Kind.HOUSING, "lon": 11.58, "lat": 48.14, "demand": 3.0, "tier": 2 },
 	{ "name": "Kiel", "kind": Config.Kind.HOUSING, "lon": 10.13, "lat": 54.32, "demand": 1.5, "tier": 3 },
 	{ "name": "Rostock", "kind": Config.Kind.HOUSING, "lon": 12.1, "lat": 54.09, "demand": 1.5, "tier": 3 },
-	{ "name": "Freiburg", "kind": Config.Kind.HOUSING, "lon": 7.85, "lat": 47.99, "demand": 1.5, "tier": 3 },
 	{ "name": "Erfurt", "kind": Config.Kind.HOUSING, "lon": 11.03, "lat": 50.98, "demand": 1.5, "tier": 3 },
+	{ "name": "Ingolstadt", "kind": Config.Kind.INDUSTRY, "lon": 11.42, "lat": 48.85, "demand": 3.0, "tier": 3, "label": "right" },
+	{ "name": "Freiburg", "kind": Config.Kind.HOUSING, "lon": 7.85, "lat": 47.99, "demand": 1.5, "tier": 3 },
 ]
+
+## Region of a place for the spawn order: "north", "middle" or "south".
+const NORTH_FROM_LAT := 52.0
+const SOUTH_BELOW_LAT := 50.0
+
+static func region(place: Dictionary) -> String:
+	if place.lat >= NORTH_FROM_LAT:
+		return "north"
+	if place.lat < SOUTH_BELOW_LAT:
+		return "south"
+	return "middle"
 
 ## Lines that exist at the start: [from, to, size].
 const START_LINES := [
@@ -199,25 +213,50 @@ static func path_blocked_by(path: PackedVector2Array) -> String:
 				return m.name
 	return ""
 
+## True if any obstacle point lies closer than `clearance` to the path. The
+## caller leaves the two ends of the line out of `obstacles`.
+static func path_passes_point(path: PackedVector2Array, obstacles: PackedVector2Array, clearance: float) -> bool:
+	for o in obstacles:
+		for i in path.size() - 1:
+			if Geometry2D.get_closest_point_to_segment(o, path[i], path[i + 1]).distance_to(o) < clearance:
+				return true
+	return false
+
 ## Mini-Metro-style route: one diagonal and one straight piece. Tries both
-## orders, then a direct line. Returns {path, length, blocked_by}.
-static func route(a: Vector2, b: Vector2) -> Dictionary:
+## orders, then a direct line. Returns {path, length, blocked_by, passes_node}.
+## `obstacles` are other places the route should not visually run through
+## (play-test: Rhein-Ruhr -> Berlin ran straight through Hannover and looked
+## connected there). The first candidate that avoids mountains and obstacles
+## wins; two extra octilinear shapes (diagonal in the middle, straight in the
+## middle) give more ways around a place. If every candidate passes a place,
+## the old choice stays: the first one without a mountain.
+static func route(a: Vector2, b: Vector2, obstacles := PackedVector2Array(), clearance := Config.ROUTE_NODE_CLEARANCE) -> Dictionary:
 	var d := b - a
 	var diag := minf(absf(d.x), absf(d.y))
 	var diag_vec := Vector2(signf(d.x) * diag, signf(d.y) * diag)
+	var straight_vec := d - diag_vec
 	var candidates := [
 		PackedVector2Array([a, a + diag_vec, b]),
 		PackedVector2Array([a, b - diag_vec, b]),
 		PackedVector2Array([a, b]),
 	]
+	var extra := [
+		PackedVector2Array([a, a + straight_vec * 0.5, b - straight_vec * 0.5, b]),
+		PackedVector2Array([a, a + diag_vec * 0.5, b - diag_vec * 0.5, b]),
+	]
+	if not obstacles.is_empty():
+		# Same order as without obstacles, but the octilinear extras before the direct line.
+		for c in [candidates[0], candidates[1], extra[0], extra[1], candidates[2]]:
+			if path_blocked_by(c) == "" and not path_passes_point(c, obstacles, clearance):
+				return { "path": c, "length": _length(c), "blocked_by": "", "passes_node": false }
 	var first_block := ""
 	for c in candidates:
 		var blocked := path_blocked_by(c)
 		if blocked == "":
-			return { "path": c, "length": _length(c), "blocked_by": "" }
+			return { "path": c, "length": _length(c), "blocked_by": "", "passes_node": path_passes_point(c, obstacles, clearance) }
 		if first_block == "":
 			first_block = blocked
-	return { "path": candidates[0], "length": _length(candidates[0]), "blocked_by": first_block }
+	return { "path": candidates[0], "length": _length(candidates[0]), "blocked_by": first_block, "passes_node": path_passes_point(candidates[0], obstacles, clearance) }
 
 static func _length(path: PackedVector2Array) -> float:
 	var total := 0.0

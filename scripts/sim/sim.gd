@@ -82,22 +82,38 @@ func start(p_mode: int, seed_value: int = 1) -> void:
 			if not tiers.has(place.tier):
 				tiers[place.tier] = []
 			tiers[place.tier].append(place)
-	spawn_pool = []
-	var tier_keys := tiers.keys()
-	tier_keys.sort()
-	for t in tier_keys:
-		var group: Array = tiers[t]
-		_shuffle(group)
-		spawn_pool.append_array(group)
+	spawn_pool = _spawn_order(tiers)
 
 	for sl in Geo.START_LINES:
-		var r := Geo.route(nodes[by_name[sl[0]]].pos, nodes[by_name[sl[1]]].pos)
+		var r := route_between(by_name[sl[0]], by_name[sl[1]])
 		var line := _create_line(by_name[sl[0]], by_name[sl[1]], sl[2], r)
 		line.prebuilt = true
 
 	next_spawn_at = hour_total + Config.SPAWN_INTERVAL_START
 	_announced = ""
 	solve(0.0)
+
+## Tiers stay in order (the learning curve). Inside a tier the next place is
+## one from the region that came up least recently, so north, middle and
+## south take turns (play-test: early games had only northern towns). The
+## shuffle decides between equal choices, so every seed plays differently.
+func _spawn_order(tiers: Dictionary) -> Array:
+	var last_used := { "north": -1, "middle": -1, "south": -1 }
+	var out: Array = []
+	var tier_keys := tiers.keys()
+	tier_keys.sort()
+	for t in tier_keys:
+		var group: Array = tiers[t].duplicate()
+		_shuffle(group)
+		while not group.is_empty():
+			var best := 0
+			for i in group.size():
+				if last_used[Geo.region(group[i])] < last_used[Geo.region(group[best])]:
+					best = i
+			var place: Dictionary = group.pop_at(best)
+			last_used[Geo.region(place)] = out.size()
+			out.append(place)
+	return out
 
 func _shuffle(arr: Array) -> void:
 	for i in range(arr.size() - 1, 0, -1):
@@ -397,7 +413,7 @@ func line_preview(a: int, b: int, size: int) -> Dictionary:
 	if a == b or not nodes.has(a) or not nodes.has(b):
 		result.reason = "Ziel wählen"
 		return result
-	var r := Geo.route(nodes[a].pos, nodes[b].pos)
+	var r := route_between(a, b)
 	result.path = r.path
 	result.km = r.length * Config.KM_PER_PX
 	result.efficiency = line_efficiency(size, r.length)
@@ -409,6 +425,14 @@ func line_preview(a: int, b: int, size: int) -> Dictionary:
 		result.reason = "Höchstens %d Trassen zwischen zwei Punkten" % Config.MAX_PARALLEL
 		return result
 	return _with_payment(result, line_key(size), Config.PRICE[line_key(size)] + Config.LINE_PRICE_PER_KM[size] * result.km)
+
+## Route between two nodes that keeps clear of every other node.
+func route_between(a: int, b: int) -> Dictionary:
+	var others := PackedVector2Array()
+	for n in nodes.values():
+		if n.id != a and n.id != b:
+			others.append(n.pos)
+	return Geo.route(nodes[a].pos, nodes[b].pos, others)
 
 func _with_payment(result: Dictionary, key: String, price: float) -> Dictionary:
 	if inventory.get(key, 0) > 0:
@@ -488,16 +512,18 @@ func upgrade_line(id: int) -> Dictionary:
 	var line: PowerLine = lines[id]
 	var before := _wallet()
 	var old_paid: float = line.paid
+	var old_refund_token: bool = line.refund_token
 	# One step, nothing in between can fail: give the small line back, pay the big one.
 	if old_paid > 0.0:
 		money += old_paid
-	else:
+	elif old_refund_token:
 		inventory.line_small = inventory.get("line_small", 0) + 1
 	_pay(p, "line_big")
 	line.size = Config.LineSize.BIG
 	line.paid = p.cost
+	line.refund_token = true
 	_apply_capacity(line)
-	_record("upgrade_line", "Trasse aufwerten", before, { "line": line, "old_paid": old_paid })
+	_record("upgrade_line", "Trasse aufwerten", before, { "line": line, "old_paid": old_paid, "old_refund_token": old_refund_token })
 	solve(0.0)
 	return p
 
@@ -518,7 +544,7 @@ func _drop_line(line: PowerLine) -> void:
 		return
 	if line.paid > 0.0:
 		money += line.paid * Config.REFUND_SHARE
-	else:
+	elif line.refund_token:
 		inventory[line_key(line.size)] = inventory.get(line_key(line.size), 0) + 1
 	lines.erase(line.id)
 
@@ -536,11 +562,21 @@ func node_at(p: Vector2, radius := 16.0) -> int:
 			best = n.id
 	return best
 
+## What it would take to build `kind` at p. Never changes state. An
+## Umspannwerk or Speicher near a line snaps onto it: then "pos" is the point
+## on the line and "splits_line" the line it is put into. All rules apply at
+## "pos".
 func place_preview(kind: int, p: Vector2) -> Dictionary:
-	var result := { "ok": false, "reason": "", "factor": 1.0, "cost": 0.0, "uses_token": false }
+	var result := { "ok": false, "reason": "", "factor": 1.0, "cost": 0.0, "uses_token": false, "pos": p }
 	if not BUILD_KEYS.has(kind):
 		result.reason = "Kann man nicht bauen"
 		return result
+	var split := split_target(kind, p)
+	if not split.is_empty():
+		p = split.pos
+		result.pos = p
+		result.splits_line = split.line
+		result.split_segment = split.segment
 	var offshore := kind == K.WIND and Geo.in_offshore_zone(p)
 	if not Geo.is_land(p) and not offshore:
 		result.reason = "Nur an Land" if kind != K.WIND else "Nur an Land (Wind auch in den Offshore-Zonen)"
@@ -565,17 +601,21 @@ func place(kind: int, p: Vector2) -> Dictionary:
 	var pv := place_preview(kind, p)
 	if not pv.ok:
 		return pv
+	# Every check is done; nothing below can fail, so the action is all or nothing.
 	var before := _wallet()
 	_pay(pv, BUILD_KEYS[kind])
-	var n := _new_node(kind, p, Config.KIND_NAMES[kind])
+	var n := _new_node(kind, pv.pos, Config.KIND_NAMES[kind])
 	n.site_factor = pv.factor
 	n.base_demand = 0.0
 	n.paid = pv.cost
 	n.built = true
 	if kind == K.COAL:
 		n.rated = Config.NEW_COAL_RATED
+	var split := {}
+	if pv.has("splits_line"):
+		split = _split_line(lines[pv.splits_line], n, pv.split_segment)
 	_auto_link(n)
-	_record("place", "%s bauen" % n.name, before, { "node": n })
+	_record("place", "%s bauen" % n.name, before, { "node": n, "split": split })
 	solve(0.0)
 	pv["node_id"] = n.id
 	return pv
@@ -600,19 +640,86 @@ func zone_slots(kind: int, p: Vector2) -> Dictionary:
 		return { "name": z.name, "used": used }
 	return { "name": "", "used": 0 }
 
-## Parks close to each other share one connection: link them for free.
-func _auto_link(n: PowerNode) -> void:
-	if n.kind != K.WIND and n.kind != K.SOLAR:
-		return
+static func _is_park(kind: int) -> bool:
+	return kind == K.WIND or kind == K.SOLAR
+
+## Parks close to each other share one connection, and a Speicher next to a
+## park joins that cluster: the nodes a new `kind` at p links to for free.
+## Two Speicher alone do not link. The place preview draws the same list.
+func auto_link_partners(kind: int, p: Vector2, except := -1) -> Array:
+	var out: Array = []
+	if not _is_park(kind) and kind != K.BATTERY:
+		return out
 	for o in nodes.values():
-		if o.id == n.id or (o.kind != K.WIND and o.kind != K.SOLAR):
+		if o.id == except or o.pos.distance_to(p) > Config.AUTO_LINK_PX:
 			continue
-		if o.pos.distance_to(n.pos) > Config.AUTO_LINK_PX:
-			continue
+		if _is_park(o.kind) or (o.kind == K.BATTERY and _is_park(kind)):
+			out.append(o.id)
+	return out
+
+func _auto_link(n: PowerNode) -> void:
+	for id in auto_link_partners(n.kind, n.pos, n.id):
+		var o: PowerNode = nodes[id]
 		var line := _create_line(n.id, o.id, Config.LineSize.SMALL,
 			{ "path": PackedVector2Array([n.pos, o.pos]), "length": n.pos.distance_to(o.pos) })
 		line.auto = true
 		_apply_capacity(line)
+
+## The line an Umspannwerk or Speicher at p would be put into:
+## { line, pos (closest point on it), segment (index in its path) } or {}.
+## The nearest line wins; on a tie the oldest (lowest id), so preview and
+## build always agree.
+func split_target(kind: int, p: Vector2) -> Dictionary:
+	if kind != K.HUB and kind != K.BATTERY:
+		return {}
+	var best := {}
+	var best_d := Config.SPLIT_SNAP_PX + 0.001
+	var ids := lines.keys()
+	ids.sort()
+	for id in ids:
+		var line: PowerLine = lines[id]
+		if line.auto:
+			continue
+		for i in line.path.size() - 1:
+			var q := Geometry2D.get_closest_point_to_segment(p, line.path[i], line.path[i + 1])
+			var d := q.distance_to(p)
+			if d < best_d:
+				best_d = d
+				best = { "line": id, "pos": q, "segment": i }
+	return best
+
+## Replaces `line` by two lines line.a-n and n-line.b along the same path,
+## same size. The price is split by length, and only the first half gives a
+## token back, so demolishing both halves refunds exactly what the whole
+## line would have. Returns what undo needs to put the old line back.
+func _split_line(line: PowerLine, n: PowerNode, segment: int) -> Dictionary:
+	var first := PackedVector2Array()
+	for k in segment + 1:
+		first.append(line.path[k])
+	first.append(n.pos)
+	var second := PackedVector2Array([n.pos])
+	for k in range(segment + 1, line.path.size()):
+		second.append(line.path[k])
+	first = _without_repeats(first)
+	second = _without_repeats(second)
+	lines.erase(line.id)
+	var la := _create_line(line.a, n.id, line.size, { "path": first, "length": Geo._length(first) })
+	var lb := _create_line(n.id, line.b, line.size, { "path": second, "length": Geo._length(second) })
+	var share := la.length_px / maxf(la.length_px + lb.length_px, 0.001)
+	la.paid = line.paid * share
+	lb.paid = line.paid - la.paid
+	la.refund_token = line.refund_token
+	lb.refund_token = false
+	la.prebuilt = line.prebuilt
+	lb.prebuilt = line.prebuilt
+	return { "old": line, "halves": [la, lb] }
+
+static func _without_repeats(path: PackedVector2Array) -> PackedVector2Array:
+	var out := PackedVector2Array()
+	for q in path:
+		if out.is_empty() or out[out.size() - 1].distance_to(q) > 0.01:
+			out.append(q)
+	return out
 
 func remove_node(id: int) -> void:
 	if not can_remove_node(id):
@@ -723,6 +830,9 @@ func undo() -> Dictionary:
 				if line.a == e.node.id or line.b == e.node.id:
 					lines.erase(line.id)
 			nodes.erase(e.node.id)
+			if not e.split.is_empty():
+				# The very same line object: same id, size, price and path.
+				_restore_line(e.split.old)
 		"remove_node":
 			nodes[e.node.id] = e.node
 			for line in e.lines:
@@ -732,6 +842,7 @@ func undo() -> Dictionary:
 		"upgrade_line":
 			e.line.size = Config.LineSize.SMALL
 			e.line.paid = e.old_paid
+			e.line.refund_token = e.old_refund_token
 			_apply_capacity(e.line)
 	journal.pop_back()
 	solve(0.0)
@@ -760,6 +871,9 @@ func _undo_blocker(e: Dictionary) -> String:
 		"place", "buerger_pv":
 			if not nodes.has(e.node.id):
 				return "Das gibt es nicht mehr"
+			for half in e.get("split", {}).get("halves", []):
+				if not lines.has(half.id):
+					return "Die Trasse gibt es nicht mehr"
 		"remove_node":
 			for line in e.lines:
 				var other: int = line.b if line.a == e.node.id else line.a
