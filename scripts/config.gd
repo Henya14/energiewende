@@ -116,9 +116,28 @@ const NEW_AREA_GIFT := { "line_small": 1 }
 # --- Daily rewards ---------------------------------------------------------
 ## After each day the player picks one small supply item AND one upgrade.
 const DAILY_SUPPLY := [
-	{ "id": "s_wind", "title": "+1 Windpark", "text": "Stark im Norden und auf See.", "give": { "wind": 1 } },
-	{ "id": "s_solar", "title": "+1 Solarpark", "text": "Stark im Süden, nachts nichts.", "give": { "solar": 1 } },
-	{ "id": "s_lines", "title": "+2 kleine Trassen", "text": "Für neue Verbindungen.", "give": { "line_small": 2 } },
+	{ "id": "s_wind", "title": "+1 Windpark", "double_title": "+2 Windparks", "text": "Stark im Norden und auf See.", "give": { "wind": 1 } },
+	{ "id": "s_solar", "title": "+1 Solarpark", "double_title": "+2 Solarparks", "text": "Stark im Süden, nachts nichts.", "give": { "solar": 1 } },
+	{ "id": "s_lines", "title": "+2 kleine Trassen", "double_title": "+4 kleine Trassen", "text": "Für neue Verbindungen.", "give": { "line_small": 2 } },
+]
+
+# --- Öko-Korridor ----------------------------------------------------------
+## Each day's share of green power (wind, sun, storage) decides the next pick.
+## Day 1 has no effect: the grid starts on coal, a penalty there is unfair.
+const ECO_FROM_DAY := 2
+const ECO_LOW := 0.4
+const ECO_HIGH := 0.7
+enum EcoTier { LOW, NORMAL, HIGH }
+## Upgrades offered per tier. HIGH also doubles the supply pick.
+const ECO_CHOICES := [2, 3, 4]
+
+# --- Erfolge -----------------------------------------------------------------
+## Each one unlocks once per game and gives its reward right away.
+const ECO_DAY_SHARE := 0.5
+const ACHIEVEMENTS := [
+	{ "id": "solar_2", "title": "Sonnenseite", "text": "2 Solarparks gebaut", "reward": "+1 Solarpark", "give": { "solar": 1 } },
+	{ "id": "eco_day", "title": "Grüner Tag", "text": "Ein ganzer Tag über 50 % Ökostrom", "reward": "CO₂-Budget +10 %", "co2_budget": 150.0 },
+	{ "id": "coal_off", "title": "Kohleausstieg", "text": "Ein altes Kohlekraftwerk abgeschaltet", "reward": "+1 Speicher", "give": { "battery": 1 } },
 ]
 ## Three of these are offered each day.
 const UPGRADES := [

@@ -25,6 +25,10 @@ var co2_used := 0.0
 var solar_mult := 1.0
 var wind_mult := 1.0
 var small_bonus := 0.0
+## Raised by the "Grüner Tag" achievement.
+var co2_budget: float = Config.CO2_BUDGET_GWH
+## Ids from Config.ACHIEVEMENTS, in the order they were reached.
+var achieved: Array = []
 
 var spawn_pool: Array = []
 var next_spawn_at := 0.0
@@ -56,6 +60,12 @@ var total_green := 0.0
 var total_coal := 0.0
 var total_unserved := 0.0
 var total_curtailed := 0.0
+# Today's energy (GWh), for the Öko-Korridor. Reset at midnight.
+var day_delivered := 0.0
+var day_green := 0.0
+## Result of the last finished day: Config.EcoTier and its green share.
+var eco_tier: int = Config.EcoTier.NORMAL
+var eco_share := 0.0
 
 var _tick_acc := 0.0
 
@@ -292,6 +302,8 @@ func _book(dt: float) -> void:
 	var delivered := now_demand - now_unserved
 	total_delivered += delivered * dt
 	total_green += (now_green + now_storage) * dt
+	day_delivered += delivered * dt
+	day_green += (now_green + now_storage) * dt
 	total_coal += now_coal * dt
 	total_unserved += now_unserved * dt
 	total_curtailed += now_curtailed * dt
@@ -311,7 +323,7 @@ func _book(dt: float) -> void:
 		if n.pressure >= 1.0:
 			_lose("Blackout in %s! Das Gebiet war zu lange unterversorgt." % n.name)
 			return
-	if co2_used > Config.CO2_BUDGET_GWH:
+	if co2_used > co2_budget:
 		_lose("Das CO₂-Budget ist aufgebraucht. Zu viel Kohlestrom.")
 
 func _lose(reason: String) -> void:
@@ -343,6 +355,12 @@ func upcoming() -> Dictionary:
 		"demand": place.get("demand", 0.0), "hours": maxf(0.0, hours) }
 
 func _end_of_day(finished_day: int) -> void:
+	eco_share = day_green_share()
+	eco_tier = eco_tier_for(eco_share) if finished_day >= Config.ECO_FROM_DAY else Config.EcoTier.NORMAL
+	day_delivered = 0.0
+	day_green = 0.0
+	if eco_share > Config.ECO_DAY_SHARE:
+		_unlock("eco_day")
 	if finished_day >= Config.DAYS_TO_WIN:
 		state = "won"
 		end_reason = "Eine Woche ohne Blackout und unter dem CO₂-Budget."
@@ -353,9 +371,65 @@ func _end_of_day(finished_day: int) -> void:
 			continue
 		pool.append(u)
 	_shuffle(pool)
-	upgrade_choices = pool.slice(0, 3)
-	supply_choices = Config.DAILY_SUPPLY.duplicate()
+	upgrade_choices = pool.slice(0, Config.ECO_CHOICES[eco_tier])
+	supply_choices = []
+	for item in Config.DAILY_SUPPLY:
+		if eco_tier != Config.EcoTier.HIGH:
+			supply_choices.append(item.duplicate(true))
+			continue
+		# Öko-Bonus: the same item, twice the amount, and a title that says so.
+		var give := {}
+		for key in item.give:
+			give[key] = item.give[key] * 2
+		supply_choices.append({ "id": item.id, "title": item.double_title, "text": item.text, "give": give })
 	state = "upgrade"
+
+static func eco_tier_for(share: float) -> int:
+	if share < Config.ECO_LOW:
+		return Config.EcoTier.LOW
+	if share > Config.ECO_HIGH:
+		return Config.EcoTier.HIGH
+	return Config.EcoTier.NORMAL
+
+## Share of today's delivered power that came from wind, sun and storage.
+func day_green_share() -> float:
+	if day_delivered <= 0.01:
+		return 0.0
+	return clampf(day_green / day_delivered, 0.0, 1.0)
+
+# --- Achievements ---------------------------------------------------------------
+
+static func achievement(id: String) -> Dictionary:
+	for a in Config.ACHIEVEMENTS:
+		if a.id == id:
+			return a
+	return {}
+
+## Unlocks once and pays the reward. Returns false if it was already reached.
+func _unlock(id: String) -> bool:
+	if id in achieved:
+		return false
+	var a := achievement(id)
+	achieved.append(id)
+	for key in a.get("give", {}):
+		inventory[key] = inventory.get(key, 0) + a.give[key]
+	co2_budget += a.get("co2_budget", 0.0)
+	events.append({ "text": "Erfolg: %s · %s" % [a.title, a.reward], "pos": null })
+	return true
+
+## Achievements a build action can reach. Runs inside the action, before
+## _record, so the reward is part of the action's wallet change: undo takes
+## the reward back with the action (and is refused if it was already spent),
+## so build, collect, undo cannot hand out a reward for nothing.
+func _check_build_achievements() -> Array:
+	var got := []
+	var solar := 0
+	for n in nodes.values():
+		if n.kind == K.SOLAR and n.built:
+			solar += 1
+	if solar >= 2 and _unlock("solar_2"):
+		got.append("solar_2")
+	return got
 
 ## Applies the day's picks: one upgrade (index) and one supply item.
 func choose_upgrade(index: int, supply_index := 0) -> void:
@@ -616,7 +690,8 @@ func place(kind: int, p: Vector2) -> Dictionary:
 	if pv.has("splits_line"):
 		split = _split_line(lines[pv.splits_line], n, pv.split_segment)
 	_auto_link(n)
-	_record("place", "%s bauen" % n.name, before, { "node": n, "split": split })
+	var got := _check_build_achievements()
+	_record("place", "%s bauen" % n.name, before, { "node": n, "split": split, "achieved": got })
 	solve(0.0)
 	pv["node_id"] = n.id
 	return pv
@@ -757,6 +832,7 @@ func shutdown_coal(id: int) -> bool:
 	if mode == Config.Mode.MONEY:
 		money += Config.COAL_SHUTDOWN_MONEY
 	events.append({ "text": "%s abgeschaltet: Strukturhilfe erhalten" % n.name, "pos": n.pos })
+	_unlock("coal_off")
 	solve(0.0)
 	return true
 
@@ -827,6 +903,8 @@ func undo() -> Dictionary:
 		"remove_line":
 			_restore_line(e.line)
 		"place":
+			for id in e.get("achieved", []):
+				achieved.erase(id)
 			for line in lines.values().duplicate():
 				if line.a == e.node.id or line.b == e.node.id:
 					lines.erase(line.id)
@@ -896,4 +974,4 @@ func now_green_share() -> float:
 	return (now_green + now_storage) / d
 
 func co2_share() -> float:
-	return co2_used / Config.CO2_BUDGET_GWH
+	return co2_used / co2_budget

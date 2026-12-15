@@ -224,6 +224,33 @@ func _bar(fill: Color) -> ProgressBar:
 	b.add_theme_stylebox_override("fill", _box(fill, Color.TRANSPARENT, 4, 0, 0))
 	return b
 
+## Two marks and a light band on a 0-1 bar: the Öko-Korridor.
+func _add_corridor(bar: ProgressBar) -> void:
+	var marks := Control.new()
+	marks.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	marks.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	marks.draw.connect(func():
+		var w := marks.size.x
+		var h := marks.size.y
+		marks.draw_rect(Rect2(w * Config.ECO_LOW, 0, w * (Config.ECO_HIGH - Config.ECO_LOW), h), Color(Config.C_GREEN, 0.18))
+		for x in [Config.ECO_LOW, Config.ECO_HIGH]:
+			marks.draw_line(Vector2(w * x, -3), Vector2(w * x, h + 3), Config.C_INK_SOFT, 1.5))
+	bar.add_child(marks)
+
+## The line under "Tag N geschafft": how green the day was and what it means.
+static func eco_summary(finished_day: int, share: float, tier: int) -> String:
+	var pct := roundi(share * 100.0)
+	var low := roundi(Config.ECO_LOW * 100.0)
+	var high := roundi(Config.ECO_HIGH * 100.0)
+	if finished_day < Config.ECO_FROM_DAY:
+		return "Ökostrom heute: %d %%. Ab Tag %d zählt der Anteil: unter %d %% gibt es weniger Auswahl, über %d %% mehr." % [pct, Config.ECO_FROM_DAY, low, high]
+	match tier:
+		Config.EcoTier.LOW:
+			return "Ökostrom heute: %d %%, unter %d %%: nur %d Verbesserungen zur Auswahl." % [pct, low, Config.ECO_CHOICES[tier]]
+		Config.EcoTier.HIGH:
+			return "Ökostrom heute: %d %%, über %d %%: %d Verbesserungen zur Auswahl und doppelter Nachschub." % [pct, high, Config.ECO_CHOICES[tier]]
+	return "Ökostrom heute: %d %%, im Korridor (%d–%d %%): %d Verbesserungen zur Auswahl." % [pct, low, high, Config.ECO_CHOICES[tier]]
+
 func _panel(pos: Vector2, size: Vector2) -> VBoxContainer:
 	var p := PanelContainer.new()
 	p.theme = theme_res
@@ -350,8 +377,9 @@ func _build_left() -> void:
 	co2_bar = co2[0]
 	co2_value = co2[1]
 	var green := _meter(v, "Öko", Config.C_GREEN)
-	_tip(green[0].get_parent(), "Ökostrom-Anteil: so viel des bisher gelieferten Stroms kam aus Wind, Sonne und Speichern.\n\nJe höher, desto besser: Er steht am Ende in deiner Bilanz. Mehr Parks, Trassen und Speicher heben ihn.")
+	_tip(green[0].get_parent(), "Ökostrom-Anteil heute: so viel des heute gelieferten Stroms kam aus Wind, Sonne und Speichern.\n\nDie hellen Striche zeigen den Korridor (40–70 %%). Wie der Tag endet, bestimmt die Wahl am Abend:\n· unter 40 %%: nur 2 Verbesserungen\n· 40–70 %%: 3 Verbesserungen\n· über 70 %%: 4 Verbesserungen und doppelter Nachschub\n\nTag 1 zählt noch nicht." )
 	green_bar = green[0]
+	_add_corridor(green_bar)
 	green_value = green[1]
 
 	money_box = VBoxContainer.new()
@@ -512,8 +540,8 @@ func refresh(delta: float) -> void:
 	weather_label.text = "Wind %d %%  ·  Sonne %d %%" % [roundi(sim.wind() * 100), roundi(sim.sun() * 100)]
 	co2_bar.value = clampf(sim.co2_share(), 0.0, 1.0)
 	co2_value.text = "%d %%" % roundi(sim.co2_share() * 100.0)
-	green_bar.value = sim.green_share()
-	green_value.text = "%d %%" % roundi(sim.green_share() * 100.0)
+	green_bar.value = sim.day_green_share()
+	green_value.text = "%d %%" % roundi(sim.day_green_share() * 100.0)
 
 	money_box.visible = money_mode
 	if money_mode:
@@ -648,8 +676,12 @@ func show_start() -> VBoxContainer:
 	return v
 
 ## Two picks per day: one small supply item and one upgrade, then "Weiter".
-func show_upgrades(choices: Array, supply: Array, finished_day: int) -> void:
-	var v := _open_overlay("Tag %d geschafft" % finished_day, "Wähle Nachschub und eine Verbesserung für morgen.", 700)
+func show_upgrades(choices: Array, supply: Array, finished_day: int, eco_share := 0.0, eco_tier: int = Config.EcoTier.NORMAL) -> void:
+	var v := _open_overlay("Tag %d geschafft" % finished_day, "Wähle Nachschub und eine Verbesserung für morgen.", 720)
+	var eco := _label(eco_summary(finished_day, eco_share, eco_tier), 14, {Config.EcoTier.LOW: Config.C_DANGER, Config.EcoTier.HIGH: Config.C_GREEN}.get(eco_tier, Config.C_INK) if finished_day >= Config.ECO_FROM_DAY else Config.C_INK)
+	eco.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	eco.custom_minimum_size = Vector2(660, 0)
+	v.add_child(eco)
 	var picked := [-1, -1] # [supply, upgrade]
 	var go := Button.new()
 	go.text = "Weiter"
@@ -658,7 +690,10 @@ func show_upgrades(choices: Array, supply: Array, finished_day: int) -> void:
 	go.pressed.connect(func(): upgrade_chosen.emit(picked[1], picked[0]))
 	for section in 2:
 		var items: Array = supply if section == 0 else choices
-		v.add_child(_heading(["NACHSCHUB · wähle 1", "VERBESSERUNG · wähle 1"][section], 13, 600))
+		var head: String = ["NACHSCHUB · wähle 1", "VERBESSERUNG · wähle 1"][section]
+		if section == 0 and eco_tier == Config.EcoTier.HIGH and finished_day >= Config.ECO_FROM_DAY:
+			head += " · Öko-Bonus: doppelt"
+		v.add_child(_heading(head, 13, 600))
 		var row := HBoxContainer.new()
 		row.add_theme_constant_override("separation", 12)
 		var group := ButtonGroup.new()

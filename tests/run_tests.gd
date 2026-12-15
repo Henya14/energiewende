@@ -14,6 +14,8 @@ const CO := PowerLine.Source.COAL
 const WorldView := preload("res://scripts/world_view.gd")
 const Selection := preload("res://scripts/ui/selection.gd")
 const Background := preload("res://scripts/background.gd")
+const Hud := preload("res://scripts/ui/hud.gd")
+const SaveGame := preload("res://scripts/save_game.gd")
 const Main := preload("res://scripts/main.gd")
 const K := Config.Kind
 const SMALL := Config.LineSize.SMALL
@@ -85,6 +87,11 @@ func _initialize() -> void:
 		"test_long_run_does_not_redo_line_paths_every_frame",
 		"test_label_layout_only_checks_nearby_pieces",
 		"test_slow_frames_neither_skip_game_time_nor_layout_every_frame",
+		"test_eco_corridor_sets_the_number_of_choices",
+		"test_day_share_counts_only_today",
+		"test_two_solar_parks_unlock_a_bonus_once_and_undo_takes_it_back",
+		"test_coal_shutdown_unlocks_kohleausstieg_once",
+		"test_achievements_and_eco_result_survive_save_and_load",
 	]:
 		call(t)
 	preload("res://tests/meta_tests.gd").new().run(self) # save/load, settings, credits, sound
@@ -1395,3 +1402,105 @@ func test_slow_frames_neither_skip_game_time_nor_layout_every_frame() -> void:
 	view._layout_sig = "other"
 	check(view.layout_due(sig), "a visible change lays out at once")
 	view.free()
+
+# --- Öko-Korridor and achievements ---------------------------------------------
+
+## A sim one hour before the end of the given day, with today's totals set.
+func day_end_sim(day: int, share: float) -> Sim:
+	var s := empty_sim(Config.Mode.TOKENS, day * 24.0 - 0.5)
+	s.day_delivered = 100.0
+	s.day_green = share * 100.0
+	return s
+
+func test_eco_corridor_sets_the_number_of_choices() -> void:
+	print("öko-korridor: the day's green share sets the evening pick")
+	check(Sim.eco_tier_for(0.39) == Config.EcoTier.LOW, "39 % is below")
+	check(Sim.eco_tier_for(0.4) == Config.EcoTier.NORMAL and Sim.eco_tier_for(0.7) == Config.EcoTier.NORMAL, "40 and 70 % are inside")
+	check(Sim.eco_tier_for(0.71) == Config.EcoTier.HIGH, "71 % is above")
+	# [finished day, share, upgrades offered, supply doubled, Grüner Tag reached]
+	for c in [[1, 0.1, 3, false, false], [2, 0.3, 2, false, false], [2, 0.55, 3, false, true], [3, 0.8, 4, true, true]]:
+		var s := day_end_sim(c[0], c[1])
+		s.advance(1.0)
+		var tag := "day %d at %d %%" % [c[0], roundi(c[1] * 100)]
+		check(s.state == "upgrade", tag + ": evening pick")
+		near(s.eco_share, c[1], tag + ": share kept for the dialog", 0.001)
+		check(s.upgrade_choices.size() == c[2], tag + ": %d upgrades (got %d)" % [c[2], s.upgrade_choices.size()])
+		check((s.supply_choices[0].give.wind == 2) == c[3], tag + ": supply doubled = %s" % c[3])
+		check(("eco_day" in s.achieved) == c[4], tag + ": Grüner Tag = %s" % c[4])
+		near(s.co2_budget, Config.CO2_BUDGET_GWH + (150.0 if c[4] else 0.0), tag + ": CO2 budget", 0.001)
+		check(s.day_delivered == 0.0 and s.day_green == 0.0, tag + ": new day starts at zero")
+		var text := Hud.eco_summary(c[0], s.eco_share, s.eco_tier)
+		check(text.contains("%d %%" % roundi(c[1] * 100)) and (c[0] == 1) == text.contains("Ab Tag 2"), tag + ": dialog line: " + text)
+	check(Config.DAILY_SUPPLY[0].give.wind == 1, "the doubled pick does not change the config")
+	# Choosing on a green day: the doubled supply item really arrives.
+	var s := day_end_sim(3, 0.9)
+	s.advance(1.0)
+	var wind: int = s.inventory.wind
+	var up_wind: int = s.upgrade_choices[0].get("give", {}).get("wind", 0)
+	s.choose_upgrade(0, 0)
+	check(s.inventory.wind == wind + 2 + up_wind, "two wind parks from the doubled supply")
+	# The CO2 bar follows the raised budget.
+	s.co2_used = 165.0
+	near(s.co2_share(), 165.0 / (Config.CO2_BUDGET_GWH + 150.0), "CO2 share uses the raised budget", 0.0001)
+
+func test_day_share_counts_only_today() -> void:
+	print("öko-korridor: today's share from real power")
+	var s := empty_sim(Config.Mode.TOKENS, 12.0)
+	var sol = add(s, K.SOLAR, 380, 0.0, 1.0)
+	var c = add(s, K.COAL, 420)
+	var ind = add(s, K.INDUSTRY, 400, Config.RATED[K.SOLAR] * 2.0)
+	s.build_line(sol.id, ind.id, BIG)
+	s.build_line(c.id, ind.id, BIG)
+	s.advance(1.0)
+	check(s.day_delivered > 0.0, "delivered power is counted")
+	near(s.day_green_share(), s.day_green / s.day_delivered, "share is green over delivered", 0.0001)
+	check(s.day_green_share() > 0.0 and s.day_green_share() < 1.0, "midday mix of sun and coal (%.2f)" % s.day_green_share())
+
+func test_two_solar_parks_unlock_a_bonus_once_and_undo_takes_it_back() -> void:
+	print("erfolg: Sonnenseite, once, and undo takes the reward back")
+	var s := empty_sim()
+	s.inventory.solar = 2
+	var at := Geo.project(11.5, 48.6)
+	check(s.place(K.SOLAR, at).ok, "first solar park")
+	check(s.achieved.is_empty(), "one park is not enough")
+	check(s.place(K.SOLAR, at + Vector2(30, 0)).ok, "second solar park")
+	check(s.achieved == ["solar_2"], "Sonnenseite reached")
+	check(s.inventory.solar == 1, "reward: one solar park")
+	check(s.events.any(func(e): return e.text.contains("Sonnenseite")), "a toast tells the player")
+	check(s.undo().ok, "second park undone")
+	check(s.achieved.is_empty(), "undo takes the achievement back")
+	check(s.inventory.solar == 1, "only the undone park's own token is back, not the reward too")
+	check(s.place(K.SOLAR, at + Vector2(30, 0)).ok, "built again")
+	check(s.achieved == ["solar_2"] and s.inventory.solar == 1, "reached again, paid once")
+	check(s.place(K.SOLAR, at + Vector2(60, 0)).ok, "third park")
+	check(s.achieved == ["solar_2"] and s.inventory.solar == 0, "no second reward")
+
+func test_coal_shutdown_unlocks_kohleausstieg_once() -> void:
+	print("erfolg: Kohleausstieg once")
+	var s := empty_sim()
+	var c1 = add(s, K.COAL, 400)
+	var c2 = add(s, K.COAL, 500)
+	var battery: int = s.inventory.battery
+	check(s.shutdown_coal(c1.id), "first plant shut down")
+	check("coal_off" in s.achieved and s.inventory.battery == battery + 1, "Kohleausstieg: one storage")
+	check(s.shutdown_coal(c2.id), "second plant shut down")
+	check(s.inventory.battery == battery + 1 and s.achieved.size() == 1, "no second reward")
+
+func test_achievements_and_eco_result_survive_save_and_load() -> void:
+	print("erfolge and öko result in the save")
+	var s := day_end_sim(2, 0.8)
+	s.start(Config.Mode.TOKENS, 4)
+	s.hour_total = 47.5
+	s.day_delivered = 100.0
+	s.day_green = 80.0
+	s.advance(1.0)
+	check(s.state == "upgrade" and s.eco_tier == Config.EcoTier.HIGH, "green evening")
+	s.co2_used = 10.0
+	var back = SaveGame.from_json(SaveGame.to_json(s))
+	check(back != null, "loads")
+	if back == null:
+		return
+	check(back.achieved == s.achieved and back.achieved.has("eco_day"), "achievements kept")
+	near(back.co2_budget, s.co2_budget, "raised CO2 budget kept", 0.0001)
+	check(back.eco_tier == Config.EcoTier.HIGH and back.upgrade_choices.size() == 4, "four choices still offered after loading")
+	check(back.supply_choices[0].give.wind == 2, "doubled supply still offered after loading")

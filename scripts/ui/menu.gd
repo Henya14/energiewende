@@ -100,6 +100,8 @@ func _show_menu() -> void:
 		_save_button = _item(v, "Speichern", "Sichert den Spielstand (auch automatisch alle %d s)" % AUTOSAVE_SECONDS, _save_pressed)
 	elif _saved != null:
 		_item(v, "Weiterspielen", _describe(_saved), func(): main.use_sim(_saved, "Spielstand geladen"))
+	if in_game:
+		_item(v, "Erfolge", "%d von %d erreicht" % [main.sim.achieved.size(), Config.ACHIEVEMENTS.size()], show_achievements)
 	_item(v, "Neues Spiel", "Modus A (Trassen-Kontingent) oder B (Budget) wählen", _new_game)
 	_item(v, "Credits", "Schriften, Klänge, Engine", show_credits)
 	_sound_button = Button.new()
@@ -149,6 +151,39 @@ func _toggle_sound() -> void:
 
 func _update_sound_button() -> void:
 	_sound_button.text = "Ton: an" if settings.sound else "Ton: aus"
+
+# --- Erfolge --------------------------------------------------------------------------
+
+## The current game's achievements: reached ones first in green, with reward.
+func show_achievements() -> void:
+	var v: VBoxContainer = hud._open_overlay("Erfolge", "Jeder Erfolg zählt einmal pro Spiel und bringt sofort eine Belohnung.", 480)
+	_overlay = hud.overlay
+	for a in Config.ACHIEVEMENTS:
+		var done: bool = a.id in main.sim.achieved
+		var row := HBoxContainer.new()
+		row.add_theme_constant_override("separation", 10)
+		# Drawn dot (the fonts have no check mark): filled = reached, ring = open.
+		var mark := Control.new()
+		mark.custom_minimum_size = Vector2(18, 18)
+		mark.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+		mark.draw.connect(func():
+			if done:
+				mark.draw_circle(Vector2(9, 9), 8, Config.C_GREEN)
+			else:
+				mark.draw_arc(Vector2(9, 9), 7, 0, TAU, 24, Config.C_INK_SOFT, 1.5, true))
+		row.add_child(mark)
+		var box := VBoxContainer.new()
+		box.add_theme_constant_override("separation", 0)
+		box.add_child(hud._heading(a.title, 15, 700))
+		box.add_child(hud._label("%s · Belohnung: %s" % [a.text, a.reward], 13, Config.C_GREEN if done else Config.C_INK_SOFT))
+		row.add_child(box)
+		v.add_child(row)
+	var back := Button.new()
+	back.text = "Zurück"
+	back.focus_mode = Control.FOCUS_NONE
+	back.custom_minimum_size = Vector2(0, 36)
+	back.pressed.connect(_show_menu)
+	v.add_child(back)
 
 # --- Credits --------------------------------------------------------------------------
 

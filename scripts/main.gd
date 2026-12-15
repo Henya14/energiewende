@@ -135,7 +135,7 @@ func _on_state_changed() -> void:
 	_cancel_drag()
 	match sim.state:
 		"upgrade":
-			hud.show_upgrades(sim.upgrade_choices, sim.supply_choices, sim.day() - 1)
+			hud.show_upgrades(sim.upgrade_choices, sim.supply_choices, sim.day() - 1, sim.eco_share, sim.eco_tier)
 		"running":
 			hud.close_overlay()
 		"lost", "won":
@@ -145,6 +145,7 @@ func _stats_text() -> String:
 	var t := "Erreicht: Tag %d\nÖkostrom-Anteil: %d %%\nCO₂-Budget verbraucht: %d %%\nAbgeregelter Ökostrom: %d GWh\nNicht gelieferter Strom: %d GWh" % [
 		mini(sim.day(), Config.DAYS_TO_WIN), roundi(sim.green_share() * 100), roundi(sim.co2_share() * 100),
 		roundi(sim.total_curtailed), roundi(sim.total_unserved)]
+	t += "\nErfolge: %d von %d" % [sim.achieved.size(), Config.ACHIEVEMENTS.size()]
 	if sim.mode == Config.Mode.MONEY:
 		t += "\nBudget am Ende: %.0f Mio €" % sim.money
 	return t
@@ -451,9 +452,13 @@ func _run_scenario_from_args() -> bool:
 	var guard := 0
 	while sim.hour_total < Config.START_HOUR + hours and sim.state != "lost" and sim.state != "won" and guard < 5000:
 		if sim.state == "upgrade":
-			if scenario == "upgrade":
+			# --endday=N: skip the evening picks before day N ends.
+			if scenario == "upgrade" and sim.day() - 1 >= int(args.get("endday", "1")):
 				break
 			sim.choose_upgrade(0)
+		# --eco=0.8: every day ends with this green share (day-end dialog shots).
+		if args.has("eco"):
+			sim.day_green = sim.day_delivered * float(args.eco)
 		sim.advance(0.25)
 		_demo_autoconnect()
 		guard += 1
@@ -500,6 +505,9 @@ func _run_scenario_from_args() -> bool:
 				break
 	if args.has("menu"):
 		menu.open_game_menu()
+	if args.has("erfolge"):
+		menu.open_game_menu()
+		menu.show_achievements()
 	if args.has("dump"):
 		_dump_state(args.dump)
 		get_tree().quit()
