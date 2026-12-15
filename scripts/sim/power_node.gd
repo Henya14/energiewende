@@ -25,6 +25,9 @@ var rated := 0.0
 var demand := 0.0
 var available := 0.0
 var delivered := 0.0
+## delivered split by source, indexed like PowerLine.Source (green, storage,
+## coal). Filled by the flow solver; sums to delivered.
+var delivered_by := [0.0, 0.0, 0.0]
 var produced := 0.0
 var curtailed := 0.0
 ## Positive: battery charging, negative: discharging.

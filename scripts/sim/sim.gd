@@ -212,6 +212,7 @@ func solve(dt: float) -> void:
 	_update_power_values()
 	for line in lines.values():
 		line.reset_flow()
+	FlowSolver.reset_delivered(nodes)
 
 	var green := {}
 	var storage := {}

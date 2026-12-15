@@ -2,10 +2,42 @@
 ## (shortest augmenting paths). Lines are undirected with a capacity.
 ## Several passes share the same line flows, so a later pass only gets the
 ## capacity an earlier pass left: that is the merit order.
+## Every pass also books on each consumer how much it got from this source
+## (node.delivered_by), so the info card can show the power mix per place.
 extends RefCounted
 
 const EPS := 0.0005
 const MAX_AUGMENTS := 2000
+
+## Clears the per-source bookkeeping. Call once per solve, before the passes.
+static func reset_delivered(nodes: Dictionary) -> void:
+	for n in nodes.values():
+		n.delivered_by = [0.0, 0.0, 0.0]
+
+## Books power that reached a consumer. Only consumers, so for every node
+## the sum of delivered_by equals delivered (batteries charging are not
+## "delivered" and stay at zero).
+static func _credit(nodes: Dictionary, id: int, source: int, amount: float) -> void:
+	var n = nodes.get(id)
+	if n != null and n.is_consumer():
+		n.delivered_by[source] += amount
+
+## Per source GW on a line, in the direction of its net flow; sums to |flow|.
+## A later pass may push back against an earlier one (a residual path), so a
+## source can run against the net direction. That part only swaps which
+## source arrives, so it is netted out of the others, proportionally.
+static func line_mix(line) -> Array:
+	var net := absf(line.flow)
+	var dir := 1.0 if line.flow >= 0.0 else -1.0
+	var mix := [0.0, 0.0, 0.0]
+	var forward := 0.0
+	for i in 3:
+		mix[i] = maxf(0.0, line.flow_by_source[i] * dir)
+		forward += mix[i]
+	if forward > net and forward > 0.0:
+		for i in 3:
+			mix[i] *= net / forward
+	return mix
 
 ## nodes: Dictionary id -> node, lines: Dictionary id -> line.
 ## supply / demand: Dictionary node id -> GW (both are reduced in place).
@@ -28,6 +60,7 @@ static func push(nodes: Dictionary, lines: Dictionary, supply: Dictionary, deman
 				supply[id] -= local
 				demand[id] -= local
 				moved += local
+				_credit(nodes, id, source, local)
 
 		var parent := {} # node id -> [prev id, line]
 		var queue: Array = []
@@ -70,4 +103,5 @@ static func push(nodes: Dictionary, lines: Dictionary, supply: Dictionary, deman
 		supply[start] -= amount
 		demand[found] -= amount
 		moved += amount
+		_credit(nodes, found, source, amount)
 	return moved

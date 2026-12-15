@@ -177,7 +177,7 @@ const C_CHIP_SIDE := Color("9c6f22")
 const LEFT_PANEL := Rect2(12, 12, 234, 696)
 const BOARD := Rect2(284, 8, 700, 704)
 const BOARD_RADIUS := 16.0
-const BALANCE := Rect2(352, 16, 576, 66)
+const BALANCE := Rect2(352, 12, 576, 72)
 ## Info card on the right, anchored to the bottom.
 const INFO_CARD := Rect2(1000, 0, 266, 0)
 
