@@ -8,6 +8,7 @@ const WorldView := preload("res://scripts/world_view.gd")
 const Hud := preload("res://scripts/ui/hud.gd")
 const Background := preload("res://scripts/background.gd")
 const Selection := preload("res://scripts/ui/selection.gd")
+const FlowSolver := preload("res://scripts/sim/flow_solver.gd")
 const K := Config.Kind
 
 const PLACE_KINDS := { "wind": K.WIND, "solar": K.SOLAR, "battery": K.BATTERY, "hub": K.HUB, "coal": K.COAL }
@@ -270,11 +271,12 @@ func _update_info() -> void:
 		"node": info = _node_info(sim.nodes[src[1]])
 		"line": info = _line_info(sim.lines[src[1]])
 		_: info = _tool_help()
-	hud.set_info(info[0], info[1])
+	hud.set_info(info[0], info[1], info[2] if info.size() > 2 else {})
 
 func _node_info(n) -> Array:
 	var title: String = n.name
 	var body := ""
+	var mix := {}
 	match n.kind:
 		K.INDUSTRY, K.HOUSING:
 			body = "Industrie: braucht rund um die Uhr gleich viel Strom." if n.kind == K.INDUSTRY else "Wohngebiet: braucht abends am meisten, nachts weniger."
@@ -283,6 +285,9 @@ func _node_info(n) -> Array:
 				body += "\nBlackout-Gefahr: %d %%" % roundi(n.pressure * 100)
 			if n.rooftop_pv > 0.0:
 				body += "\nBürger-PV auf den Dächern: %.1f GW" % n.rooftop_pv
+			if n.demand > 0.05:
+				body += "\n\nWoher der Strom kommt:"
+				mix = _consumer_mix(n)
 		K.COAL:
 			body = "Zuverlässig, aber jede GWh verbraucht CO₂-Budget. Läuft nur, wenn Ökostrom nicht reicht.\n\nLiefert %.1f von %.1f GW" % [n.produced, n.available]
 			body += "\n\nSelbst gebaut. Rechtsklick: abreißen (ohne Strukturhilfe)" if n.built else "\n\nRechtsklick: abschalten (Strukturhilfe)"
@@ -295,16 +300,70 @@ func _node_info(n) -> Array:
 			body = "Füllstand: %.0f / %.0f GWh\n%s mit %.1f GW\n\nLädt nur mit Ökostrom-Überschuss." % [n.stored, Config.BATTERY_CAPACITY, state.capitalize(), absf(n.battery_flow)]
 		K.HUB:
 			body = "Knotenpunkt: verbindet mehrere Trassen. Nützlich für Umwege um Gebirge."
-	return [title, body]
+	return [title, body, mix]
+
+## Names of the power sources, in the order of PowerLine.Source.
+const MIX_NAMES := ["Ökostrom (Wind, Sonne)", "Speicher", "Kohle"]
+const MIX_COLORS := [Config.C_GREEN, Config.C_STORAGE, Config.C_COAL]
+
+## The power mix of a place as parts of its demand (they add up to 100 %).
+func _consumer_mix(n) -> Dictionary:
+	var parts := []
+	for i in 3:
+		parts.append([MIX_NAMES[i], "%.1f GW · %d %%" % [n.delivered_by[i], roundi(n.delivered_by[i] / n.demand * 100)], n.delivered_by[i], MIX_COLORS[i]])
+	var missing: float = maxf(0.0, n.demand - n.delivered)
+	if missing > 0.05:
+		parts.append(["fehlt", "%.1f GW · %d %%" % [missing, roundi(missing / n.demand * 100)], missing, Config.C_DANGER])
+	return { "parts": parts, "total": n.demand }
+
+## A node's name for the line card. Parks the player built all share a
+## generic name, so they get the nearest named place: "Windpark bei Hamburg".
+func _where(n) -> String:
+	if n.name != Config.KIND_NAMES.get(n.kind, ""):
+		return n.name
+	var best := ""
+	var best_d := INF
+	for o in sim.nodes.values():
+		if o.name == Config.KIND_NAMES.get(o.kind, "") or o.name == "":
+			continue
+		var d: float = o.pos.distance_squared_to(n.pos)
+		if d < best_d:
+			best_d = d
+			best = o.name
+	return n.name + (" bei " + best if best != "" else "")
 
 func _line_info(l) -> Array:
 	var title: String = Config.LINE_NAMES[l.size]
 	var km: float = l.length_px * Config.KM_PER_PX
-	var body := "%d km\nKapazität: %.1f GW (−%d %% Verlust)\nAuslastung: %d %%\nFluss: %.1f GW" % [
-		roundi(km), l.capacity, roundi((1.0 - l.capacity / l.base_capacity) * 100), roundi(l.load_ratio() * 100), absf(l.flow)]
+	var flow := absf(l.flow)
+	var from = sim.nodes[l.a]
+	var to = sim.nodes[l.b]
+	if l.flow < 0.0:
+		var t = from
+		from = to
+		to = t
+	var body := ""
+	var mix := {}
+	if flow < 0.05:
+		body = "Gerade fließt kein Strom.\nZwischen %s und %s" % [_where(from), _where(to)]
+	else:
+		body = "Von: %s\nNach: %s\nFließt gerade: %.1f von %.1f GW möglich" % [_where(from), _where(to), flow, l.capacity]
+	body += "\nAuslastung: %d %%" % roundi(l.load_ratio() * 100)
+	body += "\nLänge: %d km (−%d %% Verlust)" % [roundi(km), roundi((1.0 - l.capacity / l.base_capacity) * 100)]
 	if l.load_ratio() >= 0.97:
 		body += "\n\nEngpass! Eine zweite Trasse oder eine große Trasse hilft."
-	return [title, body]
+	if flow >= 0.05:
+		body += "\n\nWas die Trasse transportiert:"
+		var by: Array = FlowSolver.line_mix(l)
+		var parts := []
+		for i in 3:
+			if by[i] > 0.05:
+				parts.append([MIX_NAMES[i], "%.1f GW · %d %%" % [by[i], roundi(by[i] / flow * 100)], by[i], MIX_COLORS[i]])
+		var free: float = maxf(0.0, l.capacity - flow)
+		if free > 0.05:
+			parts.append(["noch frei", "%.1f GW" % free, free, Color("e2d3b0")])
+		mix = { "parts": parts, "total": l.capacity }
+	return [title, body, mix]
 
 func _tool_help() -> Array:
 	return Hud.tool_help(tool)
@@ -365,6 +424,19 @@ func _run_scenario_from_args() -> bool:
 			world.drag_preview = sim.line_preview(from, to, Config.LineSize.BIG)
 	if args.has("numbers"):
 		world.show_all_numbers = true
+	if args.has("barhelp"):
+		hud.balance_bar.help_open = true
+	# --pick=Hamburg: info card of a place. --pickline=A,B: of the line A-B.
+	if args.has("pick") and _find(args.pick) != -1:
+		selection.click(_find(args.pick), -1)
+	if args.has("pickline"):
+		var ends: PackedStringArray = args.pickline.split(",")
+		var ia := _find(ends[0])
+		var ib := _find(ends[1]) if ends.size() > 1 else -1
+		for l in sim.lines.values():
+			if (l.a == ia and (ib == -1 or l.b == ib)) or (l.b == ia and (ib == -1 or l.a == ib)):
+				selection.click(-1, l.id)
+				break
 	if args.has("dump"):
 		_dump_state(args.dump)
 		get_tree().quit()

@@ -6,6 +6,11 @@ const Config := preload("res://scripts/config.gd")
 const Geo := preload("res://scripts/geo.gd")
 const Sim := preload("res://scripts/sim/sim.gd")
 const PowerNode := preload("res://scripts/sim/power_node.gd")
+const PowerLine := preload("res://scripts/sim/power_line.gd")
+const FlowSolver := preload("res://scripts/sim/flow_solver.gd")
+const G := PowerLine.Source.GREEN
+const ST := PowerLine.Source.STORAGE
+const CO := PowerLine.Source.COAL
 const WorldView := preload("res://scripts/world_view.gd")
 const Selection := preload("res://scripts/ui/selection.gd")
 const K := Config.Kind
@@ -66,6 +71,12 @@ func _init() -> void:
 		"test_route_without_a_free_candidate_keeps_the_old_choice",
 		"test_spawns_take_turns_between_north_middle_and_south",
 		"test_frankfurt_is_a_constant_demand_area",
+		"test_power_mix_per_consumer_green_before_coal",
+		"test_power_mix_with_shortage_sums_to_delivered",
+		"test_power_mix_is_reset_every_solve",
+		"test_power_mix_from_storage_and_battery_charging_not_counted",
+		"test_power_mix_sums_in_a_whole_game",
+		"test_line_mix_follows_net_flow",
 	]:
 		call(t)
 	print("\n%d checks, %d failures" % [checks, failures])
@@ -1031,3 +1042,140 @@ func test_frankfurt_is_a_constant_demand_area() -> void:
 	check(not found.is_empty(), "Frankfurt is on the map")
 	check(found.get("kind", -1) == K.INDUSTRY and absf(found.get("demand", 0.0) - 3.0) < 0.01, "constant demand, 3 GW")
 	check(Geo.region(found) == "middle", "in the middle region")
+# --- Power mix per consumer and per line -------------------------------------
+
+func mix_sum(n) -> float:
+	return n.delivered_by[G] + n.delivered_by[ST] + n.delivered_by[CO]
+
+func test_power_mix_per_consumer_green_before_coal() -> void:
+	print("power mix: green first, coal fills the gap")
+	var s := empty_sim(Config.Mode.TOKENS, 12.0)
+	var sol = add(s, K.SOLAR, 380, 0.0, 1.0)
+	var c = add(s, K.COAL, 420)
+	var ind = add(s, K.INDUSTRY, 400, 6.0)
+	s.build_line(sol.id, ind.id, BIG)
+	s.build_line(c.id, ind.id, BIG)
+	s.solve(0.0)
+	near(ind.delivered_by[G], sol.produced, "all solar output reaches the industry as green")
+	near(ind.delivered_by[G], Config.RATED[K.SOLAR], "solar used in full before coal")
+	near(ind.delivered_by[CO], ind.demand - Config.RATED[K.SOLAR], "coal only the rest")
+	near(ind.delivered_by[ST], 0.0, "no storage")
+	near(mix_sum(ind), ind.delivered, "sum of sources = delivered", 0.001)
+	near(ind.delivered_by[CO], c.produced, "coal booked = coal produced")
+
+func test_power_mix_with_shortage_sums_to_delivered() -> void:
+	print("power mix: shortage")
+	var s := empty_sim(Config.Mode.TOKENS, 12.0)
+	var sol = add(s, K.SOLAR, 380, 0.0, 1.0)
+	var c = add(s, K.COAL, 420)
+	var ind = add(s, K.INDUSTRY, 400, 9.0)
+	var home = add(s, K.HOUSING, 440, 2.0)
+	s.build_line(sol.id, ind.id, BIG)
+	var r := s.build_line(c.id, ind.id, SMALL)
+	s.build_line(c.id, home.id, SMALL)
+	s.solve(0.0)
+	check(ind.delivered < ind.demand - 0.1, "industry short (%.2f of %.2f)" % [ind.delivered, ind.demand])
+	for n in [ind, home]:
+		near(mix_sum(n), n.delivered, "%s: sources sum to delivered" % n.name, 0.001)
+	near(ind.delivered_by[CO], s.lines[r.line_id].capacity, "coal limited by the small line")
+	near(ind.delivered_by[G], Config.RATED[K.SOLAR], "all solar used")
+	near(home.delivered_by[G], 0.0, "no green path to the housing")
+	var total := 0.0
+	for n in [ind, home]:
+		total += n.delivered_by[CO]
+	near(total, s.now_coal, "coal per consumer adds up to the national coal figure", 0.001)
+
+func test_power_mix_is_reset_every_solve() -> void:
+	print("power mix: reset each solve")
+	var s := empty_sim(Config.Mode.TOKENS, 12.0)
+	var sol = add(s, K.SOLAR, 380, 0.0, 1.0)
+	var c = add(s, K.COAL, 420)
+	var ind = add(s, K.INDUSTRY, 400, 4.0)
+	s.build_line(sol.id, ind.id, BIG)
+	s.build_line(c.id, ind.id, BIG)
+	s.solve(0.0)
+	s.solve(0.0)
+	near(mix_sum(ind), ind.delivered, "no double counting after a second solve", 0.001)
+	check(ind.delivered_by[G] > 0.5, "green at noon")
+	s.hour_total = 23.0
+	s.solve(0.0)
+	near(ind.delivered_by[G], 0.0, "no green left over at night")
+	near(ind.delivered_by[CO], ind.delivered, "all coal at night")
+	var empty = add(s, K.HOUSING, 600, 1.0) # not connected
+	s.solve(0.0)
+	near(mix_sum(empty), 0.0, "unconnected consumer gets nothing")
+	near(empty.delivered, 0.0, "and delivered is 0")
+
+func test_power_mix_from_storage_and_battery_charging_not_counted() -> void:
+	print("power mix: storage at night, charging not booked")
+	var s := empty_sim(Config.Mode.TOKENS, 11.0)
+	var sol = add(s, K.SOLAR, 380, 0.0, 1.0)
+	var bat = add(s, K.BATTERY, 400)
+	var home = add(s, K.HOUSING, 420, 1.0)
+	s.build_line(sol.id, bat.id, BIG)
+	s.build_line(bat.id, home.id, BIG)
+	s.advance(2.0)
+	check(bat.battery_flow > 0.0 or bat.stored > 1.0, "battery charged")
+	near(mix_sum(bat), 0.0, "charging is not delivered power")
+	near(home.delivered_by[G], home.delivered, "at noon the housing gets solar")
+	s.hour_total = 22.0
+	s.solve(0.0)
+	check(home.delivered_by[ST] > 0.1, "at night it gets storage (%.2f)" % home.delivered_by[ST])
+	near(home.delivered_by[G], 0.0, "no solar at night")
+	near(mix_sum(home), home.delivered, "sum = delivered", 0.001)
+
+func test_power_mix_sums_in_a_whole_game() -> void:
+	print("power mix: invariant over a game with spawns")
+	var s := Sim.new()
+	s.start(Config.Mode.TOKENS, 7)
+	var bad := 0
+	var samples := 0
+	var guard := 0
+	while (s.state == "running" or s.state == "upgrade") and guard < 400:
+		if s.state == "upgrade":
+			s.choose_upgrade(0)
+		s.advance(0.5)
+		guard += 1
+		var green := 0.0
+		var storage := 0.0
+		var coal := 0.0
+		for n in s.nodes.values():
+			samples += 1
+			if absf(mix_sum(n) - n.delivered) > 0.001:
+				bad += 1
+			green += n.delivered_by[G]
+			storage += n.delivered_by[ST]
+			coal += n.delivered_by[CO]
+		if absf(green - s.now_green) > 0.001 or absf(storage - s.now_storage) > 0.001 or absf(coal - s.now_coal) > 0.001:
+			bad += 1
+	check(samples > 100, "sampled %d nodes" % samples)
+	check(bad == 0, "per-node mix sums to delivered and to the national totals (%d bad)" % bad)
+
+func test_line_mix_follows_net_flow() -> void:
+	print("line mix")
+	var s := empty_sim(Config.Mode.TOKENS, 12.0)
+	var sol = add(s, K.SOLAR, 380, 0.0, 1.0)
+	var c = add(s, K.COAL, 420)
+	var ind = add(s, K.INDUSTRY, 400, 6.0)
+	var r1 := s.build_line(sol.id, ind.id, BIG)
+	var r2 := s.build_line(ind.id, c.id, BIG)
+	s.solve(0.0)
+	var l1 = s.lines[r1.line_id]
+	var m1: Array = FlowSolver.line_mix(l1)
+	near(m1[G], absf(l1.flow), "solar line carries only green")
+	var l2 = s.lines[r2.line_id]
+	var m2: Array = FlowSolver.line_mix(l2)
+	near(m2[CO], absf(l2.flow), "coal line carries only coal, either direction")
+	check(absf(l2.flow) > 0.5, "coal flows")
+	# A source pushed against the net direction is netted out.
+	var fake := PowerLine.new()
+	fake.flow = 3.0
+	fake.flow_by_source = [5.0, 0.0, -2.0]
+	var m3: Array = FlowSolver.line_mix(fake)
+	near(m3[G] + m3[ST] + m3[CO], 3.0, "mix sums to the net flow")
+	near(m3[CO], 0.0, "backward part not shown as forward")
+	fake.flow = -2.0
+	fake.flow_by_source = [-0.5, 0.0, -1.5]
+	var m4: Array = FlowSolver.line_mix(fake)
+	near(m4[G], 0.5, "negative direction: green")
+	near(m4[CO], 1.5, "negative direction: coal")

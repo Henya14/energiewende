@@ -3,6 +3,7 @@ extends CanvasLayer
 
 const Config := preload("res://scripts/config.gd")
 const BalanceBar := preload("res://scripts/ui/balance_bar.gd")
+const MixBar := preload("res://scripts/ui/mix_bar.gd")
 const Fonts := preload("res://scripts/ui/fonts.gd")
 const K := Config.Kind
 
@@ -55,6 +56,8 @@ var balance_bar
 var info_card: PanelContainer
 var info_title: Label
 var info_body: Label
+## Stacked bar + legend under the text (power mix of a place or a line).
+var info_mix
 var toast_box: VBoxContainer
 var overlay: Control
 
@@ -471,11 +474,17 @@ func _build_info() -> void:
 	info_body.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	info_body.custom_minimum_size = Vector2(Config.INFO_CARD.size.x - 28, 0)
 	v.add_child(info_body)
+	info_mix = MixBar.new()
+	info_mix.custom_minimum_size.x = Config.INFO_CARD.size.x - 28
+	v.add_child(info_mix)
+	info_mix.set_parts([], 0.0)
 	info_card.visible = false
 
-func set_info(title: String, body: String) -> void:
+## mix: optional { "parts": [[name, right_text, GW, color], ...], "total": GW }.
+func set_info(title: String, body: String, mix := {}) -> void:
 	info_title.text = title
 	info_body.text = body
+	info_mix.set_parts(mix.get("parts", []), mix.get("total", 0.0))
 
 func _place_info() -> void:
 	info_card.visible = info_title.text != ""
