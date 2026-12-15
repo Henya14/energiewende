@@ -619,7 +619,7 @@ func _card(title: String, text: String, height := 120, width := 0) -> Button:
 	b.add_child(v)
 	return b
 
-func show_start() -> void:
+func show_start() -> VBoxContainer:
 	var v := _open_overlay("Energiewende: Prototyp",
 		"Versorge Deutschland eine Woche lang mit Strom. Neue Städte und Industrie tauchen auf, " +
 		"Trassen haben begrenzte Kapazität. Kohle ist zuverlässig, verbraucht aber das CO₂-Budget. " +
@@ -635,6 +635,7 @@ func show_start() -> void:
 	row.add_child(b)
 	v.add_child(row)
 	v.add_child(_label("Ziehen von Punkt zu Punkt baut eine Trasse. Rechtsklick reißt ab. Rechtsklick auf ein Kohlekraftwerk schaltet es ab.", 12, Config.C_INK_SOFT))
+	return v
 
 ## Two picks per day: one small supply item and one upgrade, then "Weiter".
 func show_upgrades(choices: Array, supply: Array, finished_day: int) -> void:

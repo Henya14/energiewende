@@ -33,6 +33,17 @@ Oder `project.godot` im Godot-Editor (4.8) öffnen und F5 drücken.
 - 7 Bürger-PV: auf ein Wohngebiet klicken
 - Rechtsklick: abreißen; auf einem Kohlekraftwerk: abschalten (Strukturhilfe)
 - Leertaste: Pause
+- Oben rechts: „Menü“ (pausiert; Speichern, neues Spiel, Ton an/aus) und „Credits“
+
+## Spielstand und Ton
+
+- Autosave alle 10 Sekunden Echtzeit, sofort bei Tagesende, Sieg oder Niederlage,
+  nach `user://savegame.json` (im Browser: IndexedDB). Beim Start bietet das Menü
+  „Weiterspielen“ an. Geschrieben wird in eine Temp-Datei, die dann die alte ersetzt.
+- Ein Spielstand mit anderer Version oder kaputtem Inhalt wird ignoriert (neues Spiel).
+  Bei Änderungen an der Bedeutung von Sim-Feldern `VERSION` in `scripts/save_game.gd` erhöhen.
+- Alle Klänge und die Hintergrundmusik entstehen im Code (`scripts/audio.gd`), erst nach
+  dem ersten Klick (Browser-Regel). Ton an/aus steht in `user://settings.json`.
 
 ## Zwei Modi zum Vergleichen
 
@@ -69,7 +80,7 @@ godot --headless --path . --script res://tests/run_tests.gd
 godot --path . -- --shot=$PWD/shots/x.png --scenario=play --mode=0 --hours=6
 ```
 
-Szenarien: `start`, `play`, `upgrade`, `build` (`--tool=wind --lon= --lat=`), optional `--drag=<Ort>`.
+Szenarien: `start`, `menu`, `credits`, `play`, `upgrade`, `build` (`--tool=wind --lon= --lat=`), optional `--drag=<Ort>`, `--menu` (Spielmenü offen).
 
 ## Web-Export
 
