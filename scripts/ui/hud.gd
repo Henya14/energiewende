@@ -45,6 +45,7 @@ var dial
 var day_label: Label
 var clock_label: Label
 var weather_label: Label
+var forecast_label: Label
 var co2_bar: ProgressBar
 var co2_value: Label
 var green_bar: ProgressBar
@@ -213,6 +214,35 @@ func _label(text: String, size := 14, color := Config.C_INK) -> Label:
 	l.add_theme_color_override("font_color", color)
 	return l
 
+## Play-testing: "Hochtemperaturseile" broke as "Hochtemperaturseil" / "e".
+## Word wrap only breaks between words; a single word wider than the label was
+## cut anywhere. Such a label now gets a smaller font until its widest word fits.
+func _wrap_words(l: Label, min_size := 11) -> void:
+	l.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	var base := l.get_theme_font_size("font_size")
+	var fit := func():
+		var size := fit_font_size(l.get_theme_font("font"), l.text, l.size.x, base, min_size)
+		if size != l.get_theme_font_size("font_size"):
+			l.add_theme_font_size_override("font_size", size)
+	l.resized.connect(fit)
+	# Text set later (info card) is checked again at the next layout.
+	l.draw.connect(fit)
+
+## Largest font size from base down to min_size at which every word fits width.
+static func fit_font_size(font: Font, text: String, width: float, base: int, min_size: int) -> int:
+	if font == null or width <= 1.0:
+		return base
+	var words := text.replace("\n", " ").split(" ", false)
+	var size := base
+	while size > min_size:
+		var widest := 0.0
+		for w in words:
+			widest = maxf(widest, font.get_string_size(w, HORIZONTAL_ALIGNMENT_LEFT, -1, size).x)
+		if widest <= width:
+			break
+		size -= 1
+	return size
+
 func _bar(fill: Color) -> ProgressBar:
 	var b := ProgressBar.new()
 	b.show_percentage = false
@@ -223,6 +253,15 @@ func _bar(fill: Color) -> ProgressBar:
 	b.size_flags_vertical = Control.SIZE_SHRINK_CENTER
 	b.add_theme_stylebox_override("fill", _box(fill, Color.TRANSPARENT, 4, 0, 0))
 	return b
+
+## "Wind in 6 h: 40 % · flaut ab" (no arrows: the fonts have none).
+static func wind_forecast(now: float, later: float) -> String:
+	var trend := "bleibt"
+	if later > now + 0.1:
+		trend = "frischt auf"
+	elif later < now - 0.1:
+		trend = "flaut ab" if later < 0.35 else "lässt nach"
+	return "Wind in %d h: %d %% · %s" % [int(Config.WIND_FORECAST_HOURS), roundi(later * 100), trend]
 
 ## Two marks and a light band on a 0-1 bar: the Öko-Korridor.
 func _add_corridor(bar: ProgressBar) -> void:
@@ -283,7 +322,7 @@ static func tool_help(tool: String) -> Array:
 		"coal":
 			return ["Kohlekraftwerk", "Auf die Karte klicken. Liefert %.0f GW, Tag und Nacht, egal wie das Wetter ist. Jede GWh Kohlestrom verbraucht CO₂-Budget.\n\nGut, um eine große Stadt zu überbrücken, bis genug Wind, Sonne und Speicher da sind. Danach abreißen." % Config.NEW_COAL_RATED]
 		"demolish":
-			return ["Abreißen", "Trasse oder Kraftwerk anklicken. Der Vorrat (oder die Hälfte des Preises) kommt zurück."]
+			return ["Abreißen", "Trasse oder Kraftwerk anklicken. Der Vorrat (oder die Hälfte des Preises) kommt zurück.\n\nAuf einem Wohngebiet mit Bürger-PV: nimmt ein Paket wieder ab, es kommt zurück in den Vorrat."]
 	return ["", ""]
 
 ## Tooltip on a control and its children (labels ignore the mouse by default).
@@ -351,7 +390,10 @@ func _build_left() -> void:
 	_tip(day_row, "Ziel: Halte 7 Tage durch, ohne Blackout und unter dem CO₂-Budget. Nach jedem Tag wählst du ein Upgrade.\n\nDie Uhr zählt die Spielzeit: Abends brauchen Wohngebiete am meisten Strom, nachts liefert Solar nichts.")
 	weather_label = _label("", 12, Config.C_INK_SOFT)
 	v.add_child(weather_label)
-	_tip(weather_label, "Wetter jetzt, in Prozent der vollen Leistung. Der Wind ändert sich laufend, die Sonne folgt der Uhrzeit.")
+	forecast_label = _label("", 12, Config.C_INK_SOFT)
+	v.add_child(forecast_label)
+	for l in [weather_label, forecast_label]:
+		_tip(l, "Wetter jetzt, in Prozent der vollen Leistung. Der Wind ändert sich langsam, die Sonne folgt der Uhrzeit.\n\nDie Vorschau zeigt den Wind in %d Stunden: Kommt eine Flaute, rechtzeitig Speicher füllen." % int(Config.WIND_FORECAST_HOURS))
 
 	var speed_row := HBoxContainer.new()
 	speed_row.add_theme_constant_override("separation", 4)
@@ -500,7 +542,7 @@ func _build_info() -> void:
 	info_title = _heading("", 17, 750)
 	v.add_child(info_title)
 	info_body = _label("", 12)
-	info_body.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	_wrap_words(info_body, 10)
 	info_body.custom_minimum_size = Vector2(Config.INFO_CARD.size.x - 28, 0)
 	v.add_child(info_body)
 	info_mix = MixBar.new()
@@ -538,6 +580,7 @@ func refresh(delta: float) -> void:
 		dial.night = night
 		dial.queue_redraw()
 	weather_label.text = "Wind %d %%  ·  Sonne %d %%" % [roundi(sim.wind() * 100), roundi(sim.sun() * 100)]
+	forecast_label.text = wind_forecast(sim.wind(), sim.wind_at(sim.hour_total + Config.WIND_FORECAST_HOURS))
 	co2_bar.value = clampf(sim.co2_share(), 0.0, 1.0)
 	co2_value.text = "%d %%" % roundi(sim.co2_share() * 100.0)
 	green_bar.value = sim.day_green_share()
@@ -626,7 +669,7 @@ func _open_overlay(title: String, body: String, width := 560) -> VBoxContainer:
 	v.add_child(_heading(title, 26))
 	if body != "":
 		var b := _label(body, 14, Config.C_INK_SOFT)
-		b.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+		_wrap_words(b)
 		b.custom_minimum_size = Vector2(width - 60, 0)
 		v.add_child(b)
 	return v
@@ -647,14 +690,28 @@ func _card(title: String, text: String, height := 120, width := 0) -> Button:
 	v.offset_top = 12
 	v.offset_bottom = -12
 	var t := _heading(title, 17)
-	t.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	_wrap_words(t, 12)
 	t.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	var d := _label(text, 12, Config.C_INK_SOFT)
-	d.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	_wrap_words(d, 10)
 	d.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	v.add_child(t)
 	v.add_child(d)
 	b.add_child(v)
+	# The text box is pinned inside the button, so the button does not grow
+	# by itself: when a title wraps to two lines (four narrow supply cards),
+	# grow the card instead of letting the text run over its edge.
+	# Measured from the lines the labels really show at their current width,
+	# so a first narrow layout pass does not leave the card too tall.
+	var grow := func() -> void:
+		if t.size.x < 40.0:
+			return
+		var need := 24.0 + v.get_theme_constant("separation")
+		for l in [t, d]:
+			need += l.get_line_count() * l.get_line_height() + 2.0
+		b.custom_minimum_size.y = maxf(height, ceilf(need))
+	t.resized.connect(grow)
+	d.resized.connect(grow)
 	return b
 
 func show_start() -> VBoxContainer:
@@ -679,7 +736,7 @@ func show_start() -> VBoxContainer:
 func show_upgrades(choices: Array, supply: Array, finished_day: int, eco_share := 0.0, eco_tier: int = Config.EcoTier.NORMAL) -> void:
 	var v := _open_overlay("Tag %d geschafft" % finished_day, "Wähle Nachschub und eine Verbesserung für morgen.", 720)
 	var eco := _label(eco_summary(finished_day, eco_share, eco_tier), 14, {Config.EcoTier.LOW: Config.C_DANGER, Config.EcoTier.HIGH: Config.C_GREEN}.get(eco_tier, Config.C_INK) if finished_day >= Config.ECO_FROM_DAY else Config.C_INK)
-	eco.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	_wrap_words(eco)
 	eco.custom_minimum_size = Vector2(660, 0)
 	v.add_child(eco)
 	var picked := [-1, -1] # [supply, upgrade]

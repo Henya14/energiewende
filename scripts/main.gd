@@ -10,6 +10,7 @@ const Background := preload("res://scripts/background.gd")
 const Selection := preload("res://scripts/ui/selection.gd")
 const FlowSolver := preload("res://scripts/sim/flow_solver.gd")
 const Menu := preload("res://scripts/ui/menu.gd")
+const StatsPanel := preload("res://scripts/ui/stats_panel.gd")
 const Audio := preload("res://scripts/audio.gd")
 const K := Config.Kind
 
@@ -20,6 +21,7 @@ var background
 var world
 var hud
 var menu
+var stats
 var audio
 ## Index into Config.SPEEDS (0 = pause).
 var speed := 0
@@ -60,6 +62,11 @@ func _ready() -> void:
 	menu.hud = hud
 	menu.audio = audio
 	add_child(menu)
+	stats = StatsPanel.new()
+	stats.main = self
+	stats.hud = hud
+	stats.world = world
+	add_child(stats)
 	if not _run_scenario_from_args():
 		menu.open_start()
 
@@ -83,6 +90,7 @@ func use_sim(s: Sim, message: String) -> void:
 	speed = 0
 	selection = Selection.new()
 	_on_tool_selected("select")
+	stats.set_open(stats.open) # drops a highlight of the old game
 	hud.toast(message)
 
 ## The menu is up: time stands still, a pending question is dropped.
@@ -110,6 +118,7 @@ func _process(delta: float) -> void:
 	if sim == null:
 		return
 	menu.tick(delta)
+	stats.tick(delta)
 	if speed > 0 and sim.state == "running" and pending_coal == -1:
 		# A long frame (slow machine, or the browser tab was in the background
 		# and the page got no frames) must not turn into hours of game time in
@@ -209,6 +218,8 @@ func _on_key(event: InputEventKey) -> void:
 		_on_tool_selected("select")
 	elif event.keycode == KEY_Z:
 		_undo()
+	elif event.keycode == KEY_S:
+		stats.toggle()
 	elif event.keycode == KEY_TAB:
 		world.show_all_numbers = not world.show_all_numbers
 		hud.toast("Zahlen-Ansicht an" if world.show_all_numbers else "Zahlen-Ansicht aus")
@@ -288,6 +299,8 @@ func _demolish_at(pos: Vector2) -> void:
 				"Das Kraftwerk geht für immer vom Netz, seine Trassen kommen zurück in den Vorrat. Als Strukturhilfe bekommst du %s.\n\nReicht die Versorgung ohne die Kohle?" % reward)
 		elif sim.can_remove_node(n):
 			sim.remove_node(n)
+		elif node.kind == K.HOUSING and node.rooftop_pv > 0.001:
+			sim.remove_buerger_pv(n)
 		elif node.is_consumer():
 			hud.toast("Städte und Industrie kann man nicht abreißen", true)
 		return
@@ -314,6 +327,11 @@ func _undo() -> void:
 
 ## The card shows the last explicit choice (picked node/line or tool), never
 ## what the mouse happens to hover: that was confusing in play-testing.
+## A row in the statistics window was clicked: select it like on the map.
+func select_from_stats(node_id: int, line_id: int) -> void:
+	_on_tool_selected("select")
+	selection.click(node_id, line_id)
+
 func _update_info() -> void:
 	selection.forget_missing(sim.nodes.has(selection.node), sim.lines.has(selection.line))
 	world.selected_node = selection.node
@@ -333,12 +351,19 @@ func _node_info(n) -> Array:
 	match n.kind:
 		K.INDUSTRY, K.HOUSING:
 			body = "Industrie: braucht rund um die Uhr gleich viel Strom." if n.kind == K.INDUSTRY else "Wohngebiet: braucht abends am meisten, nachts weniger."
-			body += "\n\nBedarf: %.1f GW\nGeliefert: %.1f GW (%d %%)" % [n.demand, n.delivered, roundi(n.served_ratio() * 100)]
+			if n.rooftop_pv > 0.0:
+				# Play-test 2: it was not visible how much came from the roofs.
+				var gross: float = sim.gross_demand(n)
+				var roof: float = sim.rooftop_now(n)
+				body += "\n\nBedarf: %.1f GW\n· vom eigenen Dach (Bürger-PV): %.1f GW\n· aus dem Netz: %.1f GW, geliefert %d %%" % [gross, minf(roof, gross), n.demand, roundi(n.served_ratio() * 100)]
+				if roof > gross + 0.05:
+					body += "\nÜberschuss vom Dach ins Netz: %.1f GW" % (roof - gross)
+				body += "\nBürger-PV: %.2f GW Spitze (Abreißen nimmt sie wieder ab)" % n.rooftop_pv
+			else:
+				body += "\n\nBedarf: %.1f GW\nGeliefert: %.1f GW (%d %%)" % [n.demand, n.delivered, roundi(n.served_ratio() * 100)]
 			if n.pressure > 0.01:
 				body += "\nBlackout-Gefahr: %d %%" % roundi(n.pressure * 100)
-			if n.rooftop_pv > 0.0:
-				body += "\nBürger-PV auf den Dächern: %.1f GW" % n.rooftop_pv
-			if n.demand > 0.05:
+			if n.demand > 0.05 or (n.rooftop_pv > 0.0 and sim.rooftop_now(n) > 0.05):
 				body += "\n\nWoher der Strom kommt:"
 				mix = _consumer_mix(n)
 		K.COAL:
@@ -362,12 +387,18 @@ const MIX_COLORS := [Config.C_GREEN, Config.C_STORAGE, Config.C_COAL]
 ## The power mix of a place as parts of its demand (they add up to 100 %).
 func _consumer_mix(n) -> Dictionary:
 	var parts := []
+	# Shares of the whole demand, roofs included, so the parts add up to 100 %.
+	var total: float = n.demand
+	if n.rooftop_pv > 0.0:
+		var roof: float = minf(sim.rooftop_now(n), sim.gross_demand(n))
+		total = n.demand + roof
+		parts.append(["Bürger-PV (eigenes Dach)", "%.1f GW · %d %%" % [roof, roundi(roof / maxf(total, 0.001) * 100)], roof, Config.C_SOLAR])
 	for i in 3:
-		parts.append([MIX_NAMES[i], "%.1f GW · %d %%" % [n.delivered_by[i], roundi(n.delivered_by[i] / n.demand * 100)], n.delivered_by[i], MIX_COLORS[i]])
+		parts.append([MIX_NAMES[i], "%.1f GW · %d %%" % [n.delivered_by[i], roundi(n.delivered_by[i] / maxf(total, 0.001) * 100)], n.delivered_by[i], MIX_COLORS[i]])
 	var missing: float = maxf(0.0, n.demand - n.delivered)
 	if missing > 0.05:
-		parts.append(["fehlt", "%.1f GW · %d %%" % [missing, roundi(missing / n.demand * 100)], missing, Config.C_DANGER])
-	return { "parts": parts, "total": n.demand }
+		parts.append(["fehlt", "%.1f GW · %d %%" % [missing, roundi(missing / maxf(total, 0.001) * 100)], missing, Config.C_DANGER])
+	return { "parts": parts, "total": total }
 
 ## A node's name for the line card. Parks the player built all share a
 ## generic name, so they get the nearest named place: "Windpark bei Hamburg".
@@ -462,6 +493,10 @@ func _run_scenario_from_args() -> bool:
 		sim.advance(0.25)
 		_demo_autoconnect()
 		guard += 1
+	# --offer=cables,wind,solar: these upgrade cards in the evening dialog.
+	if args.has("offer") and sim.state == "upgrade":
+		var ids: PackedStringArray = args.offer.split(",")
+		sim.upgrade_choices = Config.UPGRADES.filter(func(u): return u.id in ids)
 	if scenario == "bundle":
 		_demo_bundle()
 	if scenario == "build":
@@ -492,6 +527,10 @@ func _run_scenario_from_args() -> bool:
 		world.show_all_numbers = true
 	if args.has("barhelp"):
 		hud.balance_bar.help_open = true
+	# --roofpv=Berlin: one Bürger-PV package on that area (for the info card).
+	if args.has("roofpv") and _find(args.roofpv) != -1:
+		sim.inventory.buerger_pv = sim.inventory.get("buerger_pv", 0) + 1
+		sim.apply_buerger_pv(_find(args.roofpv))
 	# --pick=Hamburg: info card of a place. --pickline=A,B: of the line A-B.
 	if args.has("pick") and _find(args.pick) != -1:
 		selection.click(_find(args.pick), -1)
@@ -505,6 +544,15 @@ func _run_scenario_from_args() -> bool:
 				break
 	if args.has("menu"):
 		menu.open_game_menu()
+	# --stats=0|1|2: statistics window open on that tab, first row lit up.
+	if args.has("stats"):
+		stats.set_open(true)
+		stats._show_tab(int(args.stats))
+		stats._rebuild()
+		var rows: Array = [StatsPanel.busiest_lines(sim), StatsPanel.curtailed_parks(sim), []][int(args.stats)]
+		if not rows.is_empty():
+			world.focus_line = rows[0].get("line", -1)
+			world.focus_node = rows[0].get("node", -1)
 	if args.has("erfolge"):
 		menu.open_game_menu()
 		menu.show_achievements()

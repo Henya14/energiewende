@@ -63,6 +63,10 @@ func _play(s: Sim, hours: float) -> void:
 	var end := s.hour_total + hours
 	var guard := 0
 	while s.hour_total < end and guard < 2000 and s.state in ["running", "upgrade"]:
+		# This player only connects areas and builds no supply; it is here to
+		# test saving, not balance. Both copies are kept alive the same way.
+		for n in s.nodes.values():
+			n.pressure = minf(n.pressure, 0.5)
 		if s.state == "upgrade":
 			s.choose_upgrade(0, 1)
 		s.advance(0.37)
@@ -128,6 +132,8 @@ func test_save_in_upgrade_state_keeps_the_choices() -> void:
 	var a := _played_sim(Config.Mode.MONEY)
 	var guard := 0
 	while a.state == "running" and guard < 2000:
+		for n in a.nodes.values():
+			n.pressure = minf(n.pressure, 0.5) # see _play
 		a.advance(0.25)
 		_connect_new_areas(a)
 		guard += 1

@@ -92,6 +92,12 @@ func _initialize() -> void:
 		"test_two_solar_parks_unlock_a_bonus_once_and_undo_takes_it_back",
 		"test_coal_shutdown_unlocks_kohleausstieg_once",
 		"test_achievements_and_eco_result_survive_save_and_load",
+		"test_long_words_shrink_instead_of_breaking",
+		"test_stats_lists_busiest_lines_and_curtailed_parks",
+		"test_new_area_moves_off_a_line",
+		"test_buerger_pv_can_be_removed_and_undone",
+		"test_wind_is_calmer_and_has_a_forecast",
+		"test_storage_carries_an_evening",
 	]:
 		call(t)
 	preload("res://tests/meta_tests.gd").new().run(self) # save/load, settings, credits, sound
@@ -286,7 +292,7 @@ func test_day_end_offers_upgrades_and_applies_choice() -> void:
 	check(s.upgrade_choices.size() == 3, "three choices")
 	for u in s.upgrade_choices:
 		check(not u.get("money_only", false), "no money cards in token mode")
-	check(s.supply_choices.size() == 3, "three supply picks too")
+	check(s.supply_choices.size() == Config.DAILY_SUPPLY.size(), "all supply picks offered (%d)" % s.supply_choices.size())
 	var chosen: Dictionary = s.upgrade_choices[0]
 	var sup: Dictionary = s.supply_choices[2]
 	var before := s.inventory.duplicate()
@@ -382,9 +388,9 @@ func test_week_with_spawns_runs_and_ends() -> void:
 
 func test_spawns_start_every_12_hours_and_speed_up() -> void:
 	print("spawn pace")
-	near(Sim.spawn_interval(0.0), Config.SPAWN_INTERVAL_START, "slow at the start")
-	near(Sim.spawn_interval(1.0), Config.SPAWN_INTERVAL_END, "faster at the end")
-	check(Sim.spawn_interval(0.5) < Sim.spawn_interval(0.2), "gets faster over the week")
+	near(Sim.spawn_interval(0.0), Config.SPAWN_INTERVAL_START, "quick at the start")
+	near(Sim.spawn_interval(1.0), Config.SPAWN_INTERVAL_END, "slower at the end")
+	check(Sim.spawn_interval(0.5) > Sim.spawn_interval(0.2), "gets slower over the week (play-test 2: load exploded from day 4)")
 	var s := Sim.new()
 	s.start(Config.Mode.TOKENS, 3)
 	var start_nodes := s.nodes.size()
@@ -1504,3 +1510,106 @@ func test_achievements_and_eco_result_survive_save_and_load() -> void:
 	near(back.co2_budget, s.co2_budget, "raised CO2 budget kept", 0.0001)
 	check(back.eco_tier == Config.EcoTier.HIGH and back.upgrade_choices.size() == 4, "four choices still offered after loading")
 	check(back.supply_choices[0].give.wind == 2, "doubled supply still offered after loading")
+
+func test_long_words_shrink_instead_of_breaking() -> void:
+	print("text: a word too wide for its card gets a smaller font, not a break")
+	var font: Font = preload("res://scripts/ui/fonts.gd").heading(750, 14)
+	var word := "Hochtemperaturseile"
+	var wide := font.get_string_size(word, HORIZONTAL_ALIGNMENT_LEFT, -1, 17).x
+	var width := wide - 20.0
+	var size := Hud.fit_font_size(font, "+1 " + word, width, 17, 11)
+	check(size < 17, "smaller than 17 (got %d)" % size)
+	check(font.get_string_size(word, HORIZONTAL_ALIGNMENT_LEFT, -1, size).x <= width, "the word fits in one line at %d" % size)
+	check(Hud.fit_font_size(font, "Größere Rotoren", width, 17, 11) == 17, "short words keep the size")
+	check(Hud.fit_font_size(font, word, 5.0, 17, 11) == 11, "never below the minimum")
+
+func test_stats_lists_busiest_lines_and_curtailed_parks() -> void:
+	print("statistics window: busiest lines, curtailed parks, week")
+	var Stats = preload("res://scripts/ui/stats_panel.gd")
+	var s := empty_sim(Config.Mode.TOKENS, 12.0)
+	var ind = add(s, K.INDUSTRY, 400, 4.0)
+	ind.name = "Rhein-Ruhr"
+	var sol = add(s, K.SOLAR, 380, 0.0, 1.0)
+	sol.name = Config.KIND_NAMES[K.SOLAR]
+	var w = add(s, K.WIND, 430, 0.0, 1.0)
+	w.name = Config.KIND_NAMES[K.WIND]
+	var small := s.build_line(sol.id, ind.id, SMALL)
+	var big := s.build_line(w.id, ind.id, BIG)
+	s.solve(0.0)
+	check(Stats.place_name(s, sol) == "Solarpark bei Rhein-Ruhr", "a park is named after the nearest area (%s)" % Stats.place_name(s, sol))
+	check(Stats.place_name(s, ind) == "Rhein-Ruhr", "an area keeps its own name")
+	var rows: Array = Stats.busiest_lines(s)
+	check(rows.size() == 2, "both working lines listed")
+	for i in rows.size() - 1:
+		check(s.lines[rows[i].line].load_ratio() >= s.lines[rows[i + 1].line].load_ratio(), "fullest line first")
+	var full: Array = rows.filter(func(r): return r.alert)
+	check(full.size() == 1 and full[0].line == small.line_id, "the small line from the 5 GW park is full")
+	var parks: Array = Stats.curtailed_parks(s)
+	check(not parks.is_empty() and parks[0].node == sol.id, "the solar park behind the full line is curtailed first")
+	for r in parks:
+		check(s.nodes[r.node].curtailed > 0.05, "only parks that really lose power")
+	var week: Array = Stats.week_rows(s)
+	check(week.any(func(r): return r.title == "Gebiete versorgt"), "week tab says how many areas are served")
+
+func test_new_area_moves_off_a_line() -> void:
+	print("play-test 2: a new area does not appear on top of a line")
+	var s := Sim.new()
+	s.start(Config.Mode.TOKENS, 3)
+	var place: Dictionary = s.spawn_pool[0]
+	var spot := Geo.project(place.lon, place.lat)
+	check(s.spawn_pos(place) == spot, "free spot: the real place")
+	# Two hubs with a line straight through the place.
+	s.inventory.line_small = 1
+	var h1 = s._new_node(K.HUB, spot + Vector2(0, -50), "a")
+	var h2 = s._new_node(K.HUB, spot + Vector2(0, 50), "b")
+	check(s.build_line(h1.id, h2.id, SMALL).ok, "a line across the place")
+	var moved := s.spawn_pos(place)
+	check(moved != spot and moved.distance_to(spot) <= Config.SPAWN_SHIFT_MAX + 0.1, "moved, but at most %d px (%.1f)" % [Config.SPAWN_SHIFT_MAX, moved.distance_to(spot)])
+	check(s._spawn_spot_free(moved), "the new spot is clear of lines and pieces")
+	s.hour_total = s.next_spawn_at - 1.0
+	check(s.upcoming().pos == moved, "the warning ghost shows the moved spot")
+	s.advance(1.5)
+	var n = s.nodes[s._next_id - 1]
+	check(n.name == place.name and n.pos == moved, "the area appears there")
+
+func test_buerger_pv_can_be_removed_and_undone() -> void:
+	print("play-test 2: Bürger-PV can be taken off again")
+	var s := empty_sim(Config.Mode.TOKENS, 12.0)
+	var home = add(s, K.HOUSING, 400, 2.0)
+	check(not s.remove_buerger_pv(home.id).ok, "nothing to remove yet")
+	s.inventory.buerger_pv = 1
+	check(s.apply_buerger_pv(home.id).ok, "put on")
+	near(home.rooftop_pv, Config.BUERGER_PV_RATED, "one package")
+	check(Config.BUERGER_PV_RATED <= 0.75, "weaker than before (play-test: felt like half a town)")
+	near(s.rooftop_now(home), Config.BUERGER_PV_RATED, "at noon the roofs make their peak")
+	near(s.gross_demand(home) - s.rooftop_now(home), home.demand, "the grid covers the rest")
+	check(s.remove_buerger_pv(home.id).ok, "taken off")
+	check(home.rooftop_pv == 0.0 and s.inventory.buerger_pv == 1, "token back in the inventory")
+	check(s.undo().ok, "undo")
+	near(home.rooftop_pv, Config.BUERGER_PV_RATED, "back on the roofs")
+	check(s.inventory.buerger_pv == 0, "token used again")
+
+func test_wind_is_calmer_and_has_a_forecast() -> void:
+	print("play-test 2: calmer wind and a forecast")
+	var s := Sim.new()
+	s.start(Config.Mode.TOKENS, 8)
+	var biggest_day_swing := 0.0
+	for d in 7:
+		var lo := 1.0
+		var hi := 0.0
+		for h in 24:
+			var w := s.wind_at(Config.START_HOUR + d * 24 + h)
+			lo = minf(lo, w)
+			hi = maxf(hi, w)
+			check(w >= Config.WIND_MIN and w <= Config.WIND_MAX, "inside the range")
+		biggest_day_swing = maxf(biggest_day_swing, hi - lo)
+	check(biggest_day_swing < 0.7, "no day swings from calm to storm (largest %.2f)" % biggest_day_swing)
+	check(Hud.wind_forecast(0.6, 0.2).contains("flaut ab"), "a coming calm is named")
+	check(Hud.wind_forecast(0.3, 0.7).contains("frischt auf"), "rising wind is named")
+	check(Hud.wind_forecast(0.5, 0.52).contains("bleibt"), "steady wind")
+	near(s.wind(), s.wind_at(s.hour_total), "the forecast uses the same weather", 0.0001)
+
+func test_storage_carries_an_evening() -> void:
+	print("play-test 2: one storage carries 4 GW through a 10 h night")
+	check(Config.BATTERY_CAPACITY / Config.RATED[K.BATTERY] >= 10.0, "full power for at least 10 h")
+	check(Config.DAILY_SUPPLY.any(func(x): return x.give.has("battery")), "storage is a daily supply pick")

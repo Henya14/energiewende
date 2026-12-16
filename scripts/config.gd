@@ -39,8 +39,10 @@ const DEMAND_GROWTH_PER_DAY := 0.03
 ## every 10 h at the end of the week. No random jitter, so the rhythm is easy
 ## to learn. Tuned with the daily rewards so that peak demand (about 11 GW on
 ## day 1, 55 GW on day 7) stays below what the player can build.
-const SPAWN_INTERVAL_START := 16.0
-const SPAWN_INTERVAL_END := 10.0
+## Play-test 2: the start felt slow and from day 4 the load exploded. Now new
+## areas come a bit faster at the start (every 12 h, was 16) and a bit slower later (every 14 h, was 10).
+const SPAWN_INTERVAL_START := 12.0
+const SPAWN_INTERVAL_END := 14.0
 ## A new area is announced this many hours before it appears.
 const SPAWN_WARNING_HOURS := 3.0
 
@@ -53,12 +55,22 @@ const RATED := {
 	Kind.COAL: 9.0,
 	Kind.WIND: 5.0,
 	Kind.SOLAR: 5.0,
-	Kind.BATTERY: 3.0, # charge/discharge power
+	Kind.BATTERY: 4.0, # charge/discharge power
 }
 ## A coal plant the player builds: smaller than the old ones on the map.
 const NEW_COAL_RATED := 4.0
-const BATTERY_CAPACITY := 18.0 # GWh
-const BUERGER_PV_RATED := 1.5
+## Play-test 2 and the bot: at night the game was lost because 18 GWh could
+## not carry the day's surplus into the night. 40 GWh at 4 GW lasts 10 hours.
+const BATTERY_CAPACITY := 40.0 # GWh
+## Wind: play-test 2 found 70 % -> 10 % within hours exaggerated. Slower
+## changes, a narrower range, and a look ahead in the left panel.
+const WIND_NOISE_FREQUENCY := 0.035
+const WIND_SWING := 0.65
+const WIND_MIN := 0.15
+const WIND_MAX := 0.95
+const WIND_FORECAST_HOURS := 6.0
+## Play-test 2: 1.5 GW per roof package felt like half a town. Now 0.75 GW.
+const BUERGER_PV_RATED := 0.75
 
 ## Coal: 1 GWh lignite is roughly 1 kt CO2. Budget for the whole week.
 const CO2_BUDGET_GWH := 1500.0
@@ -112,6 +124,10 @@ const UNDO_MAX := 20
 
 ## Every new area brings one small line, so it can always be connected.
 const NEW_AREA_GIFT := { "line_small": 1 }
+## A new area keeps this far from lines (px) and moves at most SPAWN_SHIFT_MAX
+## to find such a spot (play-test 2: towns appeared on top of lines).
+const SPAWN_LINE_CLEARANCE := 14.0
+const SPAWN_SHIFT_MAX := 40.0
 
 # --- Daily rewards ---------------------------------------------------------
 ## After each day the player picks one small supply item AND one upgrade.
@@ -119,6 +135,7 @@ const DAILY_SUPPLY := [
 	{ "id": "s_wind", "title": "+1 Windpark", "double_title": "+2 Windparks", "text": "Stark im Norden und auf See.", "give": { "wind": 1 } },
 	{ "id": "s_solar", "title": "+1 Solarpark", "double_title": "+2 Solarparks", "text": "Stark im Süden, nachts nichts.", "give": { "solar": 1 } },
 	{ "id": "s_lines", "title": "+2 kleine Trassen", "double_title": "+4 kleine Trassen", "text": "Für neue Verbindungen.", "give": { "line_small": 2 } },
+	{ "id": "s_battery", "title": "+1 Speicher", "double_title": "+2 Speicher", "text": "Bringt Strom vom Tag in die Nacht.", "give": { "battery": 1 } },
 ]
 
 # --- Öko-Korridor ----------------------------------------------------------
@@ -144,7 +161,7 @@ const UPGRADES := [
 	{ "id": "big_line", "title": "+1 große Trasse (HGÜ)", "text": "Viel Kapazität. Kann auch eine kleine Trasse aufwerten.", "give": { "line_big": 1 } },
 	{ "id": "wind", "title": "+2 Windparks", "text": "Stark im Norden und auf See.", "give": { "wind": 2 } },
 	{ "id": "solar", "title": "+2 Solarparks", "text": "Stark im Süden, nachts nichts.", "give": { "solar": 2 } },
-	{ "id": "battery", "title": "+1 Speicher", "text": "Lädt mit Überschuss, hilft abends und nachts.", "give": { "battery": 1 } },
+	{ "id": "battery", "title": "+2 Speicher", "text": "Laden tagsüber, liefern abends und nachts.", "give": { "battery": 2 } },
 	{ "id": "hubs", "title": "+2 Umspannwerke, +2 kleine Trassen", "text": "Knotenpunkte für Umwege und Verteilung.", "give": { "hub": 2, "line_small": 2 } },
 	{ "id": "buerger_pv", "title": "2× Bürger-PV", "text": "Dächer von Wohngebieten: senkt den Bedarf am Tag.", "give": { "buerger_pv": 2 } },
 	{ "id": "solar_research", "title": "Solarforschung", "text": "Alle Solarparks +20 %.", "solar_mult": 0.2 },

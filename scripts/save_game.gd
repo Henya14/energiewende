@@ -25,7 +25,7 @@ const SETTINGS_PATH := "user://settings.json"
 const DEFAULT_SETTINGS := { "sound": true }
 ## Not saved: the undo journal points at objects by identity (cleared on
 ## load), events are UI messages already shown.
-const SKIP := ["journal", "events"]
+const SKIP := ["journal", "events", "_spawn_pos_cache"]
 ## Only these may be created from a file.
 const SCRIPT_DIR := "res://scripts/sim/"
 const ENGINE_CLASSES := ["RandomNumberGenerator", "FastNoiseLite"]

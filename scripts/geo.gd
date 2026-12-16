@@ -102,7 +102,8 @@ static func _build_zones() -> Array:
 		{ "name": "Küste Niedersachsen", "kind": Config.Kind.WIND, "center": project(7.9, 53.25), "radius": 46.0, "factor": 1.3 },
 		{ "name": "Uckermark", "kind": Config.Kind.WIND, "center": project(13.0, 53.35), "radius": 50.0, "factor": 1.15 },
 		{ "name": "Bayern Süd", "kind": Config.Kind.SOLAR, "center": project(11.7, 48.55), "radius": 70.0, "factor": 1.35 },
-		{ "name": "Oberrhein", "kind": Config.Kind.SOLAR, "center": project(8.6, 48.75), "radius": 48.0, "factor": 1.3 },
+		# Play-test 2: the old zone covered Stuttgart and touched Rhein-Neckar.
+		{ "name": "Oberrhein", "kind": Config.Kind.SOLAR, "center": project(8.1, 48.55), "radius": 34.0, "factor": 1.3 },
 		{ "name": "Brandenburg", "kind": Config.Kind.SOLAR, "center": project(13.6, 52.0), "radius": 44.0, "factor": 1.15 },
 	]
 
@@ -118,15 +119,16 @@ const PLACES := [
 	{ "name": "Berlin", "kind": Config.Kind.HOUSING, "lon": 13.4, "lat": 52.52, "demand": 3.0, "tier": 0, "label": "left" },
 	{ "name": "Hamburg", "kind": Config.Kind.HOUSING, "lon": 10.0, "lat": 53.55, "demand": 3.0, "tier": 1 },
 	{ "name": "Hannover", "kind": Config.Kind.HOUSING, "lon": 9.73, "lat": 52.37, "demand": 2.0, "tier": 1 },
+	# Play-test 2: the real south (Baden-Württemberg, Bayern) came only on day 6.
+	{ "name": "Stuttgart", "kind": Config.Kind.INDUSTRY, "lon": 9.18, "lat": 48.78, "demand": 3.0, "tier": 1 },
 	{ "name": "Chemiedreieck", "kind": Config.Kind.INDUSTRY, "lon": 12.1, "lat": 51.35, "demand": 3.0, "tier": 1, "label": "left" },
 	# Housing, the airport and the data centres: constant demand like industry.
 	{ "name": "Frankfurt/Rhein-Main", "kind": Config.Kind.INDUSTRY, "lon": 8.68, "lat": 50.11, "demand": 3.0, "tier": 1, "label": "right" },
 	{ "name": "Nürnberg", "kind": Config.Kind.HOUSING, "lon": 11.08, "lat": 49.45, "demand": 2.0, "tier": 1 },
-	{ "name": "Rhein-Neckar", "kind": Config.Kind.INDUSTRY, "lon": 8.43, "lat": 49.40, "demand": 4.0, "tier": 1, "label": "left" },
+	{ "name": "Rhein-Neckar", "kind": Config.Kind.INDUSTRY, "lon": 8.43, "lat": 49.40, "demand": 4.0, "tier": 2, "label": "left" },
 	{ "name": "Wolfsburg", "kind": Config.Kind.INDUSTRY, "lon": 10.78, "lat": 52.42, "demand": 3.0, "tier": 2 },
 	{ "name": "Bremen", "kind": Config.Kind.HOUSING, "lon": 8.8, "lat": 53.08, "demand": 2.0, "tier": 2 },
 	{ "name": "Dresden", "kind": Config.Kind.HOUSING, "lon": 13.74, "lat": 51.05, "demand": 2.0, "tier": 2 },
-	{ "name": "Stuttgart", "kind": Config.Kind.INDUSTRY, "lon": 9.18, "lat": 48.78, "demand": 4.0, "tier": 2 },
 	{ "name": "München", "kind": Config.Kind.HOUSING, "lon": 11.58, "lat": 48.14, "demand": 3.0, "tier": 2 },
 	{ "name": "Kiel", "kind": Config.Kind.HOUSING, "lon": 10.13, "lat": 54.32, "demand": 1.5, "tier": 3 },
 	{ "name": "Rostock", "kind": Config.Kind.HOUSING, "lon": 12.1, "lat": 54.09, "demand": 1.5, "tier": 3 },

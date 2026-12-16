@@ -46,6 +46,9 @@ var place_preview := {}
 var show_zone_kind := -1
 ## Line whose numbers are shown because the mouse is over it.
 var info_line := -1
+## Lit up from the statistics window (hover over a row).
+var focus_line := -1
+var focus_node := -1
 ## Tab toggles numbers on every line.
 var show_all_numbers := false
 
@@ -573,6 +576,9 @@ func _draw_lines() -> void:
 		var big: bool = line.size == Config.LineSize.BIG
 		var w := W_BIG if big else W_SMALL
 		var full: bool = line.load_ratio() >= FULL_LOAD
+		if line.id == focus_line:
+			var pulse := 0.5 + 0.5 * sin(time * 6.0)
+			draw_polyline(path, Color(Config.C_AMBER, 0.35 + 0.3 * pulse), w + 12.0, true)
 		if line.id == hover_line:
 			var hc := Color(Config.C_GREEN, 0.45) if hover_upgrade else Color(Config.C_DANGER, 0.35)
 			draw_polyline(path, hc if drag_from == -1 else Color(Config.C_INK, 0.2), w + 7.0, true)
@@ -685,6 +691,9 @@ func _draw_ring(n) -> void:
 	var r := node_radius(n)
 	if n.id == selected_node or n.id == hover_node:
 		draw_circle(p, node_extent(n) + 4.0, Color(Config.C_INK, 0.1))
+	if n.id == focus_node:
+		var pulse := 0.5 + 0.5 * sin(time * 6.0)
+		draw_arc(p, node_extent(n) + 6.0 + 3.0 * pulse, 0.0, TAU, 40, Config.C_AMBER, 3.0, true)
 	if n.curtailed > 0.2 and n.curtailed > n.available * 0.2:
 		for i in 8:
 			var a0 := i * TAU / 8.0 + time * 0.4
@@ -1000,31 +1009,40 @@ func _line_tag(line, placed: Array, solid: Array) -> Dictionary:
 	# Short lines in dense areas would cover their own nodes.
 	if total < 60.0 and not (full or line.id == info_line):
 		return {}
-	var mid := _point_along(path, seg_lens, total * 0.5)
-	var dir := (_point_along(path, seg_lens, minf(total, total * 0.5 + 4.0)) - _point_along(path, seg_lens, maxf(0.0, total * 0.5 - 4.0))).normalized()
-	var nrm := dir.orthogonal()
 	var text := "Trasse voll · %.1f GW" % line.capacity if full else "%.1f / %.1f GW" % [absf(line.flow), line.capacity]
 	var row := { "text": text, "style": "badge" if full else "num", "col": Config.C_INK }
 	var size := _row_size(row)
-	# First try spots that cross no other line, then accept crossing lines;
-	# never cover a piece, a ring or another label.
+	# Play-testing: a badge pushed 60 px off the middle of a short line sat next
+	# to another line. Spots now run along the whole line, and the closest free
+	# one wins: first close to the line anywhere along it, only then further out.
+	# Never cover a piece, a ring or another label; first try spots that cross
+	# no other line, then accept crossing lines.
 	var best := Rect2()
+	var anchor := Vector2.ZERO
 	var found := false
-	# Candidates lie at most 64 px across and 36 px along the line from mid.
-	var ext := Vector2(64.0 * absf(nrm.x) + 36.0 * absf(dir.x), 64.0 * absf(nrm.y) + 36.0 * absf(dir.y)) + size / 2.0
-	var area := Rect2(mid - ext, ext * 2.0)
-	var near_placed := _near_rects(placed, area)
-	var near_solid := _near_solid(solid, area)
+	var along := []
+	for t in [0.5, 0.4, 0.6, 0.3, 0.7, 0.2, 0.8, 0.12, 0.88]:
+		var at := _point_along(path, seg_lens, total * t)
+		var dir := (_point_along(path, seg_lens, minf(total, total * t + 4.0)) - _point_along(path, seg_lens, maxf(0.0, total * t - 4.0))).normalized()
+		var nrm := dir.orthogonal()
+		# Per spot along the line: only the pieces and labels a badge there can
+		# touch (see _near_rects). Badge centres lie at most 44 px + reach out.
+		var reach := absf(nrm.x) * size.x / 2.0 + absf(nrm.y) * size.y / 2.0
+		var ext := Vector2(absf(nrm.x), absf(nrm.y)) * (44.0 + reach) + size / 2.0 + Vector2.ONE
+		var area := Rect2(at - ext, ext * 2.0)
+		along.append([at, nrm, reach, _near_rects(placed, area), _near_solid(solid, area)])
 	for allow_lines in [false, true]:
-		for d in [20.0, 28.0, 38.0, 50.0, 64.0]:
-			for s in [0.0, -10.0, 10.0, -22.0, 22.0, -36.0, 36.0]:
+		for d in [16.0, 22.0, 30.0, 40.0, 52.0]:
+			for a in along:
 				for side in [1.0, -1.0]:
-					var rc := Rect2(mid + nrm * d * side + dir * s - size / 2, size)
-					if _hard_hit(rc, near_placed, near_solid):
+					# Keep the badge's near edge d px from the line, whatever its shape.
+					var rc := Rect2(a[0] + a[1] * (d - 8.0 + a[2]) * side - size / 2, size)
+					if _hard_hit(rc, a[3], a[4]):
 						continue
 					if not allow_lines and _line_hit(rc, line.id):
 						continue
 					best = rc
+					anchor = a[0]
 					found = true
 					break
 				if found:
@@ -1036,7 +1054,7 @@ func _line_tag(line, placed: Array, solid: Array) -> Dictionary:
 	if not found:
 		return {} # the full line still pulses red; never cover anything
 	placed.append(best)
-	return { "key": "l%d" % line.id, "rows": [row], "sizes": [size], "rect": best, "side": "below", "anchor": mid, "tag": true }
+	return { "key": "l%d" % line.id, "rows": [row], "sizes": [size], "rect": best, "side": "below", "anchor": anchor, "tag": true }
 
 ## Placed label rects that a rect inside `area` could touch (_hard_hit pads
 ## by 4). Filtering once per label keeps the layout close to linear in the
@@ -1105,10 +1123,13 @@ func _draw_layout() -> void:
 		var rc: Rect2 = g.rect
 		if g.get("tag", false):
 			var anchor: Vector2 = g.anchor
-			var tx := clampf(anchor.x, rc.position.x + 6, rc.end.x - 6)
-			var ty := rc.position.y if anchor.y < rc.position.y else rc.end.y
+			# Leader from the badge's nearest edge to the line, ending in a dot on
+			# the line itself, so it is clear which of several lines is meant.
+			var edge := Vector2(clampf(anchor.x, rc.position.x + 6, rc.end.x - 6), clampf(anchor.y, rc.position.y + 4, rc.end.y - 4))
 			var col := Config.C_DANGER if g.rows[0].style == "badge" else Config.C_INK_SOFT
-			draw_dashed_line(Vector2(tx, ty), anchor, col, 2.0, 2.0, true, true)
+			draw_line(edge, anchor, col, 2.0, true)
+			draw_circle(anchor, 4.0, col)
+			draw_circle(anchor, 1.8, Config.C_STAMP)
 		elif g.has("center") and not g.key.begins_with("z"):
 			# Label pushed away from its piece: a thin leader shows what it belongs to.
 			var c: Vector2 = g.center

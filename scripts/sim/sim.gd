@@ -68,6 +68,7 @@ var eco_tier: int = Config.EcoTier.NORMAL
 var eco_share := 0.0
 
 var _tick_acc := 0.0
+var _spawn_pos_cache := {}
 
 # --- Setup -------------------------------------------------------------------
 
@@ -76,7 +77,7 @@ func start(p_mode: int, seed_value: int = 1) -> void:
 	rng.seed = seed_value
 	noise.seed = seed_value
 	noise.noise_type = FastNoiseLite.TYPE_SIMPLEX_SMOOTH
-	noise.frequency = 0.06
+	noise.frequency = Config.WIND_NOISE_FREQUENCY
 	inventory = (Config.START_INVENTORY_TOKENS if mode == Config.Mode.TOKENS else Config.START_INVENTORY_MONEY).duplicate()
 	money = Config.START_MONEY if mode == Config.Mode.MONEY else 0.0
 	hour_total = Config.START_HOUR
@@ -171,8 +172,13 @@ func darkness() -> float:
 	return clampf(1.0 - (sun_at(h) * 3.0) - (0.4 if h > 5.0 and h < 19.0 else 0.0), 0.0, 1.0)
 
 func wind() -> float:
-	var v := noise.get_noise_1d(hour_total)
-	return clampf(0.5 + v * 0.9, 0.08, 1.0)
+	return wind_at(hour_total)
+
+## Wind at any game hour; the weather is fixed by the seed, so this is also
+## the forecast.
+func wind_at(h: float) -> float:
+	var v := noise.get_noise_1d(h)
+	return clampf(0.5 + v * Config.WIND_SWING, Config.WIND_MIN, Config.WIND_MAX)
 
 static func housing_curve(h: float) -> float:
 	var i := int(floor(h)) % 24
@@ -331,15 +337,51 @@ func _lose(reason: String) -> void:
 	end_reason = reason
 
 func _spawn_next() -> void:
-	var place: Dictionary = spawn_pool.pop_front()
+	var place: Dictionary = spawn_pool[0]
+	var pos := spawn_pos(place)
+	spawn_pool.pop_front()
 	var n := _add_place(place)
+	n.pos = pos
 	for key in Config.NEW_AREA_GIFT:
 		inventory[key] = inventory.get(key, 0) + Config.NEW_AREA_GIFT[key]
 	events.append({ "text": "Neu: %s (%s, %.1f GW) · +1 kleine Trasse zum Anschließen" % [n.name, Config.KIND_NAMES[n.kind], n.base_demand * growth()], "pos": n.pos })
 	var progress := clampf((hour_total - Config.START_HOUR) / (24.0 * Config.DAYS_TO_WIN), 0.0, 1.0)
 	next_spawn_at = hour_total + spawn_interval(progress)
 
-## Hours until the next area, shrinking over the week (progress 0..1).
+## Where a new area appears: its real spot, or the nearest free spot within
+## SPAWN_SHIFT_MAX if a line passes there (play-test 2: towns on top of lines
+## looked connected and blocked the line). Cached until the lines change,
+## because the warning ghost asks every frame.
+func spawn_pos(place: Dictionary) -> Vector2:
+	var key := "%s|%d|%d|%d" % [place.name, _next_id, lines.size(), nodes.size()]
+	if _spawn_pos_cache.get("key", "") == key:
+		return _spawn_pos_cache.pos
+	var base := Geo.project(place.lon, place.lat)
+	var best := base
+	if not _spawn_spot_free(base):
+		var r := 8.0
+		var found := false
+		while r <= Config.SPAWN_SHIFT_MAX and not found:
+			for i in 16:
+				var p := base + Vector2.from_angle(i * TAU / 16.0) * r
+				if _spawn_spot_free(p):
+					best = p
+					found = true
+					break
+			r += 6.0
+	_spawn_pos_cache = { "key": key, "pos": best }
+	return best
+
+func _spawn_spot_free(p: Vector2) -> bool:
+	if not Geo.is_land(p) or Geo.mountain_at(p) != "" or node_at(p, 34.0) != -1:
+		return false
+	for line in lines.values():
+		for i in line.path.size() - 1:
+			if Geometry2D.get_closest_point_to_segment(p, line.path[i], line.path[i + 1]).distance_to(p) < Config.SPAWN_LINE_CLEARANCE:
+				return false
+	return true
+
+## Hours until the next area, growing over the week (progress 0..1).
 static func spawn_interval(progress: float) -> float:
 	return lerpf(Config.SPAWN_INTERVAL_START, Config.SPAWN_INTERVAL_END, clampf(progress, 0.0, 1.0))
 
@@ -351,7 +393,7 @@ func upcoming() -> Dictionary:
 	if hours > Config.SPAWN_WARNING_HOURS:
 		return {}
 	var place: Dictionary = spawn_pool[0]
-	return { "name": place.name, "kind": place.kind, "pos": Geo.project(place.lon, place.lat),
+	return { "name": place.name, "kind": place.kind, "pos": spawn_pos(place),
 		"demand": place.get("demand", 0.0), "hours": maxf(0.0, hours) }
 
 func _end_of_day(finished_day: int) -> void:
@@ -849,6 +891,31 @@ func apply_buerger_pv(id: int) -> Dictionary:
 	solve(0.0)
 	return { "ok": true, "reason": "" }
 
+## Play-test 2: Bürger-PV could not be taken off again. Demolish on a housing
+## area removes one package and gives its token back (it was never bought).
+func remove_buerger_pv(id: int) -> Dictionary:
+	if not nodes.has(id) or nodes[id].kind != K.HOUSING:
+		return { "ok": false, "reason": "Bürger-PV gibt es nur auf Wohngebieten" }
+	if nodes[id].rooftop_pv < Config.BUERGER_PV_RATED - 0.001:
+		return { "ok": false, "reason": "Hier ist keine Bürger-PV" }
+	var before := _wallet()
+	nodes[id].rooftop_pv = maxf(0.0, nodes[id].rooftop_pv - Config.BUERGER_PV_RATED)
+	inventory.buerger_pv = inventory.get("buerger_pv", 0) + 1
+	_record("remove_buerger_pv", "Bürger-PV in %s abbauen" % nodes[id].name, before, { "node": nodes[id] })
+	events.append({ "text": "Bürger-PV in %s abgebaut: zurück im Vorrat" % nodes[id].name, "pos": nodes[id].pos })
+	solve(0.0)
+	return { "ok": true, "reason": "" }
+
+## What the roofs of an area make right now (GW).
+func rooftop_now(n) -> float:
+	return n.rooftop_pv * sun() * solar_mult
+
+## Demand before the area's own roofs: housing follows the day curve.
+func gross_demand(n) -> float:
+	if n.kind == K.HOUSING:
+		return n.base_demand * growth() * housing_curve(hour_of_day())
+	return n.demand
+
 # --- Undo ---------------------------------------------------------------------------
 # Every build or demolish action writes one entry: what it changed in the
 # wallet (tokens and money) and the objects needed to reverse it. Undo checks
@@ -918,6 +985,8 @@ func undo() -> Dictionary:
 				_restore_line(line)
 		"buerger_pv":
 			e.node.rooftop_pv -= Config.BUERGER_PV_RATED
+		"remove_buerger_pv":
+			e.node.rooftop_pv += Config.BUERGER_PV_RATED
 		"upgrade_line":
 			e.line.size = Config.LineSize.SMALL
 			e.line.paid = e.old_paid
@@ -947,7 +1016,7 @@ func _undo_blocker(e: Dictionary) -> String:
 				return "Ein Ende der Trasse gibt es nicht mehr"
 			if parallel_count(e.line.a, e.line.b) >= Config.MAX_PARALLEL:
 				return "Höchstens %d Trassen zwischen zwei Punkten" % Config.MAX_PARALLEL
-		"place", "buerger_pv":
+		"place", "buerger_pv", "remove_buerger_pv":
 			if not nodes.has(e.node.id):
 				return "Das gibt es nicht mehr"
 			for half in e.get("split", {}).get("halves", []):
