@@ -105,7 +105,7 @@ export const GB: Country = {
 ],
   startLines: [
   ["Drax", "Manchester/Liverpool", LineSize.BIG],
-  ["Ratcliffe", "Birmingham", LineSize.SMALL],
+  ["Ratcliffe", "Birmingham", LineSize.BIG],
   // From London's end, so the line runs west of Cambridge, not through it.
   ["London", "Ratcliffe", LineSize.BIG],
 ],
