@@ -3,6 +3,7 @@
 // the build tools with their stock, and the key hints.
 import * as Config from "../sim/config";
 import type { GameApi } from "../game/api";
+import { L } from "../i18n";
 import { TOOLS, toolHelp, undoTip, windForecast, windLevel } from "../game/hud_text";
 import { gameDaylight } from "../map/weather";
 import { roundi } from "../sim/gdmath";
@@ -59,7 +60,7 @@ export function WindStrip({ now, hours }: { now: number; hours: readonly number[
   const w = hours.length * step + 1;
   return (
     <div class="windstrip" style={{ display: "flex", alignItems: "flex-end", justifyContent: "space-between", height: 22 }}>
-      <span style={{ color: lv.color, fontWeight: 800, fontSize: 12.5, lineHeight: "18px", whiteSpace: "nowrap" }}>{`Wind ${lv.word} · ${roundi(now * 100)} %`}</span>
+      <span style={{ color: lv.color, fontWeight: 800, fontSize: 12.5, lineHeight: "18px", whiteSpace: "nowrap" }}>{L(`Wind ${lv.word} · ${roundi(now * 100)} %`, `Wind: ${lv.word} · ${roundi(now * 100)} %`)}</span>
       {hours.length > 0 && (
         <svg width={w} height={22} viewBox={`0 0 ${w} 22`} aria-hidden="true">
           {hours.map((v, i) => {
@@ -137,7 +138,7 @@ export function LeftPanel({ game }: { game: GameApi }) {
         <WindStrip now={wind} hours={hours} />
       </div>
       <div class="lp-weather" data-tip={T.TIP_WEATHER}>
-        {`Sonne ${roundi(sun * 100)} %  ·  ${windForecast(wind, later)}`}
+        {L(`Sonne ${roundi(sun * 100)} %  ·  ${windForecast(wind, later)}`, `Sun ${roundi(sun * 100)} %  ·  ${windForecast(wind, later)}`)}
       </div>
       {sim !== null && sim.lullText() !== "" && (
         <div class="lull" data-tip={T.TIP_LULL}>
@@ -153,14 +154,14 @@ export function LeftPanel({ game }: { game: GameApi }) {
       </div>
       <div style={{ height: 2 }} />
       <Meter name="CO₂" share={sim !== null ? sim.co2Share() : 0} color={Config.C_COAL} tip={T.TIP_CO2} />
-      <Meter name="Öko" share={sim !== null ? sim.dayGreenShare() : 0} color={Config.C_GREEN} tip={T.TIP_ECO} corridor />
+      <Meter name={L("Öko", "Green")} share={sim !== null ? sim.dayGreenShare() : 0} color={Config.C_GREEN} tip={T.TIP_ECO} corridor />
       <div class="lp-build">
-        <span class="section-head">BAUEN</span>
+        <span class="section-head">{L("BAUEN", "BUILD")}</span>
         <button class="btn" data-tip={T.TRADE_TIP} onClick={() => game.tradeLines()}>
           {T.TRADE_LABEL}
         </button>
         <button class="btn" disabled={undoLabel === ""} data-tip={undoTip(undoLabel)} onClick={() => game.undo()}>
-          Zurück (Z)
+          {L("Zurück (Z)", "Undo (Z)")}
         </button>
       </div>
       <div class="tools">
@@ -169,7 +170,7 @@ export function LeftPanel({ game }: { game: GameApi }) {
           const on = game.tool === t.id;
           const help = toolHelp(t.id);
           return (
-            <button key={t.id} class={`tool${on ? " on" : ""}${stock.empty ? " empty" : ""}`} data-tip={`${help.title} (Taste ${t.shortcut})\n${help.text}`}
+            <button key={t.id} class={`tool${on ? " on" : ""}${stock.empty ? " empty" : ""}`} data-tip={L(`${help.title} (Taste ${t.shortcut})\n${help.text}`, `${help.title} (key ${t.shortcut})\n${help.text}`)}
               onClick={() => game.selectTool(t.id)}>
               <span class="keydot">{t.shortcut}</span>
               <span class="tool-name">{t.label}</span>

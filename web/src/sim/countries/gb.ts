@@ -3,14 +3,18 @@
 // Scotland, a little sun on the south coast, and coal in the Midlands and
 // Yorkshire. Ireland and the continent stay foreign land (no sea there).
 import { Kind, LineSize } from "../config";
+import { L, addPlaceNames } from "../../i18n";
 import type { Country } from "./types";
 
 export const GB: Country = {
   id: "gb",
-  name: "Großbritannien",
+  name: L("Großbritannien", "Great Britain"),
   rule: "teatime",
-  ruleTitle: "Tea Time",
-  blurb: "Um 17 Uhr kocht das ganze Land Tee: Wohngebiete brauchen eine halbe Stunde lang 40 % mehr Strom.",
+  ruleTitle: L("Tea Time", "Tea Time"),
+  blurb: L(
+    "Um 17 Uhr kocht das ganze Land Tee: Wohngebiete brauchen eine halbe Stunde lang 40 % mehr Strom.",
+    "At 5 pm the whole country makes tea: residential areas need 40 % more power for half an hour.",
+  ),
   proj: { lon0: -2.2, lat0: 58.7, k: 67.0, cosLat: 0.584, originX: 634, originY: 103.2 },
   // Rough outline, clockwise from Duncansby Head (John o' Groats).
   outline: [
@@ -115,3 +119,13 @@ export const GB: Country = {
   // Offshore wind: one Windpark more, one Solarpark less.
   balance: { startInventory: { wind: 1, solar: -1 } },
 };
+
+// English names for the German zone, region and place names on the map.
+addPlaceNames({
+  "Kambrische Berge": "Cambrian Mountains",
+  "Irische See offshore": "Irish Sea offshore",
+  "Südküste": "South Coast",
+  "Interconnector Frankreich": "Interconnector France",
+  "Interconnector Niederlande": "Interconnector Netherlands",
+  "Interconnector Norwegen": "Interconnector Norway",
+});

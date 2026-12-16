@@ -5,6 +5,7 @@ import * as Config from "../sim/config";
 import { formatFixed, roundi } from "../sim/gdmath";
 import type { Tool } from "./api";
 import * as Geo from "../sim/geo";
+import { L } from "../i18n";
 
 export interface ToolDef {
   id: Tool;
@@ -18,18 +19,18 @@ export interface ToolDef {
 
 /** hud.gd TOOLS: [id, label, inventory key, shortcut]. Keys 1-9 pick TOOLS[1..9], 0 select. */
 export const TOOLS: readonly ToolDef[] = [
-  { id: "select", label: "Auswählen", key: "", shortcut: "0" },
-  { id: "line_small", label: "Kleine Trasse", key: "line_small", shortcut: "1" },
-  { id: "line_big", label: "HGÜ-Trasse", key: "line_big", shortcut: "2" },
-  { id: "wind", label: "Windpark", key: "wind", shortcut: "3" },
-  { id: "solar", label: "Solarpark", key: "solar", shortcut: "4" },
-  { id: "battery", label: "Speicher", key: "battery", shortcut: "5" },
-  { id: "hub", label: "Umspannwerk", key: "hub", shortcut: "6" },
-  { id: "buerger_pv", label: "Bürger-PV", key: "buerger_pv", shortcut: "7" },
-  { id: "coal", label: "Kohlekraftwerk", key: "coal", shortcut: "8" },
+  { id: "select", label: L("Auswählen", "Select"), key: "", shortcut: "0" },
+  { id: "line_small", label: L("Kleine Trasse", "Small line"), key: "line_small", shortcut: "1" },
+  { id: "line_big", label: L("HGÜ-Trasse", "HVDC line"), key: "line_big", shortcut: "2" },
+  { id: "wind", label: L("Windpark", "Wind farm"), key: "wind", shortcut: "3" },
+  { id: "solar", label: L("Solarpark", "Solar farm"), key: "solar", shortcut: "4" },
+  { id: "battery", label: L("Speicher", "Storage"), key: "battery", shortcut: "5" },
+  { id: "hub", label: L("Umspannwerk", "Substation"), key: "hub", shortcut: "6" },
+  { id: "buerger_pv", label: L("Bürger-PV", "Rooftop solar"), key: "buerger_pv", shortcut: "7" },
+  { id: "coal", label: L("Kohlekraftwerk", "Coal plant"), key: "coal", shortcut: "8" },
   // Play-test 4: the gas plant; the number keys stay as they were.
-  { id: "gas", label: "Gaskraftwerk", key: "gas", shortcut: "G" },
-  { id: "demolish", label: "Abreißen", key: "", shortcut: "9" },
+  { id: "gas", label: L("Gaskraftwerk", "Gas plant"), key: "gas", shortcut: "G" },
+  { id: "demolish", label: L("Abreißen", "Demolish"), key: "", shortcut: "9" },
 ];
 
 /** hud.gd CARD_ICONS: upgrade / supply id -> icon name ("+" = research). */
@@ -72,16 +73,16 @@ export interface WindLevel {
 
 /** hud.gd WindStrip.level: the word and colour for a wind share 0..1. */
 export function windLevel(w: number): WindLevel {
-  if (w >= 0.65) return { word: "stark", color: Config.C_WIND };
-  if (w >= 0.35) return { word: "mittel", color: Config.C_AMBER };
-  return { word: "schwach", color: Config.C_DANGER };
+  if (w >= 0.65) return { word: L("stark", "high"), color: Config.C_WIND };
+  if (w >= 0.35) return { word: L("mittel", "medium"), color: Config.C_AMBER };
+  return { word: L("schwach", "low"), color: Config.C_DANGER };
 }
 
 /** "Wind in 6 h: 40 % · flaut ab" (no arrows: the fonts have none). */
 export function windForecast(now: number, later: number): string {
-  let trend = "bleibt";
-  if (later > now + 0.1) trend = "frischt auf";
-  else if (later < now - 0.1) trend = later < 0.35 ? "flaut ab" : "lässt nach";
+  let trend = L("bleibt", "steady");
+  if (later > now + 0.1) trend = L("frischt auf", "picking up");
+  else if (later < now - 0.1) trend = later < 0.35 ? L("flaut ab", "dying down") : L("lässt nach", "easing");
   return `Wind in ${Math.trunc(Config.WIND_FORECAST_HOURS)} h: ${roundi(later * 100)} % · ${trend}`;
 }
 
@@ -90,19 +91,25 @@ export function ecoSummary(finishedDay: number, share: number, tier: number, co2
   const pct = roundi(share * 100.0);
   const low = roundi(Config.ECO_LOW * 100.0);
   const high = roundi(Config.ECO_HIGH * 100.0);
-  const co2 = `CO₂ heute: ${roundi(co2Day * 100.0)} % vom Tagesbudget`;
-  if (finishedDay < Config.ECO_FROM_DAY) {
-    return `Ökostrom heute: ${pct} %, ${co2}. Ab Tag ${Config.ECO_FROM_DAY} zählt beides: unter ${low} % Ökostrom gibt es weniger Auswahl, über ${high} % mehr. Mehr CO₂ als das Tagesbudget kostet eine Stufe.`;
+  const co2Pct = roundi(co2Day * 100.0);
+  const co2 = L(`CO₂ heute: ${co2Pct} % vom Tagesbudget`, `CO₂ today: ${co2Pct} % of the daily budget`);
+  const from = Config.ECO_FROM_DAY;
+  if (finishedDay < from) {
+    return L(
+      `Ökostrom heute: ${pct} %, ${co2}. Ab Tag ${from} zählt beides: unter ${low} % Ökostrom gibt es weniger Auswahl, über ${high} % mehr. Mehr CO₂ als das Tagesbudget kostet eine Stufe.`,
+      `Green power today: ${pct} %, ${co2}. From day ${from} both count: below ${low} % green power you get fewer choices, above ${high} % more. More CO₂ than the daily budget costs one tier.`,
+    );
   }
   let over = "";
-  if (co2Day > Config.ECO_CO2_DAY_LIMIT) over = ` Zu viel CO₂ (${co2.startsWith("CO₂ heute: ") ? co2.slice("CO₂ heute: ".length) : co2}): eine Stufe weniger.`;
+  if (co2Day > Config.ECO_CO2_DAY_LIMIT) over = L(` Zu viel CO₂ (${co2Pct} % vom Tagesbudget): eine Stufe weniger.`, ` Too much CO₂ (${co2Pct} % of the daily budget): one tier down.`);
+  const n = Config.ECO_CHOICES[tier];
   switch (tier) {
     case Config.EcoTier.LOW:
-      return `Ökostrom heute: ${pct} %: nur ${Config.ECO_CHOICES[tier]} Verbesserungen zur Auswahl.${over}`;
+      return L(`Ökostrom heute: ${pct} %: nur ${n} Verbesserungen zur Auswahl.${over}`, `Green power today: ${pct} %: only ${n} upgrades to choose from.${over}`);
     case Config.EcoTier.HIGH:
-      return `Ökostrom heute: ${pct} %, ${co2}: ${Config.ECO_CHOICES[tier]} Verbesserungen zur Auswahl und doppelter Nachschub.`;
+      return L(`Ökostrom heute: ${pct} %, ${co2}: ${n} Verbesserungen zur Auswahl und doppelter Nachschub.`, `Green power today: ${pct} %, ${co2}: ${n} upgrades to choose from and double supplies.`);
   }
-  return `Ökostrom heute: ${pct} % (Korridor ${low}–${high} %): ${Config.ECO_CHOICES[tier]} Verbesserungen zur Auswahl.${over}`;
+  return L(`Ökostrom heute: ${pct} % (Korridor ${low}–${high} %): ${n} Verbesserungen zur Auswahl.${over}`, `Green power today: ${pct} % (corridor ${low}–${high} %): ${n} upgrades to choose from.${over}`);
 }
 
 /** Colour of the eco line (hud.gd show_upgrades): red below, green above the corridor. */
@@ -115,9 +122,9 @@ export function ecoSummaryColor(finishedDay: number, tier: number): string {
 
 /** Section headings of the evening dialog (hud.gd show_upgrades). */
 export function upgradeHeads(finishedDay: number, tier: number): [string, string] {
-  let supply = "NACHSCHUB · wähle 1";
-  if (tier === Config.EcoTier.HIGH && finishedDay >= Config.ECO_FROM_DAY) supply += " · Öko-Bonus: doppelt";
-  return [supply, "VERBESSERUNG · wähle 1"];
+  let supply = L("NACHSCHUB · wähle 1", "SUPPLIES · pick 1");
+  if (tier === Config.EcoTier.HIGH && finishedDay >= Config.ECO_FROM_DAY) supply += L(" · Öko-Bonus: doppelt", " · Green bonus: double");
+  return [supply, L("VERBESSERUNG · wähle 1", "UPGRADE · pick 1")];
 }
 
 export interface ToolHelp {
@@ -129,41 +136,112 @@ export interface ToolHelp {
 export function toolHelp(tool: string): ToolHelp {
   switch (tool) {
     case "select":
-      return { title: "Auswählen", text: "Klicke auf ein Gebiet, ein Kraftwerk oder eine Trasse, um Details zu sehen. Ein Klick ins Leere hebt die Auswahl auf.\n\nZum Bauen links ein Werkzeug wählen (1–9). Nochmal klicken oder Esc: zurück zum Auswählen." };
+      return {
+        title: L("Auswählen", "Select"),
+        text: L(
+          "Klicke auf ein Gebiet, ein Kraftwerk oder eine Trasse, um Details zu sehen. Ein Klick ins Leere hebt die Auswahl auf.\n\nVerschieben: ein eigenes Bauwerk anfassen und an den neuen Platz ziehen.\n\nZum Bauen links ein Werkzeug wählen (1–9). Nochmal klicken oder Esc: zurück zum Auswählen.",
+          "Click an area, a plant or a line to see details. Click empty space to clear the selection.\n\nMove: grab one of your own buildings and drag it to its new spot.\n\nTo build, pick a tool on the left (1–9). Click it again or press Esc: back to Select.",
+        ),
+      };
     case "line_small":
-      return { title: "Kleine Trasse", text: "Von einem Punkt zum anderen ziehen. Günstig, aber wenig Kapazität und mehr Verlust auf langen Strecken. Bis zu 3 Trassen nebeneinander." };
+      return {
+        title: L("Kleine Trasse", "Small line"),
+        text: L(
+          "Von einem Punkt zum anderen ziehen. Günstig, aber wenig Kapazität und mehr Verlust auf langen Strecken. Bis zu 3 Trassen nebeneinander.",
+          "Drag from one point to another. Cheap, but low capacity and more loss over long distances. Up to 3 lines side by side.",
+        ),
+      };
     case "line_big":
-      return { title: "Große Trasse (HGÜ)", text: "Viel Kapazität und halber Verlust: gut für den langen Weg von Nord nach Süd.\n\nAuf eine kleine Trasse klicken: zur großen aufwerten. Die kleine kommt zurück in den Vorrat." };
+      return {
+        title: L("Große Trasse (HGÜ)", "Big line (HVDC)"),
+        text: L(
+          "Viel Kapazität und halber Verlust: gut für den langen Weg von Nord nach Süd.\n\nAuf eine kleine Trasse klicken: zur großen aufwerten. Die kleine kommt zurück in den Vorrat.",
+          "High capacity and half the loss: good for the long way from north to south.\n\nClick a small line to upgrade it to a big one. The small one goes back to your stock.",
+        ),
+      };
     case "wind":
-      return { title: "Windpark", text: "Auf die Karte klicken. Türkise Zonen: viel Wind, je 4 Plätze. Parks nah beieinander verbinden sich selbst. Auf See nur in den Offshore-Zonen." };
+      return {
+        title: L("Windpark", "Wind farm"),
+        text: L(
+          "Auf die Karte klicken. Türkise Zonen: viel Wind, je 4 Plätze. Parks nah beieinander verbinden sich selbst. Auf See nur in den Offshore-Zonen.",
+          "Click the map. Turquoise zones: lots of wind, 4 spots each. Farms close together connect by themselves. At sea only in the offshore zones.",
+        ),
+      };
     case "solar":
-      return { title: "Solarpark", text: "Auf die Karte klicken. Gelbe Zonen: viel Sonne, je 4 Plätze. Parks nah beieinander verbinden sich selbst. Nachts kein Strom." };
+      return {
+        title: L("Solarpark", "Solar farm"),
+        text: L(
+          "Auf die Karte klicken. Gelbe Zonen: viel Sonne, je 4 Plätze. Parks nah beieinander verbinden sich selbst. Nachts kein Strom.",
+          "Click the map. Yellow zones: lots of sun, 4 spots each. Farms close together connect by themselves. No power at night.",
+        ),
+      };
     case "battery":
     {
       // Only what this country allows: offshore zones, or the Pumpspeicher rule (Österreich).
-      let text = "Lädt mit Ökostrom, der sonst abgeregelt würde, und hilft abends und nachts.";
-      if (Geo.zones().some((z) => z.offshore ?? false)) text += " Geht auch auf See in den Offshore-Zonen, direkt neben den Windparks.";
-      if (Geo.country().rule === "pumped") text += " Im Gebirge wird er zum Pumpspeicher und fasst dreimal so viel.";
-      return { title: "Speicher", text };
+      let text = L("Lädt mit Ökostrom, der sonst abgeregelt würde, und hilft abends und nachts.", "Charges with green power that would otherwise be curtailed, and helps in the evening and at night.");
+      if (Geo.zones().some((z) => z.offshore ?? false)) text += L(" Geht auch auf See in den Offshore-Zonen, direkt neben den Windparks.", " Also works at sea in the offshore zones, right next to the wind farms.");
+      if (Geo.country().rule === "pumped") text += L(" Im Gebirge wird er zum Pumpspeicher und fasst dreimal so viel.", " In the mountains it becomes pumped storage and holds three times as much.");
+      return { title: L("Speicher", "Storage"), text };
     }
     case "hub":
-      return { title: "Umspannwerk", text: "Verteilt kostenlos: verbindet sich ohne Trasse mit Städten in der Nähe und mit Parks und Speichern direkt daneben. Auf eine Trasse gesetzt, teilt es sie und versorgt die Orte daneben mit.\n\nTrassen an einem Umspannwerk verlieren nur halb so viel Strom. Auch zum Verzweigen und um Gebirge herum." };
+      return {
+        title: L("Umspannwerk", "Substation"),
+        text: L(
+          "Verteilt kostenlos: verbindet sich ohne Trasse mit Städten in der Nähe und mit Parks und Speichern direkt daneben. Auf eine Trasse gesetzt, teilt es sie und versorgt die Orte daneben mit.\n\nTrassen an einem Umspannwerk verlieren nur halb so viel Strom. Auch zum Verzweigen und um Gebirge herum.",
+          "Distributes for free: connects without a line to nearby cities and to farms and storage right next to it. Placed on a line, it splits the line and also supplies the places next to it.\n\nLines at a substation lose only half as much power. Also good for branching and for going around mountains.",
+        ),
+      };
     case "buerger_pv":
-      return { title: "Bürger-PV", text: "Auf ein Wohngebiet klicken: Solar auf den Dächern senkt den Bedarf am Tag." };
+      return {
+        title: L("Bürger-PV", "Rooftop solar"),
+        text: L("Auf ein Wohngebiet klicken: Solar auf den Dächern senkt den Bedarf am Tag.", "Click a residential area: solar on the roofs lowers its demand during the day."),
+      };
     case "coal":
-      return { title: "Kohlekraftwerk", text: `Auf die Karte klicken. Liefert ${formatFixed(Config.NEW_COAL_RATED, 0)} GW, Tag und Nacht, egal wie das Wetter ist. Jede GWh Kohlestrom verbraucht CO₂-Budget.\n\nGut, um eine große Stadt zu überbrücken, bis genug Wind, Sonne und Speicher da sind. Danach abreißen.` };
+    {
+      const gw = formatFixed(Config.NEW_COAL_RATED, 0);
+      return {
+        title: L("Kohlekraftwerk", "Coal plant"),
+        text: L(
+          `Auf die Karte klicken. Liefert ${gw} GW, Tag und Nacht, egal wie das Wetter ist. Jede GWh Kohlestrom verbraucht CO₂-Budget.\n\nGut, um eine große Stadt zu überbrücken, bis genug Wind, Sonne und Speicher da sind. Danach abreißen.`,
+          `Click the map. Delivers ${gw} GW, day and night, whatever the weather. Every GWh of coal power uses up CO₂ budget.\n\nGood for bridging a big city until there is enough wind, sun and storage. Demolish it afterwards.`,
+        ),
+      };
+    }
     case "gas":
-      return { title: "Gaskraftwerk", text: `Auf die Karte klicken. Flüssiggas (LNG): liefert ${formatFixed(Config.RATED[Config.Kind.GAS], 0)} GW, sobald Wind, Sonne, Speicher und Import nicht reichen, vor der Kohle. Jede GWh Gasstrom verbraucht ${Math.round(Config.GAS_CO2_PER_GWH * 100)} % von dem CO₂ einer GWh Kohlestrom.\n\nDie Reserve für die Dunkelflaute.` };
+    {
+      const gw = formatFixed(Config.RATED[Config.Kind.GAS], 0);
+      const pct = Math.round(Config.GAS_CO2_PER_GWH * 100);
+      return {
+        title: L("Gaskraftwerk", "Gas plant"),
+        text: L(
+          `Auf die Karte klicken. Flüssiggas (LNG): liefert ${gw} GW, sobald Wind, Sonne, Speicher und Import nicht reichen, vor der Kohle. Jede GWh Gasstrom verbraucht ${pct} % von dem CO₂ einer GWh Kohlestrom.\n\nDie Reserve für die Dunkelflaute.`,
+          `Click the map. Liquefied gas (LNG): delivers ${gw} GW as soon as wind, sun, storage and import are not enough, before coal. Every GWh of gas power uses ${pct} % of the CO₂ of a GWh of coal power.\n\nThe reserve for the dark lull.`,
+        ),
+      };
+    }
     case "demolish":
-      return { title: "Abreißen", text: "Trasse oder Kraftwerk anklicken. Der Vorrat (oder die Hälfte des Preises) kommt zurück.\n\nAuf einem Wohngebiet mit Bürger-PV: nimmt ein Paket wieder ab, es kommt zurück in den Vorrat." };
+      return {
+        title: L("Abreißen", "Demolish"),
+        text: L(
+          "Trasse oder Kraftwerk anklicken. Der Vorrat (oder die Hälfte des Preises) kommt zurück.\n\nAuf einem Wohngebiet mit Bürger-PV: nimmt ein Paket wieder ab, es kommt zurück in den Vorrat.",
+          "Click a line or a plant. You get the stock back (or half the price).\n\nOn a residential area with rooftop solar: removes one package, it goes back to your stock.",
+        ),
+      };
   }
   return { title: "", text: "" };
 }
 
 /** Tooltip of the undo button (hud.gd refresh). */
 export function undoTip(undoLabel: string): string {
-  if (undoLabel === "") return "Nichts zum Zurücknehmen";
-  return wrap(`Nimmt zurück: ${undoLabel}.\nGeht für Aktionen der letzten ${Math.trunc(Config.UNDO_HOURS)} Spielstunden. In der Pause vergeht keine Zeit.`, 46);
+  if (undoLabel === "") return L("Nichts zum Zurücknehmen", "Nothing to undo");
+  const hours = Math.trunc(Config.UNDO_HOURS);
+  return wrap(
+    L(
+      `Nimmt zurück: ${undoLabel}.\nGeht für Aktionen der letzten ${hours} Spielstunden. In der Pause vergeht keine Zeit.`,
+      `Undoes: ${undoLabel}.\nWorks for actions in the last ${hours} game hours. No time passes while paused.`,
+    ),
+    46,
+  );
 }
 
 /** hud.gd _wrap: Godot tooltips do not wrap, so the text is wrapped by word count. */

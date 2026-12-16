@@ -104,6 +104,17 @@ export interface GameApi {
   readonly info: Info;
   /** The node being moved (its new spot is the next tap on the map), or -1. */
   readonly moving: number;
+  /** The move was started by dragging the piece (not by the card's button):
+   * it ends where the pointer is let go. */
+  readonly moveDrag: boolean;
+  /** Name of what is being moved, for the banner ("Windpark"); "" when nothing. */
+  readonly movingName: string;
+  /** True if a drag that starts at `p` would move a built piece (select tool). */
+  canDragMove(p: Vec2): boolean;
+  /** Starts moving the piece at `p` by dragging it. */
+  startDragMove(p: Vec2): void;
+  /** Ends a move without moving (banner "Abbrechen", lost pointer). */
+  cancelMove(): void;
   readonly overlay: Overlay;
   readonly statsOpen: boolean;
   readonly statsTab: number;

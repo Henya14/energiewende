@@ -1,35 +1,64 @@
 // Tooltip and label words of the left panel and the top buttons (hud.gd
 // _build_left, menu.gd _build_top_bar). The tooltip box wraps by itself.
 import * as Config from "../sim/config";
+import { L } from "../i18n";
 
+const lullH = Config.LULL_HOURS;
+const lullWind = Math.round(Config.LULL_WIND * 100);
+const lullSun = Math.round(Config.LULL_SUN * 100);
 /** Play-test 4: the announced Dunkelflaute. */
-export const TIP_LULL = `Dunkelflaute: ${Config.LULL_HOURS} Stunden kaum Wind (${Math.round(Config.LULL_WIND * 100)} %) und wenig Sonne (${Math.round(Config.LULL_SUN * 100)} %). Vorher Speicher füllen; Import, Kohle und Gas müssen tragen.`;
+export const TIP_LULL = L(
+  `Dunkelflaute: ${lullH} Stunden kaum Wind (${lullWind} %) und wenig Sonne (${lullSun} %). Vorher Speicher füllen; Import, Kohle und Gas müssen tragen.`,
+  `Dark lull: ${lullH} hours of hardly any wind (${lullWind} %) and little sun (${lullSun} %). Fill your storage beforehand; import, coal and gas have to carry the load.`,
+);
 
 /** The trade button next to the build tools (play-test 4). */
-export const TRADE_LABEL = `Tausch ${Config.TRADE_SMALL_FOR_BIG}→1`;
-export const TRADE_TIP = `Tauschen: ${Config.TRADE_SMALL_FOR_BIG} kleine Trassen aus dem Vorrat gegen 1 HGÜ-Trasse. Mit Z zurücknehmen.`;
+export const TRADE_LABEL = L(`Tausch ${Config.TRADE_SMALL_FOR_BIG}→1`, `Trade ${Config.TRADE_SMALL_FOR_BIG}→1`);
+export const TRADE_TIP = L(
+  `Tauschen: ${Config.TRADE_SMALL_FOR_BIG} kleine Trassen aus dem Vorrat gegen 1 HGÜ-Trasse. Mit Z zurücknehmen.`,
+  `Trade: ${Config.TRADE_SMALL_FOR_BIG} small lines from your stock for 1 HVDC line. Undo with Z.`,
+);
 
-export const TIP_MODE =
-  "Das Land und seine Spezialregel. Du baust aus einem Vorrat (Münzen neben den Werkzeugen). Nach jedem Tag gibt es Nachschub.";
-export const TIP_DAY =
-  "Ziel: Halte 7 Tage durch, ohne Blackout und unter dem CO₂-Budget. Nach jedem Tag wählst du ein Upgrade.\n\nDie Uhr zählt die Spielzeit: Abends brauchen Wohngebiete am meisten Strom, nachts liefert Solar nichts.";
-export const TIP_WEATHER = `Wetter jetzt, in Prozent der vollen Leistung. Der Wind ändert sich langsam, die Sonne folgt der Uhrzeit.\n\nDie Vorschau zeigt den Wind in ${Math.trunc(Config.WIND_FORECAST_HOURS)} Stunden: Kommt eine Flaute, rechtzeitig Speicher füllen.`;
-export const SPEED_LABELS = ["Pause", "0,5×", "1×", "2×"] as const;
+export const TIP_MODE = L(
+  "Das Land und seine Spezialregel. Du baust aus einem Vorrat (Münzen neben den Werkzeugen). Nach jedem Tag gibt es Nachschub.",
+  "The country and its special rule. You build from a stock (coins next to the tools). After each day you get supplies.",
+);
+export const TIP_DAY = L(
+  "Ziel: Halte 7 Tage durch, ohne Blackout und unter dem CO₂-Budget. Nach jedem Tag wählst du ein Upgrade.\n\nDie Uhr zählt die Spielzeit: Abends brauchen Wohngebiete am meisten Strom, nachts liefert Solar nichts.",
+  "Goal: last 7 days without a blackout and within the CO₂ budget. After each day you pick an upgrade.\n\nThe clock shows game time: residential areas need the most power in the evening, solar delivers nothing at night.",
+);
+const fcH = Math.trunc(Config.WIND_FORECAST_HOURS);
+export const TIP_WEATHER = L(
+  `Wetter jetzt, in Prozent der vollen Leistung. Der Wind ändert sich langsam, die Sonne folgt der Uhrzeit.\n\nDie Vorschau zeigt den Wind in ${fcH} Stunden: Kommt eine Flaute, rechtzeitig Speicher füllen.`,
+  `Weather now, in percent of full output. The wind changes slowly, the sun follows the clock.\n\nThe forecast shows the wind in ${fcH} hours: if a lull is coming, fill your storage in time.`,
+);
+export const SPEED_LABELS = [L("Pause", "Pause"), L("0,5×", "0.5×"), "1×", "2×"] as const;
 export const SPEED_TIPS = [
-  "Pause (Leertaste): In Ruhe planen und bauen, die Zeit steht.",
-  "Halbes Tempo.",
-  "Normales Tempo: ein Tag dauert 2,5 Minuten.",
-  "Doppeltes Tempo.",
+  L("Pause (Leertaste): In Ruhe planen und bauen, die Zeit steht.", "Pause (Space): plan and build in peace, time stands still."),
+  L("Halbes Tempo.", "Half speed."),
+  L("Normales Tempo: ein Tag dauert 2,5 Minuten.", "Normal speed: a day takes 2.5 minutes."),
+  L("Doppeltes Tempo.", "Double speed."),
 ] as const;
-export const TIP_CO2 =
-  "CO₂-Budget der Woche: so viel ist schon verbraucht. Jede GWh Kohlestrom kostet Budget. Bei 100 % ist das Spiel verloren.\n\nZiel: Kohle nur laufen lassen, wenn Wind, Sonne und Speicher nicht reichen. Ein neues Kohlekraftwerk kann einen Engpass überbrücken, kostet aber Budget.";
-export const TIP_ECO = `Ökostrom-Anteil heute: so viel des heute gelieferten Stroms kam aus Wind, Sonne und Speichern.\n\nDie hellen Striche zeigen den Korridor (${Math.round(Config.ECO_LOW * 100)}–${Math.round(Config.ECO_HIGH * 100)} %). Wie der Tag endet, bestimmt die Wahl am Abend:\n· unter ${Math.round(Config.ECO_LOW * 100)} %: nur ${Config.ECO_CHOICES[0]} Verbesserungen\n· ${Math.round(Config.ECO_LOW * 100)}–${Math.round(Config.ECO_HIGH * 100)} %: ${Config.ECO_CHOICES[1]} Verbesserungen\n· über ${Math.round(Config.ECO_HIGH * 100)} %: ${Config.ECO_CHOICES[2]} Verbesserungen und doppelter Nachschub\n\nTag 1 zählt noch nicht.`;
-export const KEY_HINT = "Esc: zurück zum Auswählen · Z: zurück\nRechtsklick: abreißen\nLeertaste: Pause · Tab: Zahlen";
+export const TIP_CO2 = L(
+  "CO₂-Budget der Woche: so viel ist schon verbraucht. Jede GWh Kohlestrom kostet Budget. Bei 100 % ist das Spiel verloren.\n\nZiel: Kohle nur laufen lassen, wenn Wind, Sonne und Speicher nicht reichen. Ein neues Kohlekraftwerk kann einen Engpass überbrücken, kostet aber Budget.",
+  "The week's CO₂ budget: this much is used up already. Every GWh of coal power costs budget. At 100 % you lose the game.\n\nGoal: only run coal when wind, sun and storage are not enough. A new coal plant can bridge a shortage, but it costs budget.",
+);
+const ecoLo = Math.round(Config.ECO_LOW * 100);
+const ecoHi = Math.round(Config.ECO_HIGH * 100);
+const [ch0, ch1, ch2] = [Config.ECO_CHOICES[0], Config.ECO_CHOICES[1], Config.ECO_CHOICES[2]];
+export const TIP_ECO = L(
+  `Ökostrom-Anteil heute: so viel des heute gelieferten Stroms kam aus Wind, Sonne und Speichern.\n\nDie hellen Striche zeigen den Korridor (${ecoLo}–${ecoHi} %). Wie der Tag endet, bestimmt die Wahl am Abend:\n· unter ${ecoLo} %: nur ${ch0} Verbesserungen\n· ${ecoLo}–${ecoHi} %: ${ch1} Verbesserungen\n· über ${ecoHi} %: ${ch2} Verbesserungen und doppelter Nachschub\n\nTag 1 zählt noch nicht.`,
+  `Green power share today: how much of the power delivered today came from wind, sun and storage.\n\nThe light marks show the corridor (${ecoLo}–${ecoHi} %). How the day ends decides the evening choice:\n· below ${ecoLo} %: only ${ch0} upgrades\n· ${ecoLo}–${ecoHi} %: ${ch1} upgrades\n· above ${ecoHi} %: ${ch2} upgrades and double supplies\n\nDay 1 does not count yet.`,
+);
+export const KEY_HINT = L(
+  "Esc: zurück zum Auswählen · Z: zurück\nRechtsklick: abreißen\nLeertaste: Pause · Tab: Zahlen",
+  "Esc: back to Select · Z: undo\nRight-click: demolish\nSpace: Pause · Tab: numbers",
+);
 
 /** menu.gd _build_top_bar: [text, tooltip]. */
 export const TOP_TIPS = {
-  feedback: "Fehler, Ideen, Balancing an das Team schicken (pausiert das Spiel)",
-  credits: "Schriften, Klänge, Engine",
-  menu: "Speichern, neues Spiel, Ton (pausiert das Spiel)",
-  fullscreen: "Ganzer Bildschirm (nochmal tippen: zurück)",
+  feedback: L("Fehler, Ideen, Balancing an das Team schicken (pausiert das Spiel)", "Send bugs, ideas, balancing to the team (pauses the game)"),
+  credits: L("Schriften, Klänge, Engine", "Fonts, sounds, engine"),
+  menu: L("Speichern, neues Spiel, Ton (pausiert das Spiel)", "Save, new game, sound (pauses the game)"),
+  fullscreen: L("Ganzer Bildschirm (nochmal tippen: zurück)", "Full screen (tap again: back)"),
 } as const;

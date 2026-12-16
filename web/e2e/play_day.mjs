@@ -34,7 +34,8 @@ async function nodePos(page, name) {
 }
 
 const browser = await chromium.launch({ channel: "chrome", headless: process.env.HEADED !== "1" });
-const page = await browser.newPage({ viewport: { width: 1280, height: 720 } });
+// German browser: these checks read the German texts (English is checked in e2e/english.mjs).
+const page = await browser.newPage({ viewport: { width: 1280, height: 720 }, locale: "de-DE" });
 const errors = [];
 page.on("console", (m) => m.type() === "error" && errors.push(m.text()));
 page.on("pageerror", (e) => errors.push(String(e)));

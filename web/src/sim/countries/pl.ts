@@ -3,14 +3,18 @@
 // run the country at the start; the rule (Kohleausstieg) is about shutting
 // them down: less CO₂ budget, double Strukturhilfe per plant.
 import { Kind, LineSize } from "../config";
+import { L, addPlaceNames } from "../../i18n";
 import type { Country } from "./types";
 
 export const PL: Country = {
   id: "pl",
-  name: "Polen",
+  name: L("Polen", "Poland"),
   rule: "coalexit",
-  ruleTitle: "Kohleausstieg",
-  blurb: "Fünf alte Kohlekraftwerke, wenig CO₂-Budget: Wind von der Ostsee, Sonne im Südosten, dann abschalten.",
+  ruleTitle: L("Kohleausstieg", "Coal phase-out"),
+  blurb: L(
+    "Fünf alte Kohlekraftwerke, wenig CO₂-Budget: Wind von der Ostsee, Sonne im Südosten, dann abschalten.",
+    "Five old coal plants, a small CO₂ budget: wind from the Baltic, sun in the southeast, then shut them down.",
+  ),
   proj: { lon0: 14.1, lat0: 54.85, k: 92.0, cosLat: 0.617, originX: 350, originY: 162 },
   // Rough outline, clockwise from Świnoujście (Hel peninsula and the lagoons left out).
   outline: [
@@ -106,3 +110,16 @@ export const PL: Country = {
   // Coal country: one Kohlekraftwerk more, less green, one small line more.
   balance: { startInventory: { coal: 1, wind: -1, solar: -1, line_small: 1 } },
 };
+
+// English names for the German zone, region and place names on the map.
+addPlaceNames({
+  "Karpaten": "Carpathians",
+  "Tatra": "Tatras",
+  "Sudeten": "Sudetes",
+  "Ostsee offshore": "Baltic offshore",
+  "Küste Pommern": "Pomeranian coast",
+  "Großpolen": "Greater Poland",
+  "Warszawa": "Warsaw",
+  "Śląsk": "Silesia",
+  "Trójmiasto": "Tricity",
+});

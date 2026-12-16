@@ -9,6 +9,7 @@
 // the root's <main> (the slot before it may be empty, never removed).
 import { useState } from "preact/hooks";
 import type { GameApi } from "../game/api";
+import { L } from "../i18n";
 import { BalanceBar } from "./balance_bar";
 import { useLayout } from "./layout";
 import { LeftPanel } from "./left_panel";
@@ -42,9 +43,11 @@ export function App({ game, refresh, fullscreen, helpOpen = false }: AppProps) {
       <main class="ew-center">
         {landscape ? null : bar}
         <div class="ew-stage">
-          <canvas aria-label="Karte" />
+          <canvas aria-label={L("Karte", "Map")} />
           <MedalBanner medal={game.medal} />
-          {portrait && <Toasts toasts={game.toasts} latestOnly />}
+          {game.moving !== -1 && <MoveBanner game={game} touch={!desktop} />}
+          {/* While moving, the banner takes the toast's place at the top. */}
+          {portrait && game.moving === -1 && <Toasts toasts={game.toasts} latestOnly />}
           {portrait && <InfoSheet game={game} />}
         </div>
       </main>
@@ -65,6 +68,28 @@ export function App({ game, refresh, fullscreen, helpOpen = false }: AppProps) {
       </aside>
       {!desktop && game.statsOpen && game.sim !== null && <StatsSheet game={game} refresh={refresh} />}
       <Overlays game={game} phone={!desktop} fullscreen={fullscreen} />
+    </div>
+  );
+}
+
+/** While a piece is being moved: what to do now, in words (Henrik: moving
+ * by the card's button alone was hard to understand). */
+function MoveBanner({ game, touch }: { game: GameApi; touch: boolean }) {
+  const name = game.movingName;
+  return (
+    <div class="move-banner" role="status">
+      <span>
+        {game.moveDrag
+          ? L(`${name}: zum neuen Platz ziehen, dort loslassen`, `${name}: drag to the new spot, let go there`)
+          : touch
+            ? L(`${name} verschieben: tippe auf den neuen Platz`, `Move ${name}: tap the new spot`)
+            : L(`${name} verschieben: klicke auf den neuen Platz`, `Move ${name}: click the new spot`)}
+      </span>
+      {!game.moveDrag && (
+        <button class="btn" onClick={() => game.cancelMove()}>
+          {L("Abbrechen", "Cancel")}
+        </button>
+      )}
     </div>
   );
 }

@@ -2,6 +2,7 @@
 // show_end; menu.gd _show_menu, show_achievements, show_credits;
 // feedback.gd open). Every button calls the game; the game decides what
 // comes next (GameApi.overlay).
+import { L, lang, switchLang } from "../i18n";
 import type { ComponentChildren } from "preact";
 import { useEffect, useRef, useState } from "preact/hooks";
 import * as Config from "../sim/config";
@@ -64,7 +65,7 @@ function Pick(props: { title: string; text: string; onClick: () => void; on?: bo
   );
 }
 
-function BackButton({ onClick, label = "Zurück" }: { onClick: () => void; label?: string }) {
+function BackButton({ onClick, label = L("Zurück", "Back") }: { onClick: () => void; label?: string }) {
   return (
     <button class="btn big" onClick={onClick}>
       {label}
@@ -72,10 +73,20 @@ function BackButton({ onClick, label = "Zurück" }: { onClick: () => void; label
   );
 }
 
+/** DE / EN: stores the choice and reloads (the game is saved first). */
+function LangButton({ game }: { game: GameApi }) {
+  const other = lang() === "de" ? "en" : "de";
+  return (
+    <button class="btn big" lang={other} data-tip={other === "en" ? "Switch to English" : "Auf Deutsch umschalten"} onClick={() => switchLang(other, () => { if (game.sim !== null) game.saveNow(); })}>
+      {other === "en" ? "English" : "Deutsch"}
+    </button>
+  );
+}
+
 function SoundButton({ game }: { game: GameApi }) {
   return (
     <button class="btn big" onClick={() => game.setSound(!game.settings.sound)}>
-      {game.settings.sound ? "Ton: an" : "Ton: aus"}
+      {game.settings.sound ? L("Ton: an", "Sound: on") : L("Ton: aus", "Sound: off")}
     </button>
   );
 }
@@ -90,12 +101,15 @@ function StartSheet({ game, o, phone }: { game: GameApi; o: Extract<Overlay, { k
     <Sheet
       title="Energiewende"
       width={w}
-      body={
+      body={L(
         "Versorge ein Land eine Woche lang mit Strom. Neue Städte und Industrie tauchen auf, " +
-        "Trassen haben begrenzte Kapazität, Kohle verbraucht das CO₂-Budget. Jedes Land hat seine eigene Regel.\n\n" +
-        "Wähle ein Land:"
-      }>
-      {o.canContinue && <Pick title="Weiterspielen" text={o.saveText} onClick={() => game.continueGame()} minHeight={62} />}
+          "Trassen haben begrenzte Kapazität, Kohle verbraucht das CO₂-Budget. Jedes Land hat seine eigene Regel.\n\n" +
+          "Wähle ein Land:",
+        "Keep a country powered for one week. New cities and industry pop up, " +
+          "lines have limited capacity, coal eats into the CO₂ budget. Every country has its own rule.\n\n" +
+          "Pick a country:",
+      )}>
+      {o.canContinue && <Pick title={L("Weiterspielen", "Continue")} text={o.saveText} onClick={() => game.continueGame()} minHeight={62} />}
       <div class="country-grid">
         {COUNTRIES.map((c) => {
           const best = game.highscores?.(c.id)[0];
@@ -104,7 +118,7 @@ function StartSheet({ game, o, phone }: { game: GameApi; o: Extract<Overlay, { k
               <span class="country-top">
                 <strong>{c.name}</strong>
                 {/* Nothing before a first record: a "neu" here was mistaken for "Was ist neu". */}
-                {best !== undefined && <span class="country-best">Bestwert {best.score}</span>}
+                {best !== undefined && <span class="country-best">{L("Bestwert", "Best")} {best.score}</span>}
               </span>
               <span class="country-rule">{c.ruleTitle}</span>
               <span class="country-blurb">{c.blurb}</span>
@@ -114,16 +128,22 @@ function StartSheet({ game, o, phone }: { game: GameApi; o: Extract<Overlay, { k
       </div>
       <p class="ov-small">
         {phone
-          ? "Ziehen von Punkt zu Punkt baut eine Trasse. Lange drücken reißt ab. Lange drücken auf ein Kohlekraftwerk schaltet es ab."
-          : "Ziehen von Punkt zu Punkt baut eine Trasse. Rechtsklick reißt ab. Rechtsklick auf ein Kohlekraftwerk schaltet es ab."}
+          ? L(
+              "Ziehen von Punkt zu Punkt baut eine Trasse. Lange drücken reißt ab. Lange drücken auf ein Kohlekraftwerk schaltet es ab.",
+              "Drag from point to point to build a line. Long-press to demolish. Long-press a coal plant to shut it down.",
+            )
+          : L(
+              "Ziehen von Punkt zu Punkt baut eine Trasse. Rechtsklick reißt ab. Rechtsklick auf ein Kohlekraftwerk schaltet es ab.",
+              "Drag from point to point to build a line. Right-click to demolish. Right-click a coal plant to shut it down.",
+            )}
       </p>
       <div class="ov-row">
         {inGame && <BackButton onClick={() => game.escape()} />}
         <button class="btn big" onClick={() => game.showOverlay({ kind: "highscores", back: "start" })}>
-          Bestenliste
+          {L("Bestenliste", "Leaderboard")}
         </button>
         <button class="btn big" onClick={() => game.showOverlay({ kind: "news", back: "start", entries: NEWS.slice(0, 1) })}>
-          Was ist neu?
+          {L("Was ist neu?", "What’s new")}
         </button>
         <button class="btn big" onClick={() => game.showOverlay({ kind: "credits", back: "start" })}>
           Credits
@@ -132,8 +152,9 @@ function StartSheet({ game, o, phone }: { game: GameApi; o: Extract<Overlay, { k
           Feedback
         </button>
         <SoundButton game={game} />
+        <LangButton game={game} />
       </div>
-      {!game.ownsSave && <p class="ov-small danger">Das Spiel ist in einem anderen Tab offen: dieser Tab speichert nicht.</p>}
+      {!game.ownsSave && <p class="ov-small danger">{L("Das Spiel ist in einem anderen Tab offen: dieser Tab speichert nicht.", "The game is open in another tab: this tab doesn't save.")}</p>}
     </Sheet>
   );
 }
@@ -142,10 +163,10 @@ function StartSheet({ game, o, phone }: { game: GameApi; o: Extract<Overlay, { k
 
 /** Title of the save card after a click (menu.gd _save_pressed). */
 export function saveTitle(r: ReturnType<GameApi["saveNow"]> | null): string {
-  if (r === null) return "Speichern";
-  if (r === "failed") return "Speichern fehlgeschlagen";
-  if (r === "not_owner") return "Nicht gespeichert: anderer Tab";
-  return "Gespeichert";
+  if (r === null) return L("Speichern", "Save");
+  if (r === "failed") return L("Speichern fehlgeschlagen", "Saving failed");
+  if (r === "not_owner") return L("Nicht gespeichert: anderer Tab", "Not saved: other tab");
+  return L("Gespeichert", "Saved");
 }
 
 function toggleFullscreen(): void {
@@ -159,29 +180,33 @@ function MenuSheet({ game, phone, fullscreen }: { game: GameApi; phone: boolean;
   const [saved, setSaved] = useState<ReturnType<GameApi["saveNow"]> | null>(null);
   const sim = game.sim;
   return (
-    <Sheet title="Energiewende" body={sim !== null ? "Das Spiel ist pausiert." : "Versorge ein Land eine Woche lang mit Strom."} width={440}>
-      {sim !== null && <Pick title="Weiterspielen" text="Zurück zum Spiel" onClick={() => game.resume()} minHeight={62} />}
-      {sim !== null && <Pick title={saveTitle(saved)} text="Sichert den Spielstand (auch automatisch alle 2 s)" onClick={() => setSaved(game.saveNow())} minHeight={62} />}
+    <Sheet title="Energiewende" body={sim !== null ? L("Das Spiel ist pausiert.", "The game is paused.") : L("Versorge ein Land eine Woche lang mit Strom.", "Keep a country powered for one week.")} width={440}>
+      {sim !== null && <Pick title={L("Weiterspielen", "Continue")} text={L("Zurück zum Spiel", "Back to the game")} onClick={() => game.resume()} minHeight={62} />}
+      {sim !== null && <Pick title={saveTitle(saved)} text={L("Sichert den Spielstand (auch automatisch alle 2 s)", "Saves your game (also automatically every 2 s)")} onClick={() => setSaved(game.saveNow())} minHeight={62} />}
       {sim !== null && (
-        <Pick title="Erfolge" text={`${sim.achieved.length} von ${Config.ACHIEVEMENTS.length} erreicht${game.unseenAchievements() > 0 ? ` · ${game.unseenAchievements()} neu` : ""}`} onClick={() => game.showOverlay({ kind: "achievements", back: "menu" })} minHeight={62} />
+        <Pick title={L("Erfolge", "Achievements")} text={L(`${sim.achieved.length} von ${Config.ACHIEVEMENTS.length} erreicht${game.unseenAchievements() > 0 ? ` · ${game.unseenAchievements()} neu` : ""}`, `${sim.achieved.length} of ${Config.ACHIEVEMENTS.length} reached${game.unseenAchievements() > 0 ? ` · ${game.unseenAchievements()} new` : ""}`)} onClick={() => game.showOverlay({ kind: "achievements", back: "menu" })} minHeight={62} />
       )}
-      <Pick title="Bestenliste" text="Deine besten Spiele mit Punkten" onClick={() => game.showOverlay({ kind: "highscores", back: "menu" })} minHeight={62} />
-      <Pick title="Neues Spiel" text="Land wählen und neu anfangen" onClick={() => game.showOverlay({ kind: "start", canContinue: false, saveText: "" })} minHeight={62} />
-      <Pick title="Was ist neu" text={`Das letzte Update: ${NEWS[0].date}`} onClick={() => game.showOverlay({ kind: "news", back: "menu", entries: NEWS.slice(0, 1) })} minHeight={62} />
-      <Pick title="Credits" text="Schriften, Klänge, Bibliotheken" onClick={() => game.showOverlay({ kind: "credits", back: "menu" })} minHeight={62} />
-      {phone && <Pick title="Feedback" text="Fehler, Ideen, Balancing an das Team schicken" onClick={() => game.showOverlay({ kind: "feedback", back: "menu" })} minHeight={62} />}
+      <Pick title={L("Bestenliste", "Leaderboard")} text={L("Deine besten Spiele mit Punkten", "Your best games with points")} onClick={() => game.showOverlay({ kind: "highscores", back: "menu" })} minHeight={62} />
+      <Pick title={L("Neues Spiel", "New game")} text={L("Land wählen und neu anfangen", "Pick a country and start over")} onClick={() => game.showOverlay({ kind: "start", canContinue: false, saveText: "" })} minHeight={62} />
+      <Pick title={L("Was ist neu", "What's new")} text={L(`Das letzte Update: ${NEWS[0].date}`, `Latest update: ${NEWS[0].date}`)} onClick={() => game.showOverlay({ kind: "news", back: "menu", entries: NEWS.slice(0, 1) })} minHeight={62} />
+      <Pick title="Credits" text={L("Schriften, Klänge, Bibliotheken", "Fonts, sounds, libraries")} onClick={() => game.showOverlay({ kind: "credits", back: "menu" })} minHeight={62} />
+      {phone && <Pick title="Feedback" text={L("Fehler, Ideen, Balancing an das Team schicken", "Send bugs, ideas, balancing to the team")} onClick={() => game.showOverlay({ kind: "feedback", back: "menu" })} minHeight={62} />}
       {phone && fullscreen ? (
         <div class="ov-row">
           <SoundButton game={game} />
+          <LangButton game={game} />
           <button class="btn big" onClick={toggleFullscreen}>
-            Vollbild
+            {L("Vollbild", "Fullscreen")}
           </button>
         </div>
       ) : (
-        <SoundButton game={game} />
+        <div class="ov-row">
+          <SoundButton game={game} />
+          <LangButton game={game} />
+        </div>
       )}
-      {!game.ownsSave && <p class="ov-small danger">Das Spiel ist in einem anderen Tab offen: dieser Tab speichert nicht.</p>}
-      {storageBlocked(game) && <p class="ov-small danger">Hinweis: Der Browser erlaubt hier kein dauerhaftes Speichern (privates Fenster?).</p>}
+      {!game.ownsSave && <p class="ov-small danger">{L("Das Spiel ist in einem anderen Tab offen: dieser Tab speichert nicht.", "The game is open in another tab: this tab doesn't save.")}</p>}
+      {storageBlocked(game) && <p class="ov-small danger">{L("Hinweis: Der Browser erlaubt hier kein dauerhaftes Speichern (privates Fenster?).", "Note: this browser won't save anything permanently here (private window?).")}</p>}
     </Sheet>
   );
 }
@@ -200,10 +225,10 @@ function UpgradeSheet({ game, finishedDay }: { game: GameApi; finishedDay: numbe
   if (sim === null) return null;
   if (game.peeking) {
     return (
-      <div class="peek-bar" role="region" aria-label="Abendkarte eingeklappt">
-        <span>Tag {finishedDay} geschafft · Karte ansehen, dann wählen</span>
+      <div class="peek-bar" role="region" aria-label={L("Abendkarte eingeklappt", "Evening card folded away")}>
+        <span>{L(`Tag ${finishedDay} geschafft · Karte ansehen, dann wählen`, `Day ${finishedDay} done · view the map, then pick`)}</span>
         <button class="btn big on" onClick={() => game.peek(false)}>
-          Upgrades zeigen
+          {L("Upgrades zeigen", "Show upgrades")}
         </button>
       </div>
     );
@@ -212,7 +237,7 @@ function UpgradeSheet({ game, finishedDay }: { game: GameApi; finishedDay: numbe
   const heads = upgradeHeads(finishedDay, sim.ecoTier);
   const sections = [sim.supplyChoices, sim.upgradeChoices];
   return (
-    <Sheet title={`Tag ${finishedDay} geschafft`} body="Wähle Nachschub und eine Verbesserung für morgen." width={w}>
+    <Sheet title={L(`Tag ${finishedDay} geschafft`, `Day ${finishedDay} done`)} body={L("Wähle Nachschub und eine Verbesserung für morgen.", "Pick supplies and an upgrade for tomorrow.")} width={w}>
       <p class="ov-body" style={{ color: ecoSummaryColor(finishedDay, sim.ecoTier) }}>
         {ecoSummary(finishedDay, sim.ecoShare, sim.ecoTier, sim.ecoCo2)}
       </p>
@@ -229,11 +254,11 @@ function UpgradeSheet({ game, finishedDay }: { game: GameApi; finishedDay: numbe
         </div>
       ))}
       <div class="ov-row">
-        <button class="btn big" onClick={() => game.peek(true)} data-tip="Die Karte zeigen, ohne zu wählen. Danach holt „Upgrades zeigen“ (oder Esc) diese Karte zurück.">
-          Karte ansehen
+        <button class="btn big" onClick={() => game.peek(true)} data-tip={L("Die Karte zeigen, ohne zu wählen. Danach holt „Upgrades zeigen“ (oder Esc) diese Karte zurück.", "Look at the map without picking. Then “Show upgrades” (or Esc) brings this card back.")}>
+          {L("Karte ansehen", "View map")}
         </button>
         <button class="btn big" disabled={picked[0] === -1 || picked[1] === -1} onClick={() => game.chooseUpgrade(picked[1], picked[0])}>
-          Weiter
+          {L("Weiter", "Next")}
         </button>
       </div>
     </Sheet>
@@ -247,10 +272,10 @@ function ConfirmSheet({ game, o }: { game: GameApi; o: Extract<Overlay, { kind: 
     <Sheet title={o.title} body={o.body} width={460}>
       <div class="ov-row">
         <button class="btn big" onClick={() => game.confirm(false)}>
-          Abbrechen
+          {L("Abbrechen", "Cancel")}
         </button>
         <button class="btn big" onClick={() => game.confirm(true)}>
-          Ja, abschalten
+          {L("Ja, abschalten", "Yes, shut down")}
         </button>
       </div>
     </Sheet>
@@ -259,7 +284,7 @@ function ConfirmSheet({ game, o }: { game: GameApi; o: Extract<Overlay, { kind: 
 
 /** "12.12.", the day reached: one row of the highscore table. */
 function HighscoreTable({ list, mark }: { list: readonly HighscoreEntry[]; mark?: string }) {
-  if (list.length === 0) return <p class="ov-small">Noch keine Einträge. Spiel eine Woche, dann steht hier dein Ergebnis.</p>;
+  if (list.length === 0) return <p class="ov-small">{L("Noch keine Einträge. Spiel eine Woche, dann steht hier dein Ergebnis.", "No entries yet. Play a week and your result shows up here.")}</p>;
   return (
     <ol class="hs-list">
       {list.map((e, i) => (
@@ -267,8 +292,8 @@ function HighscoreTable({ list, mark }: { list: readonly HighscoreEntry[]; mark?
           <span class="hs-rank">{i + 1}.</span>
           <span class="hs-score">{e.score}</span>
           <span class="hs-meta">
-            {e.won ? "Woche geschafft" : `bis Tag ${e.day}`} ·{" "}
-            {new Date(e.at).toLocaleDateString("de-DE", { day: "2-digit", month: "2-digit" })}
+            {e.won ? L("Woche geschafft", "Week done") : L(`bis Tag ${e.day}`, `to day ${e.day}`)} ·{" "}
+            {new Date(e.at).toLocaleDateString(lang() === "en" ? "en-GB" : "de-DE", { day: "2-digit", month: "2-digit" })}
           </span>
         </li>
       ))}
@@ -280,12 +305,18 @@ function HighscoreTable({ list, mark }: { list: readonly HighscoreEntry[]; mark?
 function ScoreBox({ o }: { o: Extract<Overlay, { kind: "end" }> }) {
   const s = o.score;
   const r = o.record;
-  const place = !r.saved ? "Nicht gespeichert: der Browser erlaubt hier kein Speichern." : r.rank === 1 ? "Neuer Rekord!" : r.rank > 0 ? `Platz ${r.rank} in deiner Bestenliste` : "Nicht unter deinen besten 10";
+  const place = !r.saved
+    ? L("Nicht gespeichert: der Browser erlaubt hier kein Speichern.", "Not saved: this browser won't save here.")
+    : r.rank === 1
+      ? L("Neuer Rekord!", "New record!")
+      : r.rank > 0
+        ? L(`Platz ${r.rank} in deiner Bestenliste`, `#${r.rank} on your leaderboard`)
+        : L("Nicht unter deinen besten 10", "Not in your top 10");
   return (
     <div class="score-box">
       <div class="score-top">
         <span class="score-total">{s.total}</span>
-        <span class="score-of">von 100</span>
+        <span class="score-of">{L("von 100", "of 100")}</span>
         <span class="score-label">{s.label}</span>
       </div>
       <div class="score-parts">
@@ -304,7 +335,11 @@ function ScoreBox({ o }: { o: Extract<Overlay, { kind: "end" }> }) {
           </div>
         ))}
       </div>
-      {s.lasted < 1 && <p class="ov-small">Spiel vor Ende der Woche vorbei: alle Teile zählen nur zu {Math.round(s.lasted * 100)} %.</p>}
+      {s.lasted < 1 && (
+        <p class="ov-small">
+          {L(`Spiel vor Ende der Woche vorbei: alle Teile zählen nur zu ${Math.round(s.lasted * 100)} %.`, `Game over before the week was done: every part counts only ${Math.round(s.lasted * 100)} %.`)}
+        </p>
+      )}
       <p class={r.rank === 1 ? "score-place best" : "score-place"}>{place}</p>
     </div>
   );
@@ -312,15 +347,15 @@ function ScoreBox({ o }: { o: Extract<Overlay, { kind: "end" }> }) {
 
 function EndSheet({ game, o }: { game: GameApi; o: Extract<Overlay, { kind: "end" }> }) {
   return (
-    <Sheet title={`${o.won ? "Woche geschafft!" : "Spiel vorbei"} · ${countryById(game.sim?.country ?? "de")?.name ?? ""}`} body={`${o.reason}\n\n${o.stats}`} width={520}>
+    <Sheet title={`${o.won ? L("Woche geschafft!", "Week done!") : L("Spiel vorbei", "Game over")} · ${countryById(game.sim?.country ?? "de")?.name ?? ""}`} body={`${o.reason}\n\n${o.stats}`} width={520}>
       <ScoreBox o={o} />
       {/* Top three only: with five rows the sheet was taller than a 720 px laptop screen. */}
       {o.record.list.length > 1 && <HighscoreTable list={o.record.list.slice(0, 3)} mark={o.record.rank > 0 ? o.record.list[o.record.rank - 1].id : undefined} />}
       <div class="ov-row picks">
-        <Pick title="Nochmal" text={countryById(game.sim?.country ?? "de")?.name ?? ""} onClick={() => game.startGame(Config.Mode.TOKENS, undefined, game.sim?.country)} minHeight={64} />
-        <Pick title="Anderes Land" text="Zur Länderauswahl" onClick={() => game.showOverlay({ kind: "start", canContinue: false, saveText: "" })} minHeight={64} />
+        <Pick title={L("Nochmal", "Play again")} text={countryById(game.sim?.country ?? "de")?.name ?? ""} onClick={() => game.startGame(Config.Mode.TOKENS, undefined, game.sim?.country)} minHeight={64} />
+        <Pick title={L("Anderes Land", "Other country")} text={L("Zur Länderauswahl", "To the country list")} onClick={() => game.showOverlay({ kind: "start", canContinue: false, saveText: "" })} minHeight={64} />
       </div>
-      <Pick title="Wie war's?" text="Feedback an das Team schicken" onClick={() => game.showOverlay({ kind: "feedback", back: "end" })} minHeight={56} />
+      <Pick title={L("Wie war's?", "How was it?")} text={L("Feedback an das Team schicken", "Send feedback to the team")} onClick={() => game.showOverlay({ kind: "feedback", back: "end" })} minHeight={56} />
     </Sheet>
   );
 }
@@ -331,7 +366,7 @@ function HighscoresSheet({ game }: { game: GameApi }) {
   const [country, setCountry] = useState(game.sim?.country ?? game.settings.country);
   const list = game.highscores?.(country) ?? [];
   return (
-    <Sheet title="Bestenliste" body="Deine besten 10 Spiele pro Land in diesem Browser, 0 bis 100 Punkte." width={520}>
+    <Sheet title={L("Bestenliste", "Leaderboard")} body={L("Deine besten 10 Spiele pro Land in diesem Browser, 0 bis 100 Punkte.", "Your 10 best games per country in this browser, 0 to 100 points.")} width={520}>
       <div class="hs-tabs" role="tablist">
         {COUNTRIES.map((c) => (
           <button key={c.id} role="tab" aria-selected={c.id === country} class={c.id === country ? "btn hs-tab on" : "btn hs-tab"} onClick={() => setCountry(c.id)}>
@@ -350,7 +385,13 @@ function AchievementsSheet({ game }: { game: GameApi }) {
   const done = families.reduce((n, f) => n + f.steps.filter((st) => st.done).length, 0);
   const all = families.reduce((n, f) => n + f.steps.length, 0);
   return (
-    <Sheet title="Erfolge" body={`${done} von ${all} geschafft. Jede Reihe hat Bronze, Silber und Gold; jede Stufe zählt einmal pro Spiel und bringt sofort eine Belohnung.`} width={560}>
+    <Sheet
+      title={L("Erfolge", "Achievements")}
+      body={L(
+        `${done} von ${all} geschafft. Jede Reihe hat Bronze, Silber und Gold; jede Stufe zählt einmal pro Spiel und bringt sofort eine Belohnung.`,
+        `${done} of ${all} done. Every row has bronze, silver and gold; each tier counts once per game and gives a reward right away.`,
+      )}
+      width={560}>
       <div class="badge-grid">
         {families.map((f) => {
           const next = f.steps.find((st) => !st.done);
@@ -360,7 +401,7 @@ function AchievementsSheet({ game }: { game: GameApi }) {
               <div class="badge-main">
                 <div class="ach-top">
                   <h4>{f.title}</h4>
-                  <span class="badge-steps" aria-label={`${Config.TIER_NAMES[f.reached] ?? "noch keine Stufe"}`}>
+                  <span class="badge-steps" aria-label={`${Config.TIER_NAMES[f.reached] ?? L("noch keine Stufe", "no tier yet")}`}>
                     {f.steps.map((st) => (
                       <span key={st.id} class={`badge-dot t${st.tier}${st.done ? " on" : ""}`} title={`${Config.TIER_NAMES[st.tier]}: ${st.text} (${st.reward})`} />
                     ))}
@@ -375,11 +416,12 @@ function AchievementsSheet({ game }: { game: GameApi }) {
                       <div style={{ width: `${Math.round(next.progress * 100)}%` }} />
                     </div>
                     <div class="ach-reward">
-                      {next.progressText !== "" ? `${next.progressText} · ` : ""}Belohnung: {next.reward}
+                      {next.progressText !== "" ? `${next.progressText} · ` : ""}
+                      {L("Belohnung:", "Reward:")} {next.reward}
                     </div>
                   </>
                 ) : (
-                  <div class="ach-reward">Gold geschafft! Alle drei Stufen.</div>
+                  <div class="ach-reward">{L("Gold geschafft! Alle drei Stufen.", "Gold reached! All three tiers.")}</div>
                 )}
               </div>
             </div>
@@ -393,7 +435,7 @@ function AchievementsSheet({ game }: { game: GameApi }) {
 
 function NewsSheet({ game, entries }: { game: GameApi; entries: readonly NewsEntry[] }) {
   return (
-    <Sheet title="Was ist neu" width={520}>
+    <Sheet title={L("Was ist neu", "What's new")} width={520}>
       {entries.map((e) => (
         <div key={e.id} class="news-entry">
           <div class="section-head">{e.date.toUpperCase()}</div>
@@ -407,7 +449,7 @@ function NewsSheet({ game, entries }: { game: GameApi; entries: readonly NewsEnt
       ))}
       <div class="ov-row">
         <button class="btn big on" onClick={() => game.escape()}>
-          Los geht's
+          {L("Los geht's", "Let's go")}
         </button>
       </div>
     </Sheet>
@@ -495,7 +537,7 @@ function FeedbackSheet({ game }: { game: GameApi }) {
       <div class="ov-row">
         <BackButton onClick={() => game.escape()} />
         <button class="btn big" disabled={status.kind === "sending" || blocker !== ""} onClick={send}>
-          Senden
+          {L("Senden", "Send")}
         </button>
       </div>
     </Sheet>

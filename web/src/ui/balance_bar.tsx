@@ -5,6 +5,7 @@
 // wrapping onto a second line when needed; no title, no zone labels.
 import { useEffect, useRef, useState } from "preact/hooks";
 import type { Sim } from "../sim/sim";
+import { L } from "../i18n";
 import { type BalanceValues, HELP_LINES, TIP_DEMAND, TIP_HELP, TIP_UNUSED, balanceValues, tipGeneral, title, status } from "../game/balance";
 import { layoutBalance } from "./balance_layout";
 import { measureText } from "./measure";
@@ -42,17 +43,17 @@ export function BalanceBar({ sim, helpOpen, setHelpOpen, compact = false, onShow
   const st = status(v, short);
   // "Zeigen": select the place that lacks most power (again: the next one).
   const showButton = short.length > 0 && onShow !== undefined && (
-    <button class="bb-show" data-tip={short.length > 1 ? "Zeigt die Orte nacheinander" : "Zeigt den Ort auf der Karte"}
+    <button class="bb-show" data-tip={short.length > 1 ? L("Zeigt die Orte nacheinander", "Shows the places one by one") : L("Zeigt den Ort auf der Karte", "Shows the place on the map")}
       onClick={(e) => {
         e.stopPropagation();
         onShow();
       }}>
-      Zeigen ›
+      {L("Zeigen ›", "Show ›")}
     </button>
   );
   const lay = layoutBalance(v, width, measureText);
   const helpButton = (
-    <button class={helpOpen ? "bb-help on" : "bb-help"} data-tip={helpOpen ? "" : TIP_HELP} aria-label="Hilfe zur Leiste" aria-expanded={helpOpen}
+    <button class={helpOpen ? "bb-help on" : "bb-help"} data-tip={helpOpen ? "" : TIP_HELP} aria-label={L("Hilfe zur Leiste", "Help for the bar")} aria-expanded={helpOpen}
       onClick={(e) => {
         e.stopPropagation();
         setHelpOpen(!helpOpen);
@@ -142,7 +143,7 @@ export function BalanceBar({ sim, helpOpen, setHelpOpen, compact = false, onShow
         ))}
       </div>
       {stats !== null && (
-        <div class="bb-stats" data-tip="Die Woche bisher (mehr unter Statistik)">
+        <div class="bb-stats" data-tip={L("Die Woche bisher (mehr unter Statistik)", "The week so far (more under Stats)")}>
           {stats.map((r) => (
             <span key={r.title} class={r.alert ? "alert" : undefined}>
               {r.title} <b>{r.value}</b>

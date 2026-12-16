@@ -5,6 +5,7 @@
 // call the same GameApi methods; only the arrangement differs.
 import { useEffect, useLayoutEffect, useRef, useState } from "preact/hooks";
 import * as Config from "../sim/config";
+import { L } from "../i18n";
 import type { GameApi, Tool } from "../game/api";
 import { TOOLS, toolHelp, undoTip, windLevel } from "../game/hud_text";
 import { BUTTON_TIP } from "../game/stats";
@@ -19,17 +20,17 @@ import * as T from "./texts";
 
 /** Short tool names under the icons (the full name is in the tooltip). */
 export const SHORT_TOOL_NAMES: Readonly<Record<Tool, string>> = {
-  select: "Auswahl",
-  line_small: "Trasse",
-  line_big: "HGÜ",
+  select: L("Auswahl", "Select"),
+  line_small: L("Trasse", "Line"),
+  line_big: L("HGÜ", "HVDC"),
   wind: "Wind",
   solar: "Solar",
-  battery: "Speicher",
-  hub: "Umspann.",
-  buerger_pv: "Bürger-PV",
-  coal: "Kohle",
+  battery: L("Speicher", "Storage"),
+  hub: L("Umspann.", "Subst."),
+  buerger_pv: L("Bürger-PV", "Roof PV"),
+  coal: L("Kohle", "Coal"),
   gas: "Gas",
-  demolish: "Abriss",
+  demolish: L("Abriss", "Demolish"),
 };
 
 // --- Status ------------------------------------------------------------------------------
@@ -64,7 +65,7 @@ function WindMini({ game }: { game: GameApi }) {
   const lull = sim !== null ? sim.lullText() : "";
   return (
     <div class="ph-wind" data-tip={lull !== "" ? T.TIP_LULL : T.TIP_WEATHER}>
-      {lull !== "" ? <span class="lull">{lull.replace("Dunkelflaute", "Flaute")}</span> : <span style={{ color: lv.color }}>{`Wind ${roundi(now * 100)} %`}</span>}
+      {lull !== "" ? <span class="lull">{lull.replace(L("Dunkelflaute", "Dark lull"), L("Flaute", "Lull"))}</span> : <span style={{ color: lv.color }}>{`Wind ${roundi(now * 100)} %`}</span>}
       <svg width={48} height={9} viewBox="0 0 48 9" aria-hidden="true">
         {bars.map((v, i) => {
           const h = Math.max(1.5, v * 9);
@@ -108,7 +109,7 @@ function Meters({ game }: { game: GameApi }) {
   return (
     <div class="ph-meters">
       <Meter name="CO₂" share={sim !== null ? sim.co2Share() : 0} color={Config.C_COAL} tip={T.TIP_CO2} />
-      <Meter name="Öko" share={sim !== null ? sim.dayGreenShare() : 0} color={Config.C_GREEN} tip={T.TIP_ECO} corridor />
+      <Meter name={L("Öko", "Green")} share={sim !== null ? sim.dayGreenShare() : 0} color={Config.C_GREEN} tip={T.TIP_ECO} corridor />
     </div>
   );
 }
@@ -117,11 +118,11 @@ function MenuButtons({ game }: { game: GameApi }) {
   const inGame = game.sim !== null;
   return (
     <div class="ph-menu">
-      <button class={game.statsOpen ? "btn icon on" : "btn icon"} disabled={!inGame} data-tip={BUTTON_TIP} aria-label="Statistik" aria-pressed={game.statsOpen}
+      <button class={game.statsOpen ? "btn icon on" : "btn icon"} disabled={!inGame} data-tip={BUTTON_TIP} aria-label={L("Statistik", "Stats")} aria-pressed={game.statsOpen}
         onClick={() => game.setStatsOpen(!game.statsOpen)}>
         <StatsIcon />
       </button>
-      <button class="btn icon" disabled={!inGame} data-tip={T.TOP_TIPS.menu} aria-label="Menü" onClick={() => game.openMenu()}>
+      <button class="btn icon" disabled={!inGame} data-tip={T.TOP_TIPS.menu} aria-label={L("Menü", "Menu")} onClick={() => game.openMenu()}>
         <MenuIcon />
         <UnseenDot n={game.unseenAchievements()} />
       </button>
@@ -187,15 +188,15 @@ export function ToolBar({ game, rail }: { game: GameApi; rail: boolean }) {
           );
         })}
         {/* Play-test 4: 3 small lines for 1 HGÜ; scrolls with the tools. */}
-        <button class="tb-tool tb-trade" data-tip={T.TRADE_TIP} aria-label={`${Config.TRADE_SMALL_FOR_BIG} kleine Trassen gegen 1 HGÜ tauschen`} onClick={() => game.tradeLines()}>
+        <button class="tb-tool tb-trade" data-tip={T.TRADE_TIP} aria-label={L(`${Config.TRADE_SMALL_FOR_BIG} kleine Trassen gegen 1 HGÜ tauschen`, `Trade ${Config.TRADE_SMALL_FOR_BIG} small lines for 1 HVDC`)} onClick={() => game.tradeLines()}>
           <ToolIcon tool="line_big" />
-          <span class="tb-name">Tausch</span>
+          <span class="tb-name">{L("Tausch", "Trade")}</span>
           <span class="tb-badge">{Config.TRADE_SMALL_FOR_BIG}→1</span>
         </button>
       </div>
-      <button class="tb-tool tb-undo" disabled={undoLabel === ""} data-tip={undoTip(undoLabel)} aria-label="Zurück" onClick={() => game.undo()}>
+      <button class="tb-tool tb-undo" disabled={undoLabel === ""} data-tip={undoTip(undoLabel)} aria-label={L("Zurück", "Undo")} onClick={() => game.undo()}>
         <ToolIcon tool="undo" />
-        <span class="tb-name">Zurück</span>
+        <span class="tb-name">{L("Zurück", "Undo")}</span>
       </button>
     </div>
   );
@@ -321,7 +322,7 @@ export function InfoSheet({ game }: { game: GameApi }) {
   }
   return (
     <div class="sheet" ref={sheet} role="region" aria-label={info.title}>
-      <button class="sheet-handle" onClick={() => setOpen(false)} aria-label="Info schließen">
+      <button class="sheet-handle" onClick={() => setOpen(false)} aria-label={L("Info schließen", "Close info")}>
         <span class="sheet-grip" />
         <span class="sheet-x">×</span>
       </button>
@@ -337,11 +338,11 @@ export function InfoSheet({ game }: { game: GameApi }) {
 export function StatsSheet({ game, refresh }: { game: GameApi; refresh: number }) {
   const close = (): void => game.setStatsOpen(false);
   return (
-    <div class="ov phone-stats" role="dialog" aria-modal="true" aria-label="Statistik">
+    <div class="ov phone-stats" role="dialog" aria-modal="true" aria-label={L("Statistik", "Stats")}>
       <div class="ps-head">
-        <h1>Statistik</h1>
+        <h1>{L("Statistik", "Stats")}</h1>
         <button class="btn big" onClick={close}>
-          Schließen
+          {L("Schließen", "Close")}
         </button>
       </div>
       <StatsPanel game={game} refresh={refresh} onPicked={close} />

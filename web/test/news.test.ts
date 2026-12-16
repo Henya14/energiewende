@@ -70,6 +70,7 @@ describe("what's new", () => {
 
   it("ids sort by date, newest first", () => {
     for (let i = 1; i < NEWS.length; i++) expect(NEWS[i - 1].id > NEWS[i].id).toBe(true);
-    for (const e of NEWS) expect(e.id).toMatch(/^\d{4}-\d{2}-\d{2}$/);
+    // A letter after the date marks a second update on the same day ("2026-12-16b").
+    for (const e of NEWS) expect(e.id).toMatch(/^\d{4}-\d{2}-\d{2}[a-z]?$/);
   });
 });

@@ -2,14 +2,18 @@
 // the Rhône valley as the route from Lyon to the south, wind in the north and
 // sun in the south.
 import { Kind, LineSize } from "../config";
+import { L, addPlaceNames } from "../../i18n";
 import type { Country } from "./types";
 
 export const FR: Country = {
   id: "fr",
-  name: "Frankreich",
+  name: L("Frankreich", "France"),
   rule: "nuclear",
-  ruleTitle: "Atomkraft",
-  blurb: "Atomstrom ist sauber, aber träge: Die AKW fahren nur langsam herunter, und jedes hat einen Revisionstag.",
+  ruleTitle: L("Atomkraft", "Nuclear power"),
+  blurb: L(
+    "Atomstrom ist sauber, aber träge: Die AKW fahren nur langsam herunter, und jedes hat einen Revisionstag.",
+    "Nuclear power is clean but sluggish: the plants ramp down only slowly, and each has a maintenance day.",
+  ),
   proj: { lon0: -4.8, lat0: 51.1, k: 66.0, cosLat: 0.686, originX: 339, originY: 108 },
   // Rough outline, clockwise from the Belgian coast at Dunkerque.
   outline: [
@@ -119,3 +123,16 @@ export const FR: Country = {
   // Nuclear instead of coal: no Kohlekraftwerk, one Solarpark more.
   balance: { startInventory: { coal: -1, solar: 1 } },
 };
+
+// English names for the German zone, region and place names on the map.
+addPlaceNames({
+  "Alpen": "Alps",
+  "Pyrenäen": "Pyrenees",
+  "Vogesen": "Vosges",
+  "Ärmelkanal offshore": "Channel offshore",
+  "Bretagne offshore": "Brittany offshore",
+  "Picardie": "Picardy",
+  "Okzitanien": "Occitania",
+  "Seine-Mündung": "Seine estuary",
+  "Nizza": "Nice",
+});

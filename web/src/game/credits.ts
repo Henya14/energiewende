@@ -1,25 +1,30 @@
 // menu.gd CREDITS for the web build: [heading, lines]. The Godot build named
 // the Godot Engine here; the browser build is made with Preact and Vite.
+import { L } from "../i18n";
+
 export interface CreditsSection {
   heading: string;
   lines: readonly string[];
 }
 
 export const CREDITS: readonly CreditsSection[] = [
-  { heading: "Spiel", lines: ["Henrik Élő: Idee, Spieldesign und Programmierung, mit Claude (Anthropic)"] },
+  { heading: L("Spiel", "Game"), lines: [L("Henrik Élő: Idee, Spieldesign und Programmierung, mit Claude (Anthropic)", "Henrik Élő: idea, game design and programming, with Claude (Anthropic)")] },
   {
-    heading: "Schriften",
+    heading: L("Schriften", "Fonts"),
     lines: [
       "Fraunces – The Fraunces Project Authors, SIL Open Font License 1.1 (Google Fonts)",
       "Nunito – The Nunito Project Authors, SIL Open Font License 1.1 (Google Fonts)",
     ],
   },
-  { heading: "Klänge und Musik", lines: ["Alle Geräusche und die Hintergrundmusik werden im Spiel erzeugt (prozedural, keine Aufnahmen)."] },
   {
-    heading: "Bibliotheken",
+    heading: L("Klänge und Musik", "Sound and music"),
+    lines: [L("Alle Geräusche und die Hintergrundmusik werden im Spiel erzeugt (prozedural, keine Aufnahmen).", "All sounds and the background music are generated in the game (procedural, no recordings).")],
+  },
+  {
+    heading: L("Bibliotheken", "Libraries"),
     lines: [
-      "Preact – MIT-Lizenz. © 2015-present Jason Miller",
-      "Vite – MIT-Lizenz. © 2019-present VoidZero Inc. and Vite contributors",
+      L("Preact – MIT-Lizenz. © 2015-present Jason Miller", "Preact – MIT License. © 2015-present Jason Miller"),
+      L("Vite – MIT-Lizenz. © 2019-present VoidZero Inc. and Vite contributors", "Vite – MIT License. © 2019-present VoidZero Inc. and Vite contributors"),
     ],
   },
 ];

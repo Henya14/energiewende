@@ -82,7 +82,7 @@ function finger(cdp) {
 }
 
 const browser = await chromium.launch({ channel: "chrome", headless: process.env.HEADED !== "1" });
-const ctx = await browser.newContext({ viewport: { width: 390, height: 844 }, deviceScaleFactor: 2, isMobile: true, hasTouch: true });
+const ctx = await browser.newContext({ viewport: { width: 390, height: 844 }, deviceScaleFactor: 2, isMobile: true, hasTouch: true, locale: "de-DE" });
 const page = await ctx.newPage();
 const cdp = await ctx.newCDPSession(page);
 const touch = finger(cdp);

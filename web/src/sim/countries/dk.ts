@@ -1,14 +1,18 @@
 // Dänemark: Jütland and the islands, wind everywhere. The rule: over water
 // only HGÜ (rules.ts lineNeedsBig), so the islands start with more big lines.
 import { Kind, LineSize } from "../config";
+import { L, addPlaceNames } from "../../i18n";
 import type { Country } from "./types";
 
 export const DK: Country = {
   id: "dk",
-  name: "Dänemark",
+  name: L("Dänemark", "Denmark"),
   rule: "seacable",
-  ruleTitle: "Seekabel",
-  blurb: "Inseln und viel Wind: über Wasser gehen nur HGÜ-Trassen, offshore weht es am stärksten.",
+  ruleTitle: L("Seekabel", "Subsea cable"),
+  blurb: L(
+    "Inseln und viel Wind: über Wasser gehen nur HGÜ-Trassen, offshore weht es am stärksten.",
+    "Islands and lots of wind: only HVDC lines cross water, and offshore the wind is strongest.",
+  ),
   // Skagen at the top (y 110), Lolland-Falster at the bottom (y ~684).
   proj: { lon0: 8.0, lat0: 57.75, k: 180.0, cosLat: 0.56, originX: 398, originY: 110 },
   // Jütland, clockwise from the west coast at the German border. Vendsyssel
@@ -128,3 +132,12 @@ export const DK: Country = {
   // Islands: 3 HGÜ more for the sea cables. Play-test 4: windy, one Windpark more, one Solarpark less.
   balance: { startInventory: { line_big: 3, wind: 1, solar: -1 }, exportDayGwh: 25 },
 };
+
+// English names for the German zone, region and place names on the map.
+addPlaceNames({
+  "Westjütland": "West Jutland",
+  "Sønderjylland": "South Jutland",
+  "København": "Copenhagen",
+  "Trekantområdet": "Triangle Region",
+  "Nordsjælland": "North Zealand",
+});

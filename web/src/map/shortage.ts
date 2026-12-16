@@ -9,6 +9,7 @@ import { Kind as K } from "../sim/config";
 import { formatFixed } from "../sim/gdmath";
 import type { PowerNode } from "../sim/power_node";
 import type { Sim } from "../sim/sim";
+import { L, placeName } from "../i18n";
 
 export interface Short {
   id: number;
@@ -36,15 +37,20 @@ export function shortPlaces(sim: Sim): Short[] {
 /** "Nürnberg", "Nürnberg und Dresden", "Nürnberg und 2 weiteren". */
 export function placesText(list: readonly Short[]): string {
   if (list.length === 0) return "";
-  if (list.length === 1) return list[0].name;
-  if (list.length === 2) return `${list[0].name} und ${list[1].name}`;
-  return `${list[0].name} und ${list.length - 1} weiteren`;
+  const first = placeName(list[0].name);
+  if (list.length === 1) return first;
+  if (list.length === 2) {
+    const second = placeName(list[1].name);
+    return L(`${first} und ${second}`, `${first} and ${second}`);
+  }
+  const more = list.length - 1;
+  return L(`${first} und ${more} weiteren`, `${first} and ${more} more`);
 }
 
 /** The bar's status when power is missing and the places are known:
  * "−0.4 GW in Nürnberg: Trassen fehlen". `gridProblem` is the balance's
  * diagnosis (power would be there, lines are missing). */
 export function shortStatusText(missing: number, list: readonly Short[], gridProblem: boolean): string {
-  const why = gridProblem ? "Trassen fehlen" : "zu wenig Kraftwerke";
+  const why = gridProblem ? L("Trassen fehlen", "lines missing") : L("zu wenig Kraftwerke", "too few plants");
   return `−${formatFixed(missing, 1)} GW in ${placesText(list)}: ${why}`;
 }

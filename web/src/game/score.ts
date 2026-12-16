@@ -16,6 +16,7 @@
 import * as Config from "../sim/config";
 import { clampf, maxf } from "../sim/gdmath";
 import type { Sim } from "../sim/sim";
+import { L } from "../i18n";
 
 export const WEIGHTS = { green: 35, co2: 20, supply: 20, coal: 10, export: 5, week: 10 } as const;
 /** Unserved share at which the supply part is zero: 5 % of the power missing. */
@@ -71,11 +72,11 @@ export function exportShare(sim: Sim): number {
 }
 
 export function scoreLabel(total: number): string {
-  if (total >= 92) return "Energiewende-Profi";
-  if (total >= 80) return "Sehr gut";
-  if (total >= 65) return "Gut";
-  if (total >= 45) return "Ausbaufähig";
-  return "Da geht noch was";
+  if (total >= 92) return L("Energiewende-Profi", "Energiewende Pro");
+  if (total >= 80) return L("Sehr gut", "Very good");
+  if (total >= 65) return L("Gut", "Good");
+  if (total >= 45) return L("Ausbaufähig", "Room to grow");
+  return L("Da geht noch was", "Keep going");
 }
 
 /** 0..1 between `zero` (nothing) and `full` (everything). */
@@ -92,13 +93,44 @@ export function score(sim: Sim): Score {
   const asked = sim.totalDelivered + sim.totalUnserved;
   const missing = asked <= 0.01 ? 0.0 : sim.totalUnserved / asked;
   const coalTotal = sim.coalShutdowns + sim.oldCoalLeft();
+  const missingText = missing < 0.0005 ? "0" : L((missing * 100).toFixed(1).replace(".", ","), (missing * 100).toFixed(1));
   const raw: ScorePart[] = [
-    { title: "Ökostrom-Anteil", points: WEIGHTS.green * ramp(green, GREEN_ZERO, GREEN_FULL), max: WEIGHTS.green, hint: `${pct(green)} · Punkte ab ${pct(GREEN_ZERO)}, voll ab ${pct(GREEN_FULL)}` },
-    { title: "CO₂-Budget übrig", points: WEIGHTS.co2 * ramp(left, CO2_LEFT_ZERO, CO2_LEFT_FULL), max: WEIGHTS.co2, hint: `${pct(left)} übrig · voll ab ${pct(CO2_LEFT_FULL)}` },
-    { title: "Versorgung", points: WEIGHTS.supply * supplyShare(sim), max: WEIGHTS.supply, hint: `${missing < 0.0005 ? "0" : (missing * 100).toFixed(1).replace(".", ",")} % fehlte · null Punkte ab ${pct(UNSERVED_FOR_ZERO)}` },
-    { title: "Kohleausstieg", points: WEIGHTS.coal * coalExitShare(sim), max: WEIGHTS.coal, hint: coalTotal === 0 ? "keine alten Kohlekraftwerke" : `${sim.coalShutdowns} von ${coalTotal} alten abgeschaltet` },
-    { title: "Export", points: WEIGHTS.export * exportShare(sim), max: WEIGHTS.export, hint: `${Math.round(sim.totalExport)} GWh · voll ab ${Math.round(Config.EXPORT_DAY_GWH)} GWh am Tag` },
-    { title: "Woche durchgehalten", points: WEIGHTS.week, max: WEIGHTS.week, hint: sim.state === "won" ? "geschafft" : `bis Tag ${Math.min(sim.day(), Config.DAYS_TO_WIN)}` },
+    {
+      title: L("Ökostrom-Anteil", "Green power share"),
+      points: WEIGHTS.green * ramp(green, GREEN_ZERO, GREEN_FULL),
+      max: WEIGHTS.green,
+      hint: L(`${pct(green)} · Punkte ab ${pct(GREEN_ZERO)}, voll ab ${pct(GREEN_FULL)}`, `${pct(green)} · points from ${pct(GREEN_ZERO)}, full from ${pct(GREEN_FULL)}`),
+    },
+    {
+      title: L("CO₂-Budget übrig", "CO₂ budget left"),
+      points: WEIGHTS.co2 * ramp(left, CO2_LEFT_ZERO, CO2_LEFT_FULL),
+      max: WEIGHTS.co2,
+      hint: L(`${pct(left)} übrig · voll ab ${pct(CO2_LEFT_FULL)}`, `${pct(left)} left · full from ${pct(CO2_LEFT_FULL)}`),
+    },
+    {
+      title: L("Versorgung", "Supply"),
+      points: WEIGHTS.supply * supplyShare(sim),
+      max: WEIGHTS.supply,
+      hint: L(`${missingText} % fehlte · null Punkte ab ${pct(UNSERVED_FOR_ZERO)}`, `${missingText} % missing · zero points from ${pct(UNSERVED_FOR_ZERO)}`),
+    },
+    {
+      title: L("Kohleausstieg", "Coal phase-out"),
+      points: WEIGHTS.coal * coalExitShare(sim),
+      max: WEIGHTS.coal,
+      hint: coalTotal === 0 ? L("keine alten Kohlekraftwerke", "no old coal plants") : L(`${sim.coalShutdowns} von ${coalTotal} alten abgeschaltet`, `${sim.coalShutdowns} of ${coalTotal} old ones shut down`),
+    },
+    {
+      title: L("Export", "Export"),
+      points: WEIGHTS.export * exportShare(sim),
+      max: WEIGHTS.export,
+      hint: L(`${Math.round(sim.totalExport)} GWh · voll ab ${Math.round(Config.EXPORT_DAY_GWH)} GWh am Tag`, `${Math.round(sim.totalExport)} GWh · full from ${Math.round(Config.EXPORT_DAY_GWH)} GWh a day`),
+    },
+    {
+      title: L("Woche durchgehalten", "Lasted the week"),
+      points: WEIGHTS.week,
+      max: WEIGHTS.week,
+      hint: sim.state === "won" ? L("geschafft", "done") : L(`bis Tag ${Math.min(sim.day(), Config.DAYS_TO_WIN)}`, `until day ${Math.min(sim.day(), Config.DAYS_TO_WIN)}`),
+    },
   ];
   // Every part scales with the week lasted: the bonus for lasting included.
   const parts = raw.map((p) => ({ ...p, points: Math.round(p.points * lasted) }));
