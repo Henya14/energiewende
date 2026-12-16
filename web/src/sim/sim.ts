@@ -290,6 +290,11 @@ export class Sim {
    * hour of day), and the finished day for the evening card. */
   dayLog: DayLog = emptyDayLog();
   lastDayLog: DayLog | null = null;
+  // Roadmap r7
+  /** "YYYY-MM-DD" when this game is the Herausforderung des Tages
+   * (game/daily.ts), "" otherwise. Set by the game after start(); the sim
+   * itself never reads the clock and plays exactly like with this seed. */
+  dailyDate = "";
   /** Result of the last finished day: Config.EcoTier, its green share and its
    * CO₂ as a share of one day's budget (1.0 = exactly the daily share). */
   ecoTier: number = EcoTier.NORMAL;

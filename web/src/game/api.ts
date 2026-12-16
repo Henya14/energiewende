@@ -7,6 +7,7 @@ import type { NewsEntry } from "./news";
 import type { Sim } from "../sim/sim";
 import type { Vec2 } from "../sim/vec2";
 import type { HighscoreEntry, RecordResult } from "./highscores";
+import type { DailyEntry, DailyRecordResult } from "./daily";
 import type { Score } from "./score";
 
 /** Tools in the order of Hud.TOOLS; the number keys 1-9 pick them, 0 = select. */
@@ -67,13 +68,20 @@ export type Overlay =
   | { kind: "upgrade"; finishedDay: number }
   | { kind: "confirm"; title: string; body: string }
   /** `score`/`record`: the rating and its place in the local highscores. */
-  | { kind: "end"; won: boolean; reason: string; stats: string; score: Score; record: RecordResult }
+  | { kind: "end"; won: boolean; reason: string; stats: string; score: Score; record: RecordResult; daily?: DailyEnd }
   | { kind: "achievements"; back: "start" | "menu" | "game" }
   | { kind: "highscores"; back: "start" | "menu" }
   | { kind: "credits"; back: "start" | "menu" | "game" }
   /** "Was ist neu" after an update (news.ts). */
   | { kind: "news"; back: "start" | "menu"; entries: readonly NewsEntry[] }
   | { kind: "feedback"; back: "start" | "menu" | "game" | "end" };
+
+/** Roadmap r7: the end of a Herausforderung des Tages. It goes only into the
+ * daily list (`record` is then empty), and `share` is the text to copy. */
+export interface DailyEnd extends DailyRecordResult {
+  date: string;
+  share: string;
+}
 
 export type FeedbackStatus =
   | { kind: "idle" }
@@ -187,6 +195,11 @@ export interface GameApi {
   statsHover?(nodeId: number, lineId: number): void;
   /** The local highscores, best first (game/highscores.ts). */
   highscores?(country?: string): HighscoreEntry[];
+  /** Roadmap r7: starts the Herausforderung des Tages of `date` ("YYYY-MM-DD",
+   * the UI's local day): its country and seed (game/daily.ts). */
+  startDaily?(date: string): void;
+  /** Roadmap r7: the best games of that date's challenge, best first. */
+  dailyBest?(date: string): DailyEntry[];
   /** Closes the BroadcastChannel and drops the subscribers (page unload, tests). */
   dispose?(): void;
 }

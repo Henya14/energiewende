@@ -18,7 +18,7 @@ import { Sim } from "../sim/sim";
 import type { Vec2 } from "../sim/vec2";
 import { PLACE_KINDS, simHoursForFrame } from "../map/demo";
 import type { MapView } from "../map/map_view";
-import type { FeedbackStatus, GameApi, GameDeps, Info, Medal, MixPart, Overlay, SaveResult, Settings, Toast, Tool } from "./api";
+import type { DailyEnd, FeedbackStatus, GameApi, GameDeps, Info, Medal, MixPart, Overlay, SaveResult, Settings, Toast, Tool } from "./api";
 import { FeedbackSender, blocker } from "./feedback";
 import { TOOLS, toolHelp } from "./hud_text";
 import { Selection } from "./selection";
@@ -26,6 +26,7 @@ import { shortPlaces } from "../map/shortage";
 import { SAVE_KEY, loadContinuable, loadSettings, saveSettings, writeText } from "./storage";
 import { takeUnseenNews } from "./news";
 import { entryFor, loadHighscores, recordHighscore, type HighscoreEntry, type RecordResult } from "./highscores";
+import { countryName, dailyChallenge, dateText, isDailyDate, loadDaily, recordDaily, shareText, type DailyEntry } from "./daily";
 import { score, type Score } from "./score";
 import * as Geo from "../sim/geo";
 import { countryById } from "../sim/countries";
@@ -161,7 +162,7 @@ export class Game implements GameApi {
   private _menuPaused = false;
   private _lastState = "";
   /** Ended games already rated and recorded (see _recordEnd). */
-  private readonly _recorded = new WeakMap<Sim, { score: Score; record: RecordResult }>();
+  private readonly _recorded = new WeakMap<Sim, { score: Score; record: RecordResult; daily?: DailyEnd }>();
   private _nextToastId = 1;
   // Autosave (menu.gd tick / save_now).
   private _lastWritten = "";
@@ -239,6 +240,31 @@ export class Game implements GameApi {
     this._useSim(s, START_MESSAGE);
     this._claimSave();
     this._changed();
+  }
+
+  /** Roadmap r7: the Herausforderung des Tages of `date` (the UI's local day).
+   * Its country and seed come from the date alone; the player's last country
+   * pick (settings) stays as it was. A string that is no date starts nothing. */
+  startDaily(date: string): void {
+    const ch = dailyChallenge(date);
+    if (ch === null) return;
+    const s = new Sim();
+    s.start(Config.Mode.TOKENS, ch.seed, ch.country);
+    s.dailyDate = ch.date;
+    this._useSim(s, START_MESSAGE);
+    this.toast(
+      L(
+        `Herausforderung des Tages ${dateText(ch.date)}: heute für alle dasselbe Land, dieselbe Karte, dasselbe Wetter. Dein bestes Ergebnis von heute zählt.`,
+        `Daily challenge ${dateText(ch.date)}: the same country, map and weather for everyone today. Your best result of the day counts.`,
+      ),
+    );
+    this._claimSave();
+    this._changed();
+  }
+
+  /** Roadmap r7: the best games of that date's challenge, best first. */
+  dailyBest(date: string): DailyEntry[] {
+    return loadDaily(this.deps.storage, date);
   }
 
   /** "Weiterspielen" on the start screen: the save as it is now (another tab may have written it). */
@@ -457,13 +483,22 @@ export class Game implements GameApi {
   /** Rates the ended game and puts it in the local highscores, once per game:
    * the end can be shown again (feedback and back), and a second record of the
    * same Sim returns the first result instead of adding it twice. */
-  private _recordEnd(sim: Sim): { score: Score; record: RecordResult } {
+  private _recordEnd(sim: Sim): { score: Score; record: RecordResult; daily?: DailyEnd } {
     const done = this._recorded.get(sim);
     if (done !== undefined) return done;
     const s = score(sim);
     const id = Array.from({ length: 4 }, () => Math.floor(this.deps.random() * 0x10000).toString(16).padStart(4, "0")).join("");
     const entry = entryFor(id, s, this.deps.now(), sim.mode, sim.state === "won", sim.day(), sim.country);
-    const out = { score: s, record: recordHighscore(this.deps.storage, entry) };
+    let out: { score: Score; record: RecordResult; daily?: DailyEnd };
+    if (isDailyDate(sim.dailyDate)) {
+      // Roadmap r7: a daily game goes only into its date's list, never into the
+      // normal highscores (fixed seed: a different kind of game).
+      const d: DailyEntry = { id, date: sim.dailyDate, score: entry.score, at: entry.at, won: entry.won, day: entry.day, country: sim.country };
+      const r = recordDaily(this.deps.storage, d);
+      out = { score: s, record: { rank: 0, saved: r.saved, list: [] }, daily: { ...r, date: d.date, share: shareText(d, countryName(d.country)) } };
+    } else {
+      out = { score: s, record: recordHighscore(this.deps.storage, entry) };
+    }
     this._recorded.set(sim, out);
     return out;
   }
