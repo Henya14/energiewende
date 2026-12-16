@@ -81,10 +81,14 @@ export function windLevel(w: number): WindLevel {
 
 /** "Wind in 6 h: 40 % · flaut ab" (no arrows: the fonts have none). */
 export function windForecast(now: number, later: number): string {
-  let trend = L("bleibt", "steady");
-  if (later > now + 0.1) trend = L("frischt auf", "picking up");
-  else if (later < now - 0.1) trend = later < 0.35 ? L("flaut ab", "dying down") : L("lässt nach", "easing");
-  return `Wind in ${Math.trunc(Config.WIND_FORECAST_HOURS)} h: ${roundi(later * 100)} % · ${trend}`;
+  return `Wind in ${Math.trunc(Config.WIND_FORECAST_HOURS)} h: ${roundi(later * 100)} % · ${windTrend(now, later)}`;
+}
+
+/** "frischt auf", "bleibt", "lässt nach", "flaut ab". */
+export function windTrend(now: number, later: number): string {
+  if (later > now + 0.1) return L("frischt auf", "picking up");
+  if (later < now - 0.1) return later < 0.35 ? L("flaut ab", "dying down") : L("lässt nach", "easing");
+  return L("bleibt", "steady");
 }
 
 /** The line under "Tag N geschafft": how green the day was and what it means. */

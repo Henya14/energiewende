@@ -464,6 +464,11 @@ export class Sim {
     return Sim.sunAt(this.hourOfDay()) * (this.inLull(this.hourTotal) ? Config.LULL_SUN : 1.0);
   }
 
+  /** Sun at any game hour (the forecast; the weather is fixed by the seed). */
+  sunAtHour(h: number): number {
+    return Sim.sunAt(fmod(h, 24.0)) * (this.inLull(h) ? Config.LULL_SUN : 1.0);
+  }
+
   /** Game hour the Dunkelflaute starts (-1: none, the Godot rules). */
   lullFrom = -1.0;
 

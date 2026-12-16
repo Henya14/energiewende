@@ -220,7 +220,17 @@ h4 {
 .lp-weather {
   font-size: 12px;
   color: var(--ink-soft);
-  margin-top: -4px;
+  margin-top: -2px;
+}
+.lp-sun {
+  color: var(--ink-soft);
+  font-weight: 700;
+  font-size: 12px;
+}
+/* Roadmap 5: the 24-hour forecast under the weather line. */
+.forecast {
+  display: block;
+  margin-top: 4px;
 }
 .lp-speed {
   display: flex;

@@ -156,3 +156,35 @@ describe("2 · evening cards with a catch (deals)", () => {
     }
   });
 });
+
+describe("5 · 24-hour forecast", () => {
+  it("covers 24 hours, matches the live weather and marks the Dunkelflaute", async () => {
+    const { forecast } = await import("../src/ui/left_panel");
+    const s = sim();
+    const f = forecast(s);
+    expect(f).toHaveLength(24);
+    const h0 = Math.floor(s.hourTotal);
+    expect(f[0].wind).toBeCloseTo(s.windAt(h0), 9);
+    // The forecast is the weather: after the hours pass, it is what happens.
+    for (const i of [3, 11, 20]) expect(f[i].sun).toBeCloseTo(s.sunAtHour(h0 + i + 0.5), 9);
+    // Night hours have no sun.
+    const night = f.filter((_, i) => { const h = (h0 + i) % 24; return h < 6 || h >= 18; });
+    expect(night.every((x) => x.sun === 0)).toBe(true);
+    // A day before the lull, its hours are marked.
+    if (s.lullFrom >= 0) {
+      s.hourTotal = s.lullFrom - 6;
+      const g = forecast(s);
+      expect(g.slice(0, 6).some((x) => x.lull)).toBe(false);
+      expect(g.slice(6, 24).every((x) => x.lull)).toBe(true);
+      expect(g[10].sun).toBeLessThanOrEqual(Config.LULL_SUN + 1e-9);
+    }
+  });
+
+  it("sunAtHour agrees with sun() at the current hour", () => {
+    const s = sim();
+    for (const h of [7, 12.5, 15, 30.25]) {
+      s.hourTotal = h;
+      expect(s.sunAtHour(h)).toBeCloseTo(s.sun(), 12);
+    }
+  });
+});
