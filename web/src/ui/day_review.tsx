@@ -12,8 +12,22 @@ const LAYERS: { key: keyof DayLog; color: string; de: string; en: string }[] = [
   { key: "import", color: Config.C_IMPORT, de: "Import", en: "Import" },
   { key: "nuclear", color: Config.C_NUCLEAR, de: "Atom", en: "Nuclear" },
   { key: "gas", color: Config.C_GAS, de: "Gas", en: "Gas" },
+  // Roadmap r3: hydrogen burned in gas plants, green and CO₂-free.
+  { key: "h2", color: Config.C_H2, de: "Wasserstoff", en: "Hydrogen" },
   { key: "coal", color: Config.C_COAL, de: "Kohle", en: "Coal" },
 ];
+
+const NONE: readonly number[] = new Array<number>(24).fill(0.0);
+
+/** One row of the log; a save from before a row existed reads as empty. */
+function row(log: DayLog, key: keyof DayLog): readonly number[] {
+  return log[key] ?? NONE;
+}
+
+/** The layers with something in them, in drawing order (legend). */
+export function shownLayers(log: DayLog): typeof LAYERS {
+  return LAYERS.filter((l) => row(log, l.key).some((v) => v > 0.05));
+}
 
 export function DayReviewCard({ log, width }: { log: DayLog; width: number }) {
   const review = reviewDay(log);
@@ -31,17 +45,17 @@ export function DayReviewCard({ log, width }: { log: DayLog; width: number }) {
   let max = 0.1;
   for (let h = from; h < 24; h++) {
     let supply = 0.0;
-    for (const l of LAYERS) supply += log[l.key][h];
+    for (const l of LAYERS) supply += row(log, l.key)[h];
     max = Math.max(max, log.demand[h], supply + log.curtailed[h]);
   }
   const y = (v: number) => base - (v / max) * (base - top);
-  const shown = LAYERS.filter((l) => log[l.key].some((v) => v > 0.05));
+  const shown = shownLayers(log);
   const rects = [];
   for (let h = from; h < 24; h++) {
     const x = (h - from) * step;
     let acc = 0.0;
     for (const l of LAYERS) {
-      const v = log[l.key][h];
+      const v = row(log, l.key)[h];
       if (v <= 0.0005) continue;
       rects.push(<rect key={`${l.key}${h}`} x={x + 0.5} y={y(acc + v)} width={step - 1} height={y(acc) - y(acc + v)} fill={l.color} />);
       acc += v;

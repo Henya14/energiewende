@@ -11,6 +11,9 @@ import type { Info } from "../src/game/api";
 import type { PowerLine } from "../src/sim/power_line";
 import { MapView } from "../src/map/map_view";
 import { FakeStorage, seeded } from "./fakes";
+import { BIG, K, add, emptySim } from "./gd_helpers";
+import { fromJson, toJson } from "../src/sim/save";
+import { shownLayers } from "../src/ui/day_review";
 
 afterAll(() => Geo.setCountry("de"));
 
@@ -81,5 +84,48 @@ describe("storm on a line (r1) in the line's info card", () => {
     const normal = Math.round((1.0 - s.lineEfficiency(line.size, line.lengthPx, s.endsAtHub(line.a, line.b))) * 100);
     expect(info.body).toContain(`(−${normal} % Verlust`);
     expect(info.body).toContain("Sturm: gekappt bis");
+  });
+});
+
+describe("hydrogen (r3) in the day review", () => {
+  /** A town fed only by a gas plant, with hydrogen in the store. */
+  function gasTown(h2: number): Sim {
+    const s = emptySim();
+    s.classicRules = false;
+    const town = add(s, K.INDUSTRY, 500, 2.0);
+    const gas = add(s, K.GAS, 300);
+    expect(s.buildLine(gas.id, town.id, BIG).ok).toBe(true);
+    s.h2Stored = h2;
+    return s;
+  }
+
+  it("logs burned hydrogen as its own layer, not as gas", () => {
+    const s = gasTown(1.0); // 1 GWh: half an hour at 2 GW, then fossil gas
+    for (let i = 0; i < 16; i++) s.solve(Config.TICK_HOURS);
+    const sum = (a: number[] | undefined) => (a ?? []).reduce((x, y) => x + y, 0.0);
+    expect(sum(s.dayLog.h2)).toBeCloseTo(1.0, 6);
+    expect(sum(s.dayLog.gas)).toBeCloseTo(2.0 - 1.0, 6);
+    expect(sum(s.dayLog.h2) + sum(s.dayLog.gas)).toBeCloseTo(s.totalGas, 6);
+  });
+
+  it("the review chart names hydrogen in its legend", () => {
+    const s = gasTown(1.0);
+    for (let i = 0; i < 16; i++) s.solve(Config.TICK_HOURS);
+    expect(shownLayers(s.dayLog).map((l) => l.de)).toEqual(["Gas", "Wasserstoff"]);
+  });
+
+  it("a save whose day log has no hydrogen row loads and plays on", () => {
+    const s = new Sim();
+    s.start(Config.Mode.TOKENS, 4, "de");
+    const data = JSON.parse(toJson(s));
+    const props = data.sim.props as Record<string, { rec: [string, unknown][] }>;
+    props.dayLog.rec = props.dayLog.rec.filter(([k]) => k !== "h2");
+    const back = fromJson(JSON.stringify(data))!;
+    expect(back).not.toBeNull();
+    expect(back.dayLog.h2).toBeUndefined();
+    back.h2Stored = 5.0;
+    for (let i = 0; i < 32; i++) back.advance(Config.TICK_HOURS);
+    expect(back.state).toBe("running");
+    expect(shownLayers(back.dayLog).map((l) => l.de)).not.toContain("Wasserstoff");
   });
 });

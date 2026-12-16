@@ -194,16 +194,20 @@ export interface DayLog {
   storage: number[];
   import: number[];
   nuclear: number[];
+  /** Fossil gas only: the hydrogen part is in h2. */
   gas: number[];
   coal: number[];
   unserved: number[];
   curtailed: number[];
   export: number[];
+  /** Roadmap r3: hydrogen burned in gas plants (green, CO₂-free). Missing in
+   * saves from before it: _book adds it, the review reads it as empty. */
+  h2?: number[];
 }
 
 export function emptyDayLog(): DayLog {
   const z = () => new Array<number>(24).fill(0.0);
-  return { demand: z(), green: z(), storage: z(), import: z(), nuclear: z(), gas: z(), coal: z(), unserved: z(), curtailed: z(), export: z() };
+  return { demand: z(), green: z(), storage: z(), import: z(), nuclear: z(), gas: z(), coal: z(), unserved: z(), curtailed: z(), export: z(), h2: z() };
 }
 
 export class Sim {
@@ -863,7 +867,13 @@ export class Sim {
     log.storage[slot] += this.nowStorage * dt;
     log.import[slot] += this.nowImport * dt;
     log.nuclear[slot] += this.nowNuclear * dt;
-    log.gas[slot] += this.nowGas * dt;
+    // The review shows hydrogen as its own layer (green), the gas row is fossil
+    // only. Classic rules burn no hydrogen: h2Out is 0, the row as before.
+    log.gas[slot] += this.nowGas * dt - h2Out;
+    if (h2Out > 0.0) {
+      if (log.h2 === undefined) log.h2 = new Array<number>(24).fill(0.0); // a save from before r3
+      log.h2[slot] += h2Out;
+    }
     log.coal[slot] += this.nowCoal * dt;
     log.unserved[slot] += this.nowUnserved * dt;
     log.curtailed[slot] += this.nowCurtailed * dt;
