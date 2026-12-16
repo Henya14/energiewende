@@ -2063,3 +2063,92 @@ h4 {
   line-height: 1.3;
   color: #b5651d;
 }
+
+/* Roadmap r7 */
+/* Herausforderung des Tages: one block above the country cards, the share
+   box on the end screen, the tag under the country name in the left panel. */
+.daily-block {
+  display: grid;
+  grid-template-columns: 1fr auto;
+  gap: 2px 12px;
+  width: 100%;
+  margin-bottom: 10px;
+  text-align: left;
+  font: inherit;
+  color: var(--ink);
+  background: var(--card-in);
+  border: 2px solid var(--amber);
+  border-bottom-width: 4px;
+  border-radius: 12px;
+  padding: 10px 14px;
+  cursor: pointer;
+}
+.daily-block:hover {
+  background: var(--hover-bg);
+}
+.daily-top {
+  display: flex;
+  align-items: baseline;
+  gap: 8px;
+  font-size: 16px;
+}
+.daily-date {
+  font-size: 13px;
+  color: var(--ink-soft);
+}
+.daily-country {
+  grid-column: 2;
+  grid-row: 1;
+  font-size: 16px;
+  font-weight: 700;
+  color: var(--green);
+}
+.daily-best {
+  grid-column: 2;
+  grid-row: 2;
+  font-size: 12px;
+  color: var(--ink-soft);
+  text-align: right;
+}
+.daily-explain {
+  grid-column: 1;
+  grid-row: 2;
+  font-size: 12px;
+  color: var(--ink-soft);
+}
+.daily-share {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  margin: 8px 0;
+}
+.daily-share-text {
+  font: inherit;
+  font-size: 13px;
+  color: var(--ink);
+  background: var(--plate);
+  border: 1px solid var(--card-edge);
+  border-radius: 8px;
+  padding: 6px 8px;
+  resize: none;
+}
+.daily-share-row {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  flex-wrap: wrap;
+}
+.daily-copied {
+  font-size: 13px;
+  font-weight: 700;
+  color: var(--green);
+}
+.daily-manual {
+  font-size: 12px;
+  color: var(--danger);
+}
+.daily-tag {
+  display: block;
+  font-weight: 700;
+  color: var(--amber);
+}
