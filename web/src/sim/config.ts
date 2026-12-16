@@ -115,6 +115,13 @@ export const LINE_NAMES: Readonly<Record<number, string>> = { [LineSize.SMALL]: 
 /** Usable share lost per km. HGUE (big) loses less, as in reality. */
 export const LOSS_PER_KM: Readonly<Record<number, number>> = { [LineSize.SMALL]: 0.0008, [LineSize.BIG]: 0.0004 };
 export const MIN_EFFICIENCY = 0.55;
+/** Play-test 4: "Kleine Städte sollten immer mit einer kleinen Trasse verbunden
+ * werden" (a 2.9 GW line to a 3 GW town is "doof"). With this game's rules a
+ * small line carries 4.5 GW and keeps at least 4.1 GW over any length: one
+ * line always covers a town of up to 2.5 GW base demand, even at the evening
+ * peak on day 7 (2.5 * 1.35 * 1.2 = 4.05). */
+export const SMALL_LINE_CAPACITY = 4.5;
+export const SMALL_LINE_MIN_GW = 4.1;
 /** Play-test 4: the Umspannwerk should be worth more than a town as a junction.
  * It transforms up, so a line that ends at one loses only this share of its
  * usual loss (half). */
@@ -146,8 +153,8 @@ export const START_INVENTORY_TOKENS: Readonly<Inventory> = {
 export const COAL_SHUTDOWN_REWARD: Readonly<Inventory> = { line_small: 2, wind: 1 };
 
 /** Play-test 4: "Kleine Trassen in größere Trassen umtauschen können". This
- * many small lines in the inventory trade for one HGÜ (3 × 3 GW ≈ 8 GW). */
-export const TRADE_SMALL_FOR_BIG = 3;
+ * many small lines in the inventory trade for one HGÜ (2 × 4.5 GW ≈ 8 GW). */
+export const TRADE_SMALL_FOR_BIG = 2;
 
 /** Undo: actions younger than this (game hours) can be taken back, at most
  * UNDO_MAX of them. While paused no time passes, so everything stays undoable. */

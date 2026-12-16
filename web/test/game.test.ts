@@ -568,13 +568,13 @@ describe("game flow (main.gd, menu.gd)", () => {
     const g = newGame();
     g.startGame(Config.Mode.TOKENS, 5);
     const s = g.sim!;
-    s.inventory.line_small = 3;
-    const big = s.inventory.line_big;
+    s.inventory.line_small = Config.TRADE_SMALL_FOR_BIG;
+    const big = s.inventory.line_small > 0 ? s.inventory.line_big : 0;
     g.tradeLines();
     expect([s.inventory.line_small, s.inventory.line_big]).toEqual([0, big + 1]);
-    expect(g.toasts[g.toasts.length - 1]).toMatchObject({ text: "3 kleine Trassen gegen 1 HGÜ getauscht", danger: false });
+    expect(g.toasts[g.toasts.length - 1]).toMatchObject({ text: `${Config.TRADE_SMALL_FOR_BIG} kleine Trassen gegen 1 HGÜ getauscht`, danger: false });
     g.tradeLines();
-    expect(g.toasts[g.toasts.length - 1]).toMatchObject({ text: "Zum Tauschen braucht es 3 kleine Trassen im Vorrat", danger: true });
+    expect(g.toasts[g.toasts.length - 1]).toMatchObject({ text: `Zum Tauschen braucht es ${Config.TRADE_SMALL_FOR_BIG} kleine Trassen im Vorrat`, danger: true });
     expect(s.inventory.line_big).toBe(big + 1);
   });
 

@@ -30,14 +30,14 @@ describe("trade 3 small lines for 1 HGÜ", () => {
     const journal = s.journal.length;
     const r = s.tradeLines();
     expect(r.ok).toBe(false);
-    expect(r.reason).toContain("3 kleine Trassen");
+    expect(r.reason).toContain(`${Config.TRADE_SMALL_FOR_BIG} kleine Trassen`);
     expect([s.inventory.line_small, s.inventory.line_big]).toEqual([Config.TRADE_SMALL_FOR_BIG - 1, 0]);
     expect(s.journal.length).toBe(journal);
   });
 
   it("undo is refused once the HGÜ is spent, and then changes nothing", () => {
     const s = newRules();
-    s.inventory.line_small = 3;
+    s.inventory.line_small = Config.TRADE_SMALL_FOR_BIG;
     s.inventory.line_big = 0;
     expect(s.tradeLines().ok).toBe(true);
     s.inventory.line_big = 0; // the traded HGÜ is gone (spent)
@@ -89,5 +89,32 @@ describe("Supraleiter: HGÜ lines +3 GW", () => {
     }
     expect(evenings).toBeGreaterThan(10);
     expect(offered).toBeGreaterThan(0); // with this game's rules it does come up
+  });
+});
+
+describe("one small line is enough for a small town (play-test 4)", () => {
+  it("4.5 GW, and however long, never below 4.1 GW: a 2.5 GW town at the evening peak on day 7", () => {
+    const s = newRules();
+    s.inventory.line_small = 3;
+    const coal = add(s, K.COAL, 100);
+    const far = add(s, K.HOUSING, 900, 2.5);
+    const near = add(s, K.HOUSING, 160, 2.5);
+    const long = s.linePreview(coal.id, far.id, SMALL);
+    expect(long.km).toBeGreaterThan(400);
+    expect(long.capacity).toBeCloseTo(Config.SMALL_LINE_MIN_GW, 9);
+    expect(s.linePreview(coal.id, near.id, SMALL).capacity).toBeGreaterThan(Config.SMALL_LINE_MIN_GW);
+    const peak = 2.5 * Math.max(...Config.HOUSING_CURVE) * (1 + (Config.DEMAND_GROWTH_PER_DAY * (6 * 24 + 21 - Config.START_HOUR)) / 24);
+    expect(long.capacity).toBeGreaterThanOrEqual(peak);
+    // A real 400 km run of a built line too.
+    const l = s.lines.get(s.buildLine(coal.id, far.id, SMALL).lineId!)!;
+    expect(l.capacity).toBeCloseTo(long.capacity, 9);
+  });
+
+  it("the Godot rules keep 3 GW and the full loss (golden traces)", () => {
+    const s = emptySim();
+    const coal = add(s, K.COAL, 100);
+    const far = add(s, K.HOUSING, 900, 2.5);
+    const p = s.linePreview(coal.id, far.id, SMALL);
+    expect(p.capacity).toBeLessThan(3.0 * 0.8);
   });
 });

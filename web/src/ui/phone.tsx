@@ -185,10 +185,10 @@ export function ToolBar({ game, rail }: { game: GameApi; rail: boolean }) {
           );
         })}
         {/* Play-test 4: 3 small lines for 1 HGÜ; scrolls with the tools. */}
-        <button class="tb-tool tb-trade" data-tip={T.TRADE_TIP} aria-label="3 kleine Trassen gegen 1 HGÜ tauschen" onClick={() => game.tradeLines()}>
+        <button class="tb-tool tb-trade" data-tip={T.TRADE_TIP} aria-label={`${Config.TRADE_SMALL_FOR_BIG} kleine Trassen gegen 1 HGÜ tauschen`} onClick={() => game.tradeLines()}>
           <ToolIcon tool="line_big" />
           <span class="tb-name">Tausch</span>
-          <span class="tb-badge">3→1</span>
+          <span class="tb-badge">{Config.TRADE_SMALL_FOR_BIG}→1</span>
         </button>
       </div>
       <button class="tb-tool tb-undo" disabled={undoLabel === ""} data-tip={undoTip(undoLabel)} aria-label="Zurück" onClick={() => game.undo()}>

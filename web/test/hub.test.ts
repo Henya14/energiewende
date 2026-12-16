@@ -5,7 +5,7 @@ import * as Config from "../src/sim/config";
 import { MapView } from "../src/map/map_view";
 import * as Geo from "../src/sim/geo";
 import { Vec2 } from "../src/sim/vec2";
-import { add, emptySim, K, SMALL } from "./gd_helpers";
+import { add, BIG, emptySim, K, SMALL } from "./gd_helpers";
 
 /** A sim with this game's rules (emptySim keeps the Godot rules for the traces). */
 function newRules(): ReturnType<typeof emptySim> {
@@ -74,10 +74,11 @@ describe("Umspannwerk halves the line loss", () => {
     return { s, coal, hub, town };
   }
 
+  // An HGÜ: a small line's loss stops at 4.1 of 4.5 GW (play-test 4), the HGÜ's does not.
   it("same length: the line to the Umspannwerk keeps more capacity", () => {
     const { s, coal, hub, town } = world(false);
-    const toHub = s.linePreview(coal.id, hub.id, SMALL);
-    const toTown = s.linePreview(coal.id, town.id, SMALL);
+    const toHub = s.linePreview(coal.id, hub.id, BIG);
+    const toTown = s.linePreview(coal.id, town.id, BIG);
     expect(toHub.ok && toTown.ok).toBe(true);
     expect(toHub.km).toBeCloseTo(toTown.km, 6);
     const lossHub = 1 - toHub.efficiency;
@@ -87,7 +88,7 @@ describe("Umspannwerk halves the line loss", () => {
     expect(toHub.viaHub).toBe(true);
     expect(toTown.viaHub).toBe(false);
     // What the drag tag says is what the built line gets.
-    const built = s.buildLine(coal.id, hub.id, SMALL);
+    const built = s.buildLine(coal.id, hub.id, BIG);
     const line = s.lines.get(built.lineId!)!;
     expect(line.capacity).toBeCloseTo(toHub.capacity, 9);
     expect(MapView.linePreviewText(toHub)).toContain("Verlust, halbiert)");

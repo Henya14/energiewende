@@ -1115,7 +1115,9 @@ export class Sim {
   lineEfficiency(size: number, lengthPx: number, viaHub = false): number {
     const km = lengthPx * Config.KM_PER_PX;
     const factor = viaHub && !this.classicRules ? Config.HUB_LOSS_FACTOR : 1.0;
-    return clampf(1.0 - Config.LOSS_PER_KM[size] * km * factor, Config.MIN_EFFICIENCY, 1.0);
+    // Play-test 4: a small line never drops below SMALL_LINE_MIN_GW of its 4.5.
+    const floor = size === LineSize.SMALL && !this.classicRules ? Config.SMALL_LINE_MIN_GW / Config.SMALL_LINE_CAPACITY : Config.MIN_EFFICIENCY;
+    return clampf(1.0 - Config.LOSS_PER_KM[size] * km * factor, floor, 1.0);
   }
 
   /** One end of the line a-b is an Umspannwerk. Preview and built line ask the
@@ -1125,7 +1127,8 @@ export class Sim {
   }
 
   lineBaseCapacity(size: number): number {
-    return Config.LINE_CAPACITY[size] + (size === LineSize.SMALL ? this.smallBonus : this.bigBonus);
+    const base = size === LineSize.SMALL && !this.classicRules ? Config.SMALL_LINE_CAPACITY : Config.LINE_CAPACITY[size];
+    return base + (size === LineSize.SMALL ? this.smallBonus : this.bigBonus);
   }
 
   _applyCapacity(line: PowerLine): void {
