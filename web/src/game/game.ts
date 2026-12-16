@@ -1009,7 +1009,8 @@ export class Game implements GameApi {
     if (flow < 0.05) body = `Gerade fließt kein Strom.\nZwischen ${this._where(from)} und ${this._where(to)}`;
     else body = `Von: ${this._where(from)}\nNach: ${this._where(to)}\nFließt gerade: ${f1(flow)} von ${f1(l.capacity)} GW möglich`;
     body += `\nAuslastung: ${roundi(l.loadRatio() * 100)} %`;
-    body += `\nLänge: ${roundi(km)} km (−${roundi((1.0 - l.capacity / l.baseCapacity) * 100)} % Verlust)`;
+    const halved = sim.endsAtHub(l.a, l.b) && !sim.classicRules ? ", halbiert durch Umspannwerk" : "";
+    body += `\nLänge: ${roundi(km)} km (−${roundi((1.0 - l.capacity / l.baseCapacity) * 100)} % Verlust${halved})`;
     if (l.loadRatio() >= 0.97) body += "\n\nEngpass! Eine zweite Trasse oder eine große Trasse hilft.";
     if (flow >= 0.05) {
       body += "\n\nWas die Trasse transportiert:";

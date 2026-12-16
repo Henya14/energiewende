@@ -115,6 +115,10 @@ export const LINE_NAMES: Readonly<Record<number, string>> = { [LineSize.SMALL]: 
 /** Usable share lost per km. HGUE (big) loses less, as in reality. */
 export const LOSS_PER_KM: Readonly<Record<number, number>> = { [LineSize.SMALL]: 0.0008, [LineSize.BIG]: 0.0004 };
 export const MIN_EFFICIENCY = 0.55;
+/** Play-test 4: the Umspannwerk should be worth more than a town as a junction.
+ * It transforms up, so a line that ends at one loses only this share of its
+ * usual loss (half). */
+export const HUB_LOSS_FACTOR = 0.5;
 export const MAX_PARALLEL = 3;
 /** Parks per good zone. */
 export const ZONE_SLOTS = 4;

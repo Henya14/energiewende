@@ -1142,7 +1142,7 @@ export class MapView implements LayoutState {
     const cap = p.capacity ?? 0.0;
     let t = `${roundi(p.km ?? 0.0)} km · ${formatFixed(cap, 1)} GW nutzbar`;
     const loss = 1.0 - (p.efficiency ?? 1.0);
-    if (loss > 0.01) t += ` (−${roundi(loss * 100)} % Verlust)`;
+    if (loss > 0.01) t += ` (−${roundi(loss * 100)} % Verlust${p.viaHub ? ", halbiert" : ""})`;
     if (reason === "Ziel wählen") t = "Ziehen bis zu einem Punkt";
     return t;
   }

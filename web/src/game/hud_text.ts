@@ -145,7 +145,7 @@ export function toolHelp(tool: string): ToolHelp {
       return { title: "Speicher", text };
     }
     case "hub":
-      return { title: "Umspannwerk", text: "Verteilt kostenlos: verbindet sich ohne Trasse mit Städten in der Nähe und mit Parks direkt daneben. Auf eine Trasse gesetzt, teilt es sie und versorgt die Orte daneben mit.\n\nAuch zum Verzweigen und um Gebirge herum." };
+      return { title: "Umspannwerk", text: "Verteilt kostenlos: verbindet sich ohne Trasse mit Städten in der Nähe und mit Parks und Speichern direkt daneben. Auf eine Trasse gesetzt, teilt es sie und versorgt die Orte daneben mit.\n\nTrassen an einem Umspannwerk verlieren nur halb so viel Strom. Auch zum Verzweigen und um Gebirge herum." };
     case "buerger_pv":
       return { title: "Bürger-PV", text: "Auf ein Wohngebiet klicken: Solar auf den Dächern senkt den Bedarf am Tag." };
     case "coal":

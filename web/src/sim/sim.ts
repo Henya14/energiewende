@@ -69,6 +69,8 @@ export interface LinePreview extends Payable {
   km: number;
   capacity: number;
   efficiency: number;
+  /** The loss is halved: one end is an Umspannwerk (shown on the drag tag). */
+  viaHub?: boolean;
   lineId?: number;
 }
 
@@ -1050,9 +1052,18 @@ export class Sim {
     return size === LineSize.SMALL ? "line_small" : "line_big";
   }
 
-  lineEfficiency(size: number, lengthPx: number): number {
+  /** Share of the capacity left after the loss over the length. viaHub: one end
+   * is an Umspannwerk, the loss is HUB_LOSS_FACTOR of the usual. */
+  lineEfficiency(size: number, lengthPx: number, viaHub = false): number {
     const km = lengthPx * Config.KM_PER_PX;
-    return clampf(1.0 - Config.LOSS_PER_KM[size] * km, Config.MIN_EFFICIENCY, 1.0);
+    const factor = viaHub && !this.classicRules ? Config.HUB_LOSS_FACTOR : 1.0;
+    return clampf(1.0 - Config.LOSS_PER_KM[size] * km * factor, Config.MIN_EFFICIENCY, 1.0);
+  }
+
+  /** One end of the line a-b is an Umspannwerk. Preview and built line ask the
+   * same, so the number on the drag tag is the one the line gets. */
+  endsAtHub(a: number, b: number): boolean {
+    return this.nodes.get(a)?.kind === K.HUB || this.nodes.get(b)?.kind === K.HUB;
   }
 
   lineBaseCapacity(size: number): number {
@@ -1061,7 +1072,7 @@ export class Sim {
 
   _applyCapacity(line: PowerLine): void {
     line.baseCapacity = line.auto ? Config.LINE_CAPACITY[LineSize.BIG] : this.lineBaseCapacity(line.size);
-    line.capacity = line.baseCapacity * this.lineEfficiency(line.size, line.lengthPx);
+    line.capacity = line.baseCapacity * this.lineEfficiency(line.size, line.lengthPx, this.endsAtHub(line.a, line.b));
   }
 
   parallelCount(a: number, b: number): number {
@@ -1082,7 +1093,8 @@ export class Sim {
     const r = this.routeBetween(a, b);
     result.path = r.path;
     result.km = r.length * Config.KM_PER_PX;
-    result.efficiency = this.lineEfficiency(size, r.length);
+    result.viaHub = this.endsAtHub(a, b) && !this.classicRules;
+    result.efficiency = this.lineEfficiency(size, r.length, result.viaHub);
     result.capacity = this.lineBaseCapacity(size) * result.efficiency;
     if (r.blockedBy !== "") {
       result.reason = `${r.blockedBy} im Weg: über ein Umspannwerk umleiten`;
@@ -1345,11 +1357,17 @@ export class Sim {
       const near = d <= Config.AUTO_LINK_PX;
       const hubReach = d <= Config.HUB_LINK_PX;
       if (kind === K.HUB) {
-        // The hub distributes: towns in reach, parks right next to it.
-        if ((o.isConsumer() && hubReach) || (Sim._isPark(o.kind) && near)) out.push(o.id);
+        // The hub distributes: towns in reach, parks (and since play-test 4 Speicher) right next to it.
+        const storage = o.kind === K.BATTERY && !this.classicRules;
+        if ((o.isConsumer() && hubReach) || ((Sim._isPark(o.kind) || storage) && near)) out.push(o.id);
       } else if (consumer) {
         if (o.kind === K.HUB && hubReach) out.push(o.id);
-      } else if (near && (Sim._isPark(o.kind) || (o.kind === K.BATTERY && Sim._isPark(kind)) || (o.kind === K.HUB && Sim._isPark(kind)))) {
+      } else if (
+        near &&
+        (Sim._isPark(o.kind) ||
+          (o.kind === K.BATTERY && Sim._isPark(kind)) ||
+          (o.kind === K.HUB && (Sim._isPark(kind) || (kind === K.BATTERY && !this.classicRules))))
+      ) {
         out.push(o.id);
       }
     }
