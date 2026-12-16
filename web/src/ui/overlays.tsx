@@ -18,6 +18,8 @@ import { measureText } from "./measure";
 import { badgeFamilies } from "../game/achievements";
 import { COUNTRIES, countryById } from "../sim/countries";
 import { DAILY_PER_DATE, copyText, countryName, dailyChallenge, dateText, localDateKey } from "../game/daily";
+import { countryCode, starText, thresholdText, type CampaignState } from "../game/campaign";
+import { startBonusRule, startBonusText } from "../sim/start_bonus";
 
 /** Overlay card: dim layer, centred card with heading and body (hud.gd _open_overlay). */
 function Sheet(props: { title: string; body?: string; width: number; children?: ComponentChildren }) {
@@ -104,6 +106,7 @@ function StartSheet({ game, o, phone }: { game: GameApi; o: Extract<Overlay, { k
   const w = 680;
   const inGame = game.sim !== null && (game.sim.state === "running" || game.sim.state === "upgrade");
   const picked = game.settings.country;
+  const camp = game.campaign?.() ?? null;
   return (
     <Sheet
       title="Energiewende"
@@ -121,19 +124,30 @@ function StartSheet({ game, o, phone }: { game: GameApi; o: Extract<Overlay, { k
       <div class="country-grid">
         {COUNTRIES.map((c) => {
           const best = game.highscores?.(c.id)[0];
+          const stars = camp?.countries.find((x) => x.country === c.id)?.stars ?? 0;
+          const next = camp?.next === c.id;
+          const cls = ["country-card", c.id === picked ? "last" : "", next ? "camp-next" : ""].filter((x) => x !== "").join(" ");
           return (
-            <button key={c.id} class={c.id === picked ? "country-card last" : "country-card"} onClick={() => game.startGame(Config.Mode.TOKENS, undefined, c.id)}>
+            <button key={c.id} class={cls} onClick={() => game.startGame(Config.Mode.TOKENS, undefined, c.id)}>
               <span class="country-top">
                 <strong>{c.name}</strong>
+                {camp !== null && (
+                  <span class="camp-stars" aria-label={L(`${stars} von 3 Sternen`, `${stars} of 3 stars`)}>
+                    {starText(stars)}
+                  </span>
+                )}
                 {/* Nothing before a first record: a "neu" here was mistaken for "Was ist neu". */}
                 {best !== undefined && <span class="country-best">{L("Bestwert", "Best")} {best.score}</span>}
               </span>
+              {next && <span class="camp-badge">{L("Kampagne: als Nächstes", "Campaign: up next")}</span>}
               <span class="country-rule">{c.ruleTitle}</span>
               <span class="country-blurb">{c.blurb}</span>
+              {camp !== null && <span class="camp-goal">{thresholdText(c.id)}</span>}
             </button>
           );
         })}
       </div>
+      {camp !== null && <CampaignBlock camp={camp} />}
       <p class="ov-small">
         {phone
           ? L(
@@ -189,6 +203,35 @@ function DailyBlock({ game }: { game: GameApi }) {
         {L("Heute für alle gleich: dasselbe Land, dieselbe Karte, dasselbe Wetter. Morgen gibt es eine neue.", "The same for everyone today: same country, map and weather. A new one tomorrow.")}
       </span>
     </button>
+  );
+}
+
+/** Kampagne mit Sternen (roadmap r8): the path over the countries, the stars
+ * so far and the start bonus they bring. A recommendation, never a lock. */
+function CampaignBlock({ camp }: { camp: CampaignState }) {
+  const bonus = startBonusText(camp.bonus);
+  return (
+    <div class="camp-block">
+      <div class="camp-path">
+        <strong>{L("Kampagne", "Campaign")}</strong>
+        {camp.countries.map((c, i) => (
+          <span key={c.country} class={c.country === camp.next ? "camp-step next" : c.open ? "camp-step" : "camp-step later"}>
+            {i > 0 && <span class="camp-arrow">→</span>}
+            {countryCode(c.country)} {starText(c.stars)}
+          </span>
+        ))}
+      </div>
+      <p class="ov-small">
+        {L(
+          "Sterne gibt es für deinen Bestwert in jedem Land. Ein Land ist dran, wenn das vorige mindestens 1 Stern hat. Nur ein Vorschlag: alle Länder bleiben frei wählbar.",
+          "You earn stars for your best score in each country. A country is up once the one before has at least 1 star. Just a suggestion: every country stays open.",
+        )}{" "}
+        {camp.total > 0 && bonus !== ""
+          ? L(`Deine ${camp.total} Sterne: ${bonus} zum Start. `, `Your ${camp.total} stars: ${bonus} to start. `)
+          : ""}
+        {startBonusRule()}
+      </p>
+    </div>
   );
 }
 

@@ -41,6 +41,7 @@ import { Rng } from "./random";
 import * as Rules from "./rules";
 import * as Incidents from "./incidents";
 import type { Incident } from "./incidents";
+import { startBonus, startBonusText } from "./start_bonus";
 import { countryById } from "./countries";
 import { L, placeName } from "../i18n";
 import { Geometry2D, Vec2 } from "./vec2";
@@ -315,6 +316,11 @@ export class Sim {
    * (game/daily.ts), "" otherwise. Set by the game after start(); the sim
    * itself never reads the clock and plays exactly like with this seed. */
   dailyDate = "";
+  // Roadmap r8
+  /** Kampagne mit Sternen: the stars of all countries when this game started
+   * (game/campaign.ts sets it before start). New rules turn them into a small
+   * start bonus (start_bonus.ts); 0 = none. Saved, so a loaded game knows it. */
+  campaignStars = 0;
   /** Result of the last finished day: Config.EcoTier, its green share and its
    * CO₂ as a share of one day's budget (1.0 = exactly the daily share). */
   ecoTier: number = EcoTier.NORMAL;
@@ -401,6 +407,19 @@ export class Sim {
       if (this.mode === Mode.TOKENS) this.inventory.gas = get(this.inventory, "gas") + 1;
       // Roadmap r3: one Elektrolyseur to start with, in every country.
       if (this.mode === Mode.TOKENS) this.inventory.electrolyser = get(this.inventory, "electrolyser") + Config.H2_START;
+      // Kampagne (roadmap r8): stars from earlier games bring a few extra tokens.
+      const bonus = this.mode === Mode.TOKENS ? startBonus(this.campaignStars) : {};
+      for (const [key, more] of Object.entries(bonus)) this.inventory[key] = get(this.inventory, key) + more;
+      const bonusText = startBonusText(bonus);
+      if (bonusText !== "") {
+        this.events.push({
+          text: L(
+            `Kampagne: Deine ${this.campaignStars} Sterne bringen ${bonusText} zum Start.`,
+            `Campaign: your ${this.campaignStars} stars give you ${bonusText} to start.`,
+          ),
+          pos: null,
+        });
+      }
       this.lullFrom = (Config.LULL_DAY - 1) * 24.0 + Config.LULL_FROM_HOUR;
       this.events.push({
         text: L(

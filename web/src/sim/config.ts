@@ -501,3 +501,11 @@ export const BLACKOUT_RED_PRESSURE = 0.5;
 export const SHED_HOURS = 3.0;
 /** ...and can be switched off again this many hours after it is back. */
 export const SHED_COOLDOWN_HOURS = 12.0;
+
+// --- Roadmap r8 ---
+// Kampagne mit Sternen: a small permanent start bonus from the stars of all
+// countries (game/campaign.ts). New rules only; capped so it stays small.
+export const CAMPAIGN_STARS_PER_LINE = 3;
+export const CAMPAIGN_STARS_PER_BATTERY = 6;
+export const CAMPAIGN_MAX_LINES = 4;
+export const CAMPAIGN_MAX_BATTERIES = 2;
