@@ -377,6 +377,14 @@ h4 {
   font-weight: 800;
   color: var(--danger);
 }
+/* Play-test 4: each rating part says where full points start. */
+.score-hint {
+  display: block;
+  font-size: 10.5px;
+  font-weight: 600;
+  color: var(--ink-soft);
+  line-height: 1.2;
+}
 /* --- Balance bar ---------------------------------------------------------- */
 .bbar {
   position: relative;

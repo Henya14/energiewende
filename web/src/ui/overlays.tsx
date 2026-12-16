@@ -268,8 +268,11 @@ function ScoreBox({ o }: { o: Extract<Overlay, { kind: "end" }> }) {
       </div>
       <div class="score-parts">
         {s.parts.map((p) => (
-          <div class="score-part" key={p.title}>
-            <span>{p.title}</span>
+          <div class="score-part" key={p.title} data-tip={p.hint}>
+            <span>
+              {p.title}
+              <small class="score-hint">{p.hint}</small>
+            </span>
             <div class="ach-bar">
               <div style={{ width: `${Math.round((100 * p.points) / p.max)}%` }} />
             </div>
