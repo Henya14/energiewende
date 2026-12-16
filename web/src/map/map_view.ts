@@ -72,6 +72,7 @@ import { type BeadTrack, newTrack, stepBeads } from "./beads";
 import { isShort } from "./shortage";
 import { EASE_SECONDS, gameDaylight, rotorSpeed } from "./weather";
 import * as Rules from "../sim/rules";
+import * as Blackout from "../sim/blackout";
 import { L } from "../i18n";
 
 /** The drag preview's "no target yet" reason. sim.ts and game.ts set it as
@@ -1069,8 +1070,10 @@ export class MapView implements LayoutState {
     const py = n.pos.y + 2;
     const R = ringRadius(n) + 8.0;
     const a1 = -PI / 2 + TAU * n.pressure;
-    arc(c, px, py, R, -PI / 2, a1, Config.C_DANGER, 3.0);
-    this._piece(c, "square", px + Math.cos(a1) * R, py + Math.sin(a1) * R - 2, 3.5, "#d9473a", Config.C_DANGER_DARK, 2);
+    // Roadmap r4: the yellow stage draws its timer in amber (classic games keep stage 0: red).
+    const yellow = n.blackoutStage === Blackout.STAGE_YELLOW;
+    arc(c, px, py, R, -PI / 2, a1, yellow ? Config.C_AMBER : Config.C_DANGER, 3.0);
+    this._piece(c, "square", px + Math.cos(a1) * R, py + Math.sin(a1) * R - 2, 3.5, yellow ? "#f0a840" : "#d9473a", yellow ? "#9c5a10" : Config.C_DANGER_DARK, 2);
   }
 
   // --- Moving parts, every frame --------------------------------------------------------------
@@ -1129,7 +1132,11 @@ export class MapView implements LayoutState {
           break;
         }
       }
-      if (this.shortFade > 0.001 && isShort(n)) {
+      if (this.shortFade > 0.001 && isShort(n) && !sim.classicRules && n.blackoutStage !== Blackout.STAGE_RED) {
+        // Roadmap r4, stage 1 (gelb): a flickering amber ring, the warning before red.
+        const flick = Math.sin(this.time * 12.0 + n.id) > -0.2 ? 1.0 : 0.3;
+        arc(c, n.pos.x, n.pos.y, nodeExtent(n) + 5.0, 0.0, TAU, withAlpha(Config.C_AMBER, 0.9 * this.shortFade * flick), 3.5);
+      } else if (this.shortFade > 0.001 && isShort(n)) {
         // A thick red ring that breathes slowly, plus a faint wave going out.
         const ext = nodeExtent(n);
         const breathe = 0.5 + 0.5 * Math.sin(this.time * 3.0);
@@ -1137,6 +1144,14 @@ export class MapView implements LayoutState {
         arc(c, n.pos.x, n.pos.y, ext + 5.0 + 2.0 * breathe, 0.0, TAU, withAlpha(Config.C_DANGER, 0.9 * a), 4.0);
         const wave = fmod(this.time * 0.8 + n.id * 0.37, 1.0);
         arc(c, n.pos.x, n.pos.y, ext + 8.0 + 18.0 * wave, 0.0, TAU, withAlpha(Config.C_DANGER, 0.45 * (1.0 - wave) * a), 2.5);
+      }
+      if (Blackout.isShed(sim, n)) {
+        // Roadmap r4, Lastabwurf: a dashed grey ring that turns slowly (off the grid).
+        const ext = nodeExtent(n) + 5.0;
+        for (let i = 0; i < 10; i++) {
+          const a0 = (i * TAU) / 10.0 + this.time * 0.4;
+          arc(c, n.pos.x, n.pos.y, ext, a0, a0 + TAU / 20.0, withAlpha(Config.C_INK_SOFT, 0.85), 3.0);
+        }
       }
       if (n.id === this.focusNode) {
         const pulse = 0.5 + 0.5 * Math.sin(this.time * 6.0);

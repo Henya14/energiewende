@@ -30,6 +30,7 @@ import { score, type Score } from "./score";
 import * as Geo from "../sim/geo";
 import { countryById } from "../sim/countries";
 import * as Rules from "../sim/rules";
+import * as Blackout from "../sim/blackout";
 import { COUNTRY_EN, L, placeName } from "../i18n";
 import { kindName, shownNodeName } from "./stats";
 
@@ -597,6 +598,10 @@ export class Game implements GameApi {
       this._endMove();
     } else if (picked !== undefined && picked.kind === K.COAL && !picked.built) {
       this._askShutdown(picked.id);
+    } else if (picked !== undefined && picked.kind === K.INDUSTRY && !sim.classicRules) {
+      // Roadmap r4: Lastabwurf, no question first (it is the emergency brake).
+      const r = sim.shedLoad(picked.id);
+      this.toast(r.ok ? r.label! : r.reason, !r.ok);
     } else if (sim.canMoveNode(this.selection.node)) {
       this._beginMove(this.selection.node); // the banner over the map says what to do
     }
@@ -1145,7 +1150,8 @@ export class Game implements GameApi {
             `\n\nDemand: ${f1(n.demand)} GW\nDelivered: ${f1(n.delivered)} GW (${roundi(n.servedRatio() * 100)} %)`,
           );
         }
-        if (n.pressure > 0.01) body += L(`\nBlackout-Gefahr: ${roundi(n.pressure * 100)} %`, `\nBlackout risk: ${roundi(n.pressure * 100)} %`);
+        if (!sim.classicRules) body += this._blackoutInfo(n);
+        else if (n.pressure > 0.01) body += L(`\nBlackout-Gefahr: ${roundi(n.pressure * 100)} %`, `\nBlackout risk: ${roundi(n.pressure * 100)} %`);
         if (n.demand > 0.05 || (n.rooftopPv > 0.0 && sim.rooftopNow(n) > 0.05)) {
           // Play-test 3: which plants, not only which kind (they glow on the map too).
           const from = sim.origins(n.id);
@@ -1248,6 +1254,8 @@ export class Game implements GameApi {
           label: L("Abschalten", "Shut down"),
           tip: L("Für immer vom Netz, gegen Strukturhilfe. Fragt vorher nach.", "Off the grid for good, for transition aid. Asks first."),
         }
+      : n.kind === K.INDUSTRY && !sim.classicRules
+      ? this._shedAction(n)
       : sim.canMoveNode(n.id)
       ? {
           label: L("Verschieben", "Move"),
@@ -1265,6 +1273,56 @@ export class Game implements GameApi {
       }
     }
     return { title, body, mix, action };
+  }
+
+  /** Roadmap r4: the blackout stage of a town or industry, and for industry
+   * what Lastabwurf does. */
+  private _blackoutInfo(n: PowerNode): string {
+    const sim = this.sim!;
+    let out = "";
+    const pct = roundi(n.pressure * 100);
+    const h = Blackout.hoursToBlackout(n);
+    if (n.blackoutStage === Blackout.STAGE_RED) {
+      out += Number.isFinite(h)
+        ? L(`\nBlackout droht: noch ${Blackout.hoursText(h)}!`, `\nBlackout ahead: ${Blackout.hoursText(h)} left!`)
+        : L(`\nBlackout-Gefahr ${pct} %, wird wieder weniger.`, `\nBlackout risk ${pct} %, falling again.`);
+    } else if (n.blackoutStage === Blackout.STAGE_YELLOW) {
+      out += L(
+        `\nBlackout-Gefahr: ${pct} % (gelb). Ab ${roundi(Config.BLACKOUT_RED_PRESSURE * 100)} % wird es rot.`,
+        `\nBlackout risk: ${pct} % (yellow). It turns red at ${roundi(Config.BLACKOUT_RED_PRESSURE * 100)} %.`,
+      );
+    }
+    if (n.kind !== K.INDUSTRY) return out;
+    const off = Blackout.shedLeft(sim, n);
+    const wait = Blackout.cooldownLeft(sim, n);
+    if (off > 0.0) {
+      out += L(
+        `\n\nLastabwurf: vom Netz, noch ${Blackout.hoursText(off)}. Die ${formatFixed(n.shedGw, 1)} GW gehen an andere, zählen aber als nicht geliefert.`,
+        `\n\nLoad shedding: off the grid, ${Blackout.hoursText(off)} left. Its ${formatFixed(n.shedGw, 1)} GW go to others but count as not delivered.`,
+      );
+    } else if (wait > 0.0) {
+      out += L(`\n\nLastabwurf wieder möglich in ${Blackout.hoursText(wait)}.`, `\n\nLoad shedding possible again in ${Blackout.hoursText(wait)}.`);
+    } else {
+      out += L(
+        `\n\nLastabwurf: die Notbremse gegen einen Blackout. Die Industrie geht ${Config.SHED_HOURS} h vom Netz, ihr Strom geht an die Städte in der Nähe. Kostet Versorgungspunkte.`,
+        `\n\nLoad shedding: the emergency brake against a blackout. The industry goes off the grid for ${Config.SHED_HOURS} h, its power goes to nearby cities. Costs supply points.`,
+      );
+    }
+    return out;
+  }
+
+  /** Roadmap r4: the card button of an industry. */
+  private _shedAction(n: PowerNode): { label: string; tip: string } {
+    const sim = this.sim!;
+    const off = Blackout.shedLeft(sim, n);
+    const wait = Blackout.cooldownLeft(sim, n);
+    const tip = L(
+      `Nimmt die Industrie ${Config.SHED_HOURS} h vom Netz, damit eine Stadt den Strom bekommt. Zählt als nicht geliefert, danach ${Config.SHED_COOLDOWN_HOURS} h Pause.`,
+      `Takes the industry off the grid for ${Config.SHED_HOURS} h so a city gets the power. Counts as not delivered, then a ${Config.SHED_COOLDOWN_HOURS} h break.`,
+    );
+    if (off > 0.0) return { label: L(`Vom Netz · noch ${Blackout.hoursText(off)}`, `Off the grid · ${Blackout.hoursText(off)} left`), tip };
+    if (wait > 0.0) return { label: L(`Lastabwurf in ${Blackout.hoursText(wait)}`, `Load shedding in ${Blackout.hoursText(wait)}`), tip };
+    return { label: L("Lastabwurf", "Shed load"), tip };
   }
 
   /** The power mix of a place as parts of its demand (they add up to 100 %). */

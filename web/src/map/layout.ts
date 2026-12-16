@@ -11,6 +11,7 @@ import { Kind as K } from "../sim/config";
 import { ceili, formatFixed, roundi } from "../sim/gdmath";
 import * as Geo from "../sim/geo";
 import { isShort } from "./shortage";
+import * as Blackout from "../sim/blackout";
 import type { PowerLine } from "../sim/power_line";
 import type { PowerNode } from "../sim/power_node";
 import type { Sim } from "../sim/sim";
@@ -247,9 +248,16 @@ export class LabelLayout {
         const num = `${formatFixed(n.delivered, 1)} / ${formatFixed(n.demand, 1)} GW`;
         // Play-testing: "2.7 / 3.0 GW" on a town looked like a line's load.
         // A short problem badge per kind: towns say what is missing, lines say they are full.
-        if (isShort(n)) {
+        const left = sim.classicRules || n.blackoutStage !== Blackout.STAGE_RED ? Infinity : Blackout.hoursToBlackout(n);
+        if (isShort(n) && Number.isFinite(left)) {
+          // Roadmap r4, stage 2 (rot): the countdown right at the city.
+          const gw = formatFixed(n.demand - n.delivered, 1);
+          rows.push({ text: L(`Blackout in ${Blackout.hoursText(left)} · −${gw} GW`, `Blackout in ${Blackout.hoursText(left)} · −${gw} GW`), style: "badge" });
+        } else if (isShort(n)) {
           const gw = formatFixed(n.demand - n.delivered, 1);
           rows.push({ text: L(`fehlt ${gw} GW`, `missing ${gw} GW`), style: "badge" });
+        } else if (Blackout.isShed(sim, n)) {
+          rows.push({ text: L(`Lastabwurf · noch ${Blackout.hoursText(Blackout.shedLeft(sim, n))}`, `Load shed · ${Blackout.hoursText(Blackout.shedLeft(sim, n))} left`), style: "sub" });
         } else if (detail) {
           rows.push({ text: num, style: "num", col: Config.C_GREEN });
         }
