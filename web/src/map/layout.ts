@@ -278,6 +278,15 @@ export class LabelLayout {
       case K.BATTERY:
         if (detail) return [{ text: `${formatFixed(n.stored, 0)} / ${formatFixed(Rules.batteryCapacity(n), 0)} GWh`, style: "num", col: Config.C_STORAGE }];
         break;
+      case K.ELECTROLYSER:
+        // Roadmap r3: what it takes now and the country's hydrogen store.
+        if (detail) {
+          return [
+            { text: L(`${formatFixed(n.h2In, 1)} GW → H₂`, `${formatFixed(n.h2In, 1)} GW → H₂`), style: "num", col: Config.C_H2 },
+            { text: L(`H₂ ${formatFixed(sim.h2Stored, 0)} / ${formatFixed(Config.H2_CAP_GWH, 0)} GWh`, `H₂ ${formatFixed(sim.h2Stored, 0)} / ${formatFixed(Config.H2_CAP_GWH, 0)} GWh`), style: "sub" },
+          ];
+        }
+        break;
       case K.IMPORT: {
         const rows: Row[] = [];
         if (detail) {

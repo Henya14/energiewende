@@ -290,6 +290,16 @@ export class Sim {
    * hour of day), and the finished day for the evening card. */
   dayLog: DayLog = emptyDayLog();
   lastDayLog: DayLog | null = null;
+  // Roadmap r3: Wasserstoff aus Überschuss (Elektrolyseur, new rules only).
+  /** GWh in the country-wide hydrogen store (power the gas plants get back). */
+  h2Stored = 0.0;
+  /** Surplus green GW the Elektrolyseure take now (all of them). */
+  nowH2In = 0.0;
+  /** The part of nowGas that burns hydrogen now: green and CO₂-free. */
+  nowH2Out = 0.0;
+  /** GWh of surplus taken in, and GWh of power made from hydrogen, so far. */
+  totalH2In = 0.0;
+  totalH2Out = 0.0;
   /** Result of the last finished day: Config.EcoTier, its green share and its
    * CO₂ as a share of one day's budget (1.0 = exactly the daily share). */
   ecoTier: number = EcoTier.NORMAL;
@@ -374,6 +384,8 @@ export class Sim {
     if (!this.classicRules) {
       // One gas plant to start with (play-test 4); more from the evening card.
       if (this.mode === Mode.TOKENS) this.inventory.gas = get(this.inventory, "gas") + 1;
+      // Roadmap r3: one Elektrolyseur to start with, in every country.
+      if (this.mode === Mode.TOKENS) this.inventory.electrolyser = get(this.inventory, "electrolyser") + Config.H2_START;
       this.lullFrom = (Config.LULL_DAY - 1) * 24.0 + Config.LULL_FROM_HOUR;
       this.events.push({
         text: L(
@@ -637,6 +649,7 @@ export class Sim {
     const coal = new Map<number, number>();
     const gas = new Map<number, number>();
     const imports = new Map<number, number>();
+    const h2Room = new Map<number, number>();
     const need = new Map<number, number>();
     const room = new Map<number, number>();
     // AKWs (France): the must-run part runs before wind and sun, the rest after
@@ -668,6 +681,9 @@ export class Sim {
           break;
         case K.IMPORT:
           if (n.available > 0.0) imports.set(n.id, n.available);
+          break;
+        case K.ELECTROLYSER:
+          if (!this.classicRules) h2Room.set(n.id, Config.RATED[K.ELECTROLYSER]);
           break;
       }
       if (n.isConsumer() && n.demand > 0.0) need.set(n.id, n.demand);
@@ -706,6 +722,20 @@ export class Sim {
     const exportBefore = new Map(exportRoom);
     this.nowExport = exportRoom.size > 0 ? FlowSolver.push(this.nodes, this.lines, green, exportRoom, Source.GREEN) : 0.0;
     if (exportRoom.size > 0 && must.size > 0) this.nowExport += FlowSolver.push(this.nodes, this.lines, must, exportRoom, Source.COAL);
+    // Roadmap r3: green power that would still be curtailed makes hydrogen,
+    // at most RATED per Elektrolyseur and only while the store has room. The
+    // room is shared in proportion, so the store never goes over its cap.
+    const h2Before = new Map<number, number>();
+    if (h2Room.size > 0) {
+      const fits = maxf(0.0, (Config.H2_CAP_GWH - this.h2Stored) / (Config.H2_EFFICIENCY * Config.TICK_HOURS));
+      const want = Config.RATED[K.ELECTROLYSER] * h2Room.size;
+      const share = want > fits ? fits / want : 1.0;
+      for (const id of h2Room.keys()) {
+        h2Room.set(id, Config.RATED[K.ELECTROLYSER] * share);
+        h2Before.set(id, h2Room.get(id)!);
+      }
+    }
+    this.nowH2In = h2Room.size > 0 && Config.H2_CAP_GWH - this.h2Stored > 0.0001 ? FlowSolver.push(this.nodes, this.lines, green, h2Room, Source.GREEN) : 0.0;
 
     this.nowDemand = 0.0;
     this.nowUnserved = 0.0;
@@ -718,6 +748,7 @@ export class Sim {
       n.curtailed = 0.0;
       n.batteryFlow = 0.0;
       n.exported = exportBefore.has(n.id) ? exportBefore.get(n.id)! - exportRoom.get(n.id)! : 0.0;
+      n.h2In = h2Before.has(n.id) ? h2Before.get(n.id)! - h2Room.get(n.id)! : 0.0;
       if (n.isConsumer()) {
         n.delivered = n.demand - (need.get(n.id) ?? 0.0);
         this.nowDemand += n.demand;
@@ -746,6 +777,9 @@ export class Sim {
       }
     }
 
+    // Gas plants burn hydrogen first while the store has some (roadmap r3).
+    this.nowH2Out = this.classicRules ? 0.0 : minf(this.nowGas, this.h2Stored / Config.TICK_HOURS);
+
     if (dt > 0.0) this._book(dt);
   }
 
@@ -761,17 +795,23 @@ export class Sim {
         n.level = clampf((n.produced + n.curtailed) / Rules.nuclearRated(n), 0.0, 1.0);
       }
     }
+    // Roadmap r3: hydrogen burned in gas plants is green and CO₂-free; the
+    // surplus taken in fills the store (never above its cap).
+    const h2Out = minf(this.nowH2Out * dt, this.h2Stored);
+    this.h2Stored = clampf(this.h2Stored - h2Out + this.nowH2In * Config.H2_EFFICIENCY * dt, 0.0, Config.H2_CAP_GWH);
+    this.totalH2In += this.nowH2In * dt;
+    this.totalH2Out += h2Out;
     const delivered = this.nowDemand - this.nowUnserved;
     this.totalDelivered += delivered * dt;
-    this.totalGreen += (this.nowGreen + this.nowStorage + this.nowImport) * dt;
+    this.totalGreen += (this.nowGreen + this.nowStorage + this.nowImport) * dt + h2Out;
     this.dayDelivered += delivered * dt;
-    this.dayGreen += (this.nowGreen + this.nowStorage + this.nowImport) * dt;
+    this.dayGreen += (this.nowGreen + this.nowStorage + this.nowImport) * dt + h2Out;
     this.totalCoal += this.nowCoal * dt;
     this.totalUnserved += this.nowUnserved * dt;
     this.totalCurtailed += this.nowCurtailed * dt;
     this.totalExport += this.nowExport * dt;
     this.totalGas += this.nowGas * dt;
-    const co2 = (this.nowCoal + this.nowGas * Config.GAS_CO2_PER_GWH) * dt;
+    const co2 = this.nowCoal * dt + (this.nowGas * dt - h2Out) * Config.GAS_CO2_PER_GWH;
     this.co2Used += co2;
     this.dayCo2 += co2;
     for (const n of this.nodes.values()) if (n.kind === K.COAL) n.dayProduced += n.produced * dt;
@@ -988,6 +1028,8 @@ export class Sim {
           local = maxf(0.0, v.batteryFlow);
         } else if (v.kind === K.IMPORT && source === Source.GREEN) {
           local = v.exported;
+        } else if (v.kind === K.ELECTROLYSER && source === Source.GREEN) {
+          local = v.h2In;
         }
       }
       const outs: [number, number][] = [];
@@ -1135,6 +1177,13 @@ export class Sim {
       const give: Inventory = {};
       for (const key in item.give) give[key] = item.give[key] * 2;
       this.supplyChoices.push({ id: item.id, title: item.doubleTitle!, text: item.text, give });
+    }
+    // Roadmap r3: the Elektrolyseur card comes last, so the old cards keep their places.
+    if (!this.classicRules) {
+      const h2 = Config.H2_SUPPLY;
+      const give: Inventory = {};
+      for (const key in h2.give) give[key] = h2.give[key] * (this.ecoTier === EcoTier.HIGH ? 2 : 1);
+      this.supplyChoices.push({ id: h2.id, title: this.ecoTier === EcoTier.HIGH ? h2.doubleTitle! : h2.title, text: h2.text, give });
     }
     this.state = "upgrade";
   }
@@ -1467,6 +1516,7 @@ export class Sim {
     [K.HUB]: "hub",
     [K.COAL]: "coal",
     [K.GAS]: "gas",
+    [K.ELECTROLYSER]: "electrolyser",
   };
 
   nodeAt(p: Vec2, radius = 16.0, except = -1): number {
@@ -1635,6 +1685,16 @@ export class Sim {
     const got = this._checkBuildAchievements();
     this._record("place", L(`${n.name} bauen`, `Build ${lowerName(n)}`), before, { node: n, split, achieved: got });
     this.solve(0.0);
+    if (kind === K.ELECTROLYSER && [...this.nodes.values()].filter((o) => o.kind === K.ELECTROLYSER).length === 1) {
+      // Roadmap r3: the first one explains itself once.
+      this.events.push({
+        text: L(
+          "Elektrolyseur: Ökostrom, der sonst abgeregelt würde, wird Wasserstoff. Gaskraftwerke verbrennen ihn zuerst, ohne CO₂ und als Ökostrom.",
+          "Electrolyser: green power that would be curtailed becomes hydrogen. Gas plants burn it first, CO₂-free and counted as green power.",
+        ),
+        pos: n.pos,
+      });
+    }
     pv.nodeId = n.id;
     return pv;
   }
@@ -1683,7 +1743,9 @@ export class Sim {
   autoLinkPartners(kind: number, p: Vec2, except = -1): number[] {
     const out: number[] = [];
     const consumer = kind === K.INDUSTRY || kind === K.HOUSING;
-    if (!Sim._isPark(kind) && kind !== K.BATTERY && kind !== K.HUB && !consumer) return out;
+    // An Elektrolyseur (roadmap r3) joins parks and Umspannwerke like a Speicher.
+    const store = kind === K.BATTERY || kind === K.ELECTROLYSER;
+    if (!Sim._isPark(kind) && !store && kind !== K.HUB && !consumer) return out;
     for (const o of this.nodes.values()) {
       if (o.id === except) continue;
       const d = o.pos.distanceTo(p);
@@ -1691,15 +1753,15 @@ export class Sim {
       const hubReach = d <= Config.HUB_LINK_PX;
       if (kind === K.HUB) {
         // The hub distributes: towns in reach, parks (and since play-test 4 Speicher) right next to it.
-        const storage = o.kind === K.BATTERY && !this.classicRules;
+        const storage = (o.kind === K.BATTERY || o.kind === K.ELECTROLYSER) && !this.classicRules;
         if ((o.isConsumer() && hubReach) || ((Sim._isPark(o.kind) || storage) && near)) out.push(o.id);
       } else if (consumer) {
         if (o.kind === K.HUB && hubReach) out.push(o.id);
       } else if (
         near &&
         (Sim._isPark(o.kind) ||
-          (o.kind === K.BATTERY && Sim._isPark(kind)) ||
-          (o.kind === K.HUB && (Sim._isPark(kind) || (kind === K.BATTERY && !this.classicRules))))
+          ((o.kind === K.BATTERY || o.kind === K.ELECTROLYSER) && Sim._isPark(kind)) ||
+          (o.kind === K.HUB && (Sim._isPark(kind) || (store && !this.classicRules))))
       ) {
         out.push(o.id);
       }

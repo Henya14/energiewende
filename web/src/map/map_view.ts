@@ -972,6 +972,21 @@ export class MapView implements LayoutState {
         );
         break;
       }
+      case K.ELECTROLYSER: {
+        // Roadmap r3: a light tank with a hydrogen drop; the bar under the drop
+        // is the country's hydrogen store, the drop glows while it takes surplus.
+        const cx = p.x;
+        const cy = p.y - 3;
+        this._piece(c, "square", cx, cy, r * 0.8, col[0], col[1], 5);
+        const s = r * 0.5;
+        const busy = clampf(n.h2In / Config.RATED[K.ELECTROLYSER], 0.0, 1.0);
+        if (busy > 0.01) circle(c, cx, cy - s * 0.3, s * 1.1, withAlpha(Config.C_H2, 0.25 * busy));
+        polygon(c, [new Vec2(0, -s * 1.1), new Vec2(s * 0.55, -s * 0.05), new Vec2(s * 0.45, s * 0.35), new Vec2(0, s * 0.55), new Vec2(-s * 0.45, s * 0.35), new Vec2(-s * 0.55, -s * 0.05)], Config.C_H2, cx, cy - s * 0.3);
+        const level = clampf(sim.h2Stored / Config.H2_CAP_GWH, 0.0, 1.0);
+        fillRect(c, cx - s, cy + s * 0.55, s * 2, 2.5, withAlpha(Config.C_INK, 0.2));
+        if (level > 0.01) fillRect(c, cx - s, cy + s * 0.55, s * 2 * level, 2.5, Config.C_H2);
+        break;
+      }
       case K.HUB:
         arc(c, p.x + 1, p.y + 3, 5.5, 0, TAU, rgba(0.08, 0.05, 0.03, 0.3), 4.0);
         arc(c, p.x, p.y, 5.5, 0, TAU, col[1], 4.0);
@@ -1195,6 +1210,7 @@ export class MapView implements LayoutState {
     if (kind === Config.Kind.GAS) return Config.C_GAS;
     if (kind === Config.Kind.BATTERY) return Config.C_STORAGE;
     if (kind === Config.Kind.IMPORT) return Config.C_IMPORT;
+    if (kind === Config.Kind.ELECTROLYSER) return Config.C_H2;
     return Config.C_AMBER;
   }
 

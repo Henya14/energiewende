@@ -13,7 +13,7 @@ import { L, addPlaceNames } from "../i18n";
 export const Mode = { TOKENS: 0, MONEY: 1 } as const;
 export type Mode = (typeof Mode)[keyof typeof Mode];
 
-export const Kind = { INDUSTRY: 0, HOUSING: 1, COAL: 2, WIND: 3, SOLAR: 4, BATTERY: 5, HUB: 6, IMPORT: 7, NUCLEAR: 8, GAS: 9 } as const;
+export const Kind = { INDUSTRY: 0, HOUSING: 1, COAL: 2, WIND: 3, SOLAR: 4, BATTERY: 5, HUB: 6, IMPORT: 7, NUCLEAR: 8, GAS: 9, ELECTROLYSER: 10 } as const;
 export type Kind = (typeof Kind)[keyof typeof Kind];
 
 export const LineSize = { SMALL: 0, BIG: 1 } as const;
@@ -33,6 +33,7 @@ export const KIND_NAMES: Readonly<Record<number, string>> = {
   [Kind.IMPORT]: "Import",
   [Kind.NUCLEAR]: "Atomkraftwerk",
   [Kind.GAS]: "Gaskraftwerk",
+  [Kind.ELECTROLYSER]: "Elektrolyseur",
 };
 
 /** English display names of the kinds (for the English side of L()). */
@@ -47,6 +48,7 @@ export const KIND_NAMES_EN: Readonly<Record<number, string>> = {
   [Kind.IMPORT]: "Import",
   [Kind.NUCLEAR]: "Nuclear plant",
   [Kind.GAS]: "Gas plant",
+  [Kind.ELECTROLYSER]: "Electrolyser",
 };
 // A place the player built carries its German kind name: show it in English.
 addPlaceNames({
@@ -59,6 +61,7 @@ addPlaceNames({
   Umspannwerk: "Substation",
   Atomkraftwerk: "Nuclear plant",
   Gaskraftwerk: "Gas plant",
+  Elektrolyseur: "Electrolyser",
 });
 
 /** Inventory: item key -> count. Insertion order matters (undo journal). */
@@ -113,6 +116,7 @@ export const RATED: Readonly<Record<number, number>> = {
   [Kind.IMPORT]: 2.5,
   [Kind.NUCLEAR]: 6.0,
   [Kind.GAS]: 3.0,
+  [Kind.ELECTROLYSER]: 3.0, // GW of surplus it can take in
 };
 /** Play-test 4: "damit man doch Kohle-Kraftwerke, LNG-Tower oder Atomkraftwerke
  * nutzen muss". A gas plant (LNG) runs after the imports and before coal,
@@ -403,6 +407,7 @@ export const PIECE: Readonly<Record<number, readonly [string, string]>> = {
   [Kind.IMPORT]: ["#4f9a8a", "#2f6157"],
   [Kind.NUCLEAR]: ["#d9d4c7", "#9d9789"],
   [Kind.GAS]: ["#dfe7ee", "#9aa8b5"],
+  [Kind.ELECTROLYSER]: ["#e4f3ee", "#9cc2b6"],
 };
 export const C_STICK = ["#d9b07a", "#9c7244"] as const;
 export const C_CABLE = ["#34363f", "#6a6e7c"] as const;
@@ -437,3 +442,27 @@ export const INFO_CARD: Rect2 = { x: 1000, y: 0, w: 266, h: 0 };
 /** Day-night loop of the scenery on the start screen (no game yet; "--bg" sets
  * its phase). In a game the scenery follows the game clock. */
 export const BG_CYCLE_SECONDS = 480.0;
+
+// --- Roadmap r3 ---
+/** Wasserstoff aus Überschuss (new rules only): about 15 times more green power
+ * was curtailed than exported. An Elektrolyseur takes green power that would
+ * be curtailed (after storage and export) and fills one store for the whole
+ * country; gas plants burn that hydrogen first, CO₂-free and counted as green.
+ * The store counts GWh of power the gas plants get back: 10 GWh of surplus
+ * make H2_EFFICIENCY * 10 GWh. */
+export const H2_EFFICIENCY = 0.6;
+/** GWh the country-wide hydrogen store holds (one gas plant for 20 hours). */
+export const H2_CAP_GWH = 60.0;
+/** Hydrogen colour (map piece, H₂ meter, balance bar). */
+export const C_H2 = "#3fae9a";
+/** Every country starts with this many Elektrolyseure (new rules). Not only
+ * the windy ones: test/start_mix.test.ts keeps all start stocks equal in size. */
+export const H2_START = 1;
+/** The evening supply card (new rules only, after the DAILY_SUPPLY cards). */
+export const H2_SUPPLY: SupplyItem = {
+  id: "s_h2",
+  title: L("+1 Elektrolyseur", "+1 electrolyser"),
+  doubleTitle: L("+2 Elektrolyseure", "+2 electrolysers"),
+  text: L("Macht aus Überschuss Wasserstoff fürs Gaskraftwerk.", "Turns surplus into hydrogen for gas plants."),
+  give: { electrolyser: 1 },
+};
