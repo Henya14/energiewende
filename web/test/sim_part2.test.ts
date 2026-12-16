@@ -59,7 +59,7 @@ function pathStr(path: readonly Vec2[]): string {
 function _state(s: Sim): string {
   const ln = [...s.lines.keys()].sort((x, y) => x - y);
   const nd = [...s.nodes.keys()].sort((x, y) => x - y);
-  return `${gdStr(nd)}|${gdStr(ln)}|${JSON.stringify(s.inventory)}|${formatFixed(s.money, 3)}|${s.journal.length}`;
+  return `${gdStr(nd)}|${gdStr(ln)}|${JSON.stringify(s.inventory)}|${s.journal.length}`;
 }
 
 /** RandomNumberGenerator.randf_range: randf() * (to - from) + from, in float. */
@@ -70,13 +70,13 @@ function randfRange(rng: Rng, from: number, to: number): number {
 
 // --- Grid rules from the play-test meeting --------------------------------------
 
-/** Full state including line geometry and money, for all-or-nothing checks. */
+/** Full state including line geometry, for all-or-nothing checks. */
 function _fullState(s: Sim): string {
   let out = _state(s);
   const ids = [...s.lines.keys()].sort((x, y) => x - y);
   for (const id of ids) {
     const l = s.lines.get(id)!;
-    out += `|${id}:${l.a}-${l.b} s${l.size} p${formatFixed(l.paid, 3)} t${l.refundToken} ${pathStr(l.path)}`;
+    out += `|${id}:${l.a}-${l.b} s${l.size} t${l.refundToken} ${pathStr(l.path)}`;
   }
   return out;
 }
@@ -290,22 +290,6 @@ describe("run_tests.gd part 2", () => {
   });
 
   it("test split line refunds like the whole line", () => {
-    // split line: money refund split by length
-    const w = _lineWorld();
-    const s = w[0];
-    s.mode = Config.Mode.MONEY;
-    for (const key in s.inventory) s.inventory[key] = 0;
-    s.money = 100.0;
-    const r = s.buildLine(w[1].id, w[2].id, SMALL);
-    const price = r.cost;
-    check(price > 0.0, "line paid with money");
-    const p = s.place(K.HUB, v(560, 401));
-    check(p.ok, "hub bought");
-    const halves = [...s.lines.values()];
-    near(halves[0].paid + halves[1].paid, price, "halves carry the full price", 0.001);
-    const moneyBefore = s.money;
-    s.removeNode(p.nodeId!);
-    near(s.money - moneyBefore, (price + Config.PRICE.hub) * Config.REFUND_SHARE, "refund as for line + hub", 0.001);
     // split line: tokens, upgrading the token-free half gives nothing back
     const t = _lineWorld();
     const u = t[0];

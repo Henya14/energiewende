@@ -1131,7 +1131,6 @@ export class MapView implements LayoutState {
         text2 = Config.KIND_NAMES[this.placeKind];
       }
       if (pv.splitsLine !== undefined) text2 += " · Wird in die Trasse eingefügt";
-      if ((pv.cost ?? 0.0) > 0.0) text2 += ` · ${formatFixed(pv.cost!, 0)} Mio €`;
       if (!ok2) text2 = pv.reason ?? "";
       this._drawTag(c, this.placePos.x + 16, this.placePos.y - 12, text2, ok2);
     }
@@ -1144,7 +1143,6 @@ export class MapView implements LayoutState {
     let t = `${roundi(p.km ?? 0.0)} km · ${formatFixed(cap, 1)} GW nutzbar`;
     const loss = 1.0 - (p.efficiency ?? 1.0);
     if (loss > 0.01) t += ` (−${roundi(loss * 100)} % Verlust)`;
-    if ((p.cost ?? 0.0) > 0.0) t += ` · ${formatFixed(p.cost!, 0)} Mio €`;
     if (reason === "Ziel wählen") t = "Ziehen bis zu einem Punkt";
     return t;
   }

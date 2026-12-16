@@ -57,10 +57,10 @@ export interface Upcoming {
   hours: number;
 }
 
+/** Everything is built from the inventory (mode B with money is gone). */
 interface Payable {
   ok: boolean;
   reason: string;
-  cost: number;
   usesToken: boolean;
 }
 
@@ -72,9 +72,7 @@ export interface LinePreview extends Payable {
   lineId?: number;
 }
 
-export interface UpgradePreview extends Payable {
-  refund: number;
-}
+export type UpgradePreview = Payable;
 
 export interface ZoneSlots {
   name: string;
@@ -109,18 +107,16 @@ export interface ActionResult {
 
 export interface Wallet {
   inventory: Inventory;
-  money: number;
 }
 
 export type JournalType = "build_line" | "remove_line" | "place" | "remove_node" | "buerger_pv" | "remove_buerger_pv" | "upgrade_line";
 
-/** One undoable action: { type, label, at, tokens: {key: delta}, money: delta, ... }. */
+/** One undoable action: { type, label, at, tokens: {key: delta}, ... }. */
 export interface JournalEntry {
   type: JournalType;
   label: string;
   at: number;
   tokens: Inventory;
-  money: number;
   line?: PowerLine;
   node?: PowerNode;
   /** "place": the line it was put into, or null. */
@@ -128,7 +124,6 @@ export interface JournalEntry {
   achieved?: string[];
   /** "remove_node": the lines it had. */
   lines?: PowerLine[];
-  oldPaid?: number;
   oldRefundToken?: boolean;
 }
 
@@ -138,7 +133,6 @@ interface JournalData {
   split?: SplitResult | null;
   achieved?: string[];
   lines?: PowerLine[];
-  oldPaid?: number;
   oldRefundToken?: boolean;
 }
 
@@ -173,7 +167,6 @@ export class Sim {
   _nextId = 1;
 
   inventory: Inventory = {};
-  money = 0.0;
   hourTotal = 0.0;
   co2Used = 0.0;
   solarMult = 1.0;
@@ -246,12 +239,12 @@ export class Sim {
 
   // --- Undo -------------------------------------------------------------------
   // Every build or demolish action writes one entry: what it changed in the
-  // wallet (tokens and money) and the objects needed to reverse it. Undo checks
+  // inventory and the objects needed to reverse it. Undo checks
   // everything first and only then changes state, so a refused undo leaves the
   // game exactly as it was. Only the newest entry can be undone (a stack), so
   // an entry never refers to something a later action changed.
 
-  /** Newest last. { type, label, at, tokens: {key: delta}, money: delta, ... } */
+  /** Newest last. { type, label, at, tokens: {key: delta}, ... } */
   journal: JournalEntry[] = [];
 
   // --- Setup -------------------------------------------------------------------
@@ -265,8 +258,7 @@ export class Sim {
     this.noise.seed = seedValue;
     this.noise.noiseType = GodotNoise.TYPE_SIMPLEX_SMOOTH;
     this.noise.frequency = Config.WIND_NOISE_FREQUENCY;
-    this.inventory = { ...(this.mode === Mode.TOKENS ? Config.START_INVENTORY_TOKENS : Config.START_INVENTORY_MONEY) };
-    this.money = this.mode === Mode.MONEY ? Config.START_MONEY : 0.0;
+    this.inventory = { ...Config.START_INVENTORY_TOKENS };
     this.hourTotal = Config.START_HOUR;
     this.state = "running";
 
@@ -509,7 +501,7 @@ export class Sim {
   }
 
   /** Distributes power for the current hour. With dt > 0 it also books energy,
-   * money, CO2 and the pressure rings; with dt = 0 it only refreshes the flows
+   * CO2 and the pressure rings; with dt = 0 it only refreshes the flows
    * (after a build action). */
   solve(dt: number): void {
     this.revision += 1; // the map redraws its grid only when this changes
@@ -646,9 +638,6 @@ export class Sim {
     this.totalExport += this.nowExport * dt;
     this.co2Used += this.nowCoal * dt;
     this.dayCo2 += this.nowCoal * dt;
-    if (this.mode === Mode.MONEY) {
-      this.money += (delivered * Config.REVENUE_PER_GWH - this.nowCoal * Config.COAL_FUEL_PER_GWH) * dt;
-    }
 
     for (const n of this.nodes.values()) {
       if (!n.isConsumer()) continue;
@@ -926,7 +915,6 @@ export class Sim {
     }
     const pool: Upgrade[] = [];
     for (const u of Config.UPGRADES) {
-      if ((u.moneyOnly ?? false) && this.mode !== Mode.MONEY) continue;
       pool.push(u);
     }
     this._shuffle(pool);
@@ -1045,7 +1033,6 @@ export class Sim {
     for (const key in give) this.inventory[key] = get(this.inventory, key) + give[key];
     this.solarMult += u.solarMult ?? 0.0;
     this.windMult += u.windMult ?? 0.0;
-    this.money += u.money ?? 0.0;
     if (u.smallBonus !== undefined) {
       this.smallBonus += u.smallBonus;
       for (const line of this.lines.values()) this._applyCapacity(line);
@@ -1087,7 +1074,7 @@ export class Sim {
 
   /** What it would take to build a line. Never changes state. */
   linePreview(a: number, b: number, size: number): LinePreview {
-    const result: LinePreview = { ok: false, reason: "", path: [], km: 0.0, capacity: 0.0, efficiency: 1.0, cost: 0.0, usesToken: false };
+    const result: LinePreview = { ok: false, reason: "", path: [], km: 0.0, capacity: 0.0, efficiency: 1.0, usesToken: false };
     if (a === b || !this.nodes.has(a) || !this.nodes.has(b)) {
       result.reason = "Ziel wählen";
       return result;
@@ -1109,7 +1096,7 @@ export class Sim {
       result.reason = `Höchstens ${Config.MAX_PARALLEL} Trassen zwischen zwei Punkten`;
       return result;
     }
-    return this._withPayment(result, Sim.lineKey(size), Config.PRICE[Sim.lineKey(size)] + Config.LINE_PRICE_PER_KM[size] * result.km);
+    return this._withToken(result, Sim.lineKey(size));
   }
 
   /** Route between two nodes that keeps clear of every other node. */
@@ -1121,14 +1108,10 @@ export class Sim {
     return Geo.route(this.nodes.get(a)!.pos, this.nodes.get(b)!.pos, others);
   }
 
-  _withPayment<T extends Payable>(result: T, key: string, price: number): T {
+  _withToken<T extends Payable>(result: T, key: string): T {
     if (get(this.inventory, key) > 0) {
       result.usesToken = true;
       result.ok = true;
-    } else if (this.mode === Mode.MONEY) {
-      result.cost = price;
-      result.ok = this.money >= price;
-      if (!result.ok) result.reason = `Zu wenig Geld (${formatFixed(price, 0)} Mio € nötig)`;
     } else {
       result.reason = "Kein Vorrat mehr: Upgrades bringen Nachschub";
     }
@@ -1137,7 +1120,6 @@ export class Sim {
 
   _pay(result: Payable, key: string): void {
     if (result.usesToken) this.inventory[key] -= 1;
-    else this.money -= result.cost;
   }
 
   buildLine(a: number, b: number, size: number): LinePreview {
@@ -1146,7 +1128,6 @@ export class Sim {
     const before = this._wallet();
     this._pay(p, Sim.lineKey(size));
     const line = this._createLine(a, b, size, { path: p.path, length: p.km / Config.KM_PER_PX });
-    line.paid = p.cost;
     this._record("build_line", `${Config.LINE_NAMES[size]} bauen`, before, { line });
     this.solve(0.0);
     p.lineId = line.id;
@@ -1168,9 +1149,9 @@ export class Sim {
   }
 
   /** Small line -> big line on the same route: costs a big line, the small one
-   * comes back fully (token, or its full price). Never changes state. */
+   * comes back as a token. Never changes state. */
   upgradePreview(id: number): UpgradePreview {
-    const result: UpgradePreview = { ok: false, reason: "", cost: 0.0, usesToken: false, refund: 0.0 };
+    const result: UpgradePreview = { ok: false, reason: "", usesToken: false };
     if (!this.lines.has(id)) {
       result.reason = "Keine Trasse";
       return result;
@@ -1180,16 +1161,10 @@ export class Sim {
       result.reason = "Nur kleine Trassen lassen sich aufwerten";
       return result;
     }
-    result.refund = line.paid;
-    const price = Config.PRICE.line_big + Config.LINE_PRICE_PER_KM[LineSize.BIG] * line.lengthPx * Config.KM_PER_PX;
     const big = "line_big";
     if (get(this.inventory, big) > 0) {
       result.usesToken = true;
       result.ok = true;
-    } else if (this.mode === Mode.MONEY) {
-      result.cost = price;
-      result.ok = this.money + line.paid >= price;
-      if (!result.ok) result.reason = `Zu wenig Geld (${formatFixed(price - line.paid, 0)} Mio € nötig)`;
     } else {
       result.reason = "Keine große Trasse im Vorrat";
     }
@@ -1201,20 +1176,14 @@ export class Sim {
     if (!p.ok) return p;
     const line = this.lines.get(id)!;
     const before = this._wallet();
-    const oldPaid = line.paid;
     const oldRefundToken = line.refundToken;
     // One step, nothing in between can fail: give the small line back, pay the big one.
-    if (oldPaid > 0.0) {
-      this.money += oldPaid;
-    } else if (oldRefundToken) {
-      this.inventory.line_small = get(this.inventory, "line_small") + 1;
-    }
+    if (oldRefundToken) this.inventory.line_small = get(this.inventory, "line_small") + 1;
     this._pay(p, "line_big");
     line.size = LineSize.BIG;
-    line.paid = p.cost;
     line.refundToken = true;
     this._applyCapacity(line);
-    this._record("upgrade_line", "Trasse aufwerten", before, { line, oldPaid, oldRefundToken });
+    this._record("upgrade_line", "Trasse aufwerten", before, { line, oldRefundToken });
     this.solve(0.0);
     return p;
   }
@@ -1234,9 +1203,7 @@ export class Sim {
       this.lines.delete(line.id);
       return;
     }
-    if (line.paid > 0.0) {
-      this.money += line.paid * Config.REFUND_SHARE;
-    } else if (line.refundToken) {
+    if (line.refundToken) {
       this.inventory[Sim.lineKey(line.size)] = get(this.inventory, Sim.lineKey(line.size)) + 1;
     }
     this.lines.delete(line.id);
@@ -1270,7 +1237,7 @@ export class Sim {
    * on the line and "splits_line" the line it is put into. All rules apply at
    * "pos". */
   placePreview(kind: number, p: Vec2): PlacePreview {
-    const result: PlacePreview = { ok: false, reason: "", factor: 1.0, cost: 0.0, usesToken: false, pos: p };
+    const result: PlacePreview = { ok: false, reason: "", factor: 1.0, usesToken: false, pos: p };
     if (!(kind in Sim.BUILD_KEYS)) {
       result.reason = "Kann man nicht bauen";
       return result;
@@ -1305,7 +1272,7 @@ export class Sim {
     }
     result.zone = slots;
     result.factor = Geo.siteFactor(kind, p);
-    return this._withPayment(result, Sim.BUILD_KEYS[kind], Config.PRICE[Sim.BUILD_KEYS[kind]]);
+    return this._withToken(result, Sim.BUILD_KEYS[kind]);
   }
 
   place(kind: number, p: Vec2): PlacePreview {
@@ -1317,7 +1284,6 @@ export class Sim {
     const n = this._newNode(kind, pv.pos, Config.KIND_NAMES[kind]);
     n.siteFactor = pv.factor;
     n.baseDemand = 0.0;
-    n.paid = pv.cost;
     n.built = true;
     if (kind === K.COAL) n.rated = Config.NEW_COAL_RATED;
     if (kind === K.BATTERY) n.capacity = Rules.batteryCapacityAt(this, n.pos);
@@ -1439,9 +1405,6 @@ export class Sim {
     this.lines.delete(line.id);
     const la = this._createLine(line.a, n.id, line.size, { path: first, length: Geo._length(first) });
     const lb = this._createLine(n.id, line.b, line.size, { path: second, length: Geo._length(second) });
-    const share = la.lengthPx / maxf(la.lengthPx + lb.lengthPx, 0.001);
-    la.paid = line.paid * share;
-    lb.paid = line.paid - la.paid;
     la.refundToken = line.refundToken;
     lb.refundToken = false;
     la.prebuilt = line.prebuilt;
@@ -1466,12 +1429,8 @@ export class Sim {
       if (line.a === id || line.b === id) itsLines.push(line);
     }
     this._removeLinesOf(id);
-    if (n.paid > 0.0) {
-      this.money += n.paid * Config.REFUND_SHARE;
-    } else {
-      const key = Sim.BUILD_KEYS[n.kind];
-      this.inventory[key] = get(this.inventory, key) + 1;
-    }
+    const key = Sim.BUILD_KEYS[n.kind];
+    this.inventory[key] = get(this.inventory, key) + 1;
     this.nodes.delete(id);
     this._record("remove_node", `${n.name} abreißen`, before, { node: n, lines: itsLines });
     this.solve(0.0);
@@ -1490,7 +1449,6 @@ export class Sim {
     for (const key in Config.COAL_SHUTDOWN_REWARD) {
       this.inventory[key] = get(this.inventory, key) + Config.COAL_SHUTDOWN_REWARD[key] * Rules.shutdownRewardFactor(this);
     }
-    if (this.mode === Mode.MONEY) this.money += Config.COAL_SHUTDOWN_MONEY;
     this.events.push({ text: `${n.name} abgeschaltet: Strukturhilfe erhalten`, pos: n.pos });
     this.coalShutdowns += 1;
     this._unlock("coal_off");
@@ -1542,7 +1500,7 @@ export class Sim {
   // --- Undo ---------------------------------------------------------------------------
 
   _wallet(): Wallet {
-    return { inventory: { ...this.inventory }, money: this.money };
+    return { inventory: { ...this.inventory } };
   }
 
   _record(type: JournalType, label: string, before: Wallet, data: JournalData): void {
@@ -1551,7 +1509,7 @@ export class Sim {
       const d = this.inventory[key] - get(before.inventory, key);
       if (d !== 0) tokens[key] = d;
     }
-    const entry: JournalEntry = { type, label, at: this.hourTotal, tokens, money: this.money - before.money, ...data };
+    const entry: JournalEntry = { type, label, at: this.hourTotal, tokens, ...data };
     this.journal.push(entry);
     if (this.journal.length > Config.UNDO_MAX) this.journal.shift();
   }
@@ -1576,7 +1534,6 @@ export class Sim {
     if (reason !== "") return { ok: false, reason };
     // All checks passed: from here on nothing can fail half-way.
     for (const key in e.tokens) this.inventory[key] = get(this.inventory, key) - e.tokens[key];
-    this.money -= e.money;
     switch (e.type) {
       case "build_line":
         this.lines.delete(e.line!.id);
@@ -1610,7 +1567,6 @@ export class Sim {
         break;
       case "upgrade_line":
         e.line!.size = LineSize.SMALL;
-        e.line!.paid = e.oldPaid!;
         e.line!.refundToken = e.oldRefundToken!;
         this._applyCapacity(e.line!);
         break;
@@ -1630,7 +1586,6 @@ export class Sim {
     for (const key in e.tokens) {
       if (get(this.inventory, key) - e.tokens[key] < 0) return "Zurück geht nicht: der Vorrat wurde schon verbaut";
     }
-    if (this.money - e.money < -0.001) return `Zurück geht nicht: zu wenig Geld (${formatFixed(e.money, 0)} Mio € nötig)`;
     switch (e.type) {
       case "build_line":
       case "upgrade_line":

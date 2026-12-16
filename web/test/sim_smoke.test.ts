@@ -25,7 +25,7 @@ describe("sim smoke test", () => {
     } else {
       expect(s.hourTotal).toBeCloseTo(Config.START_HOUR + 24, 9);
     }
-    const totals = [s.totalDelivered, s.totalGreen, s.totalCoal, s.totalUnserved, s.totalCurtailed, s.co2Used, s.money];
+    const totals = [s.totalDelivered, s.totalGreen, s.totalCoal, s.totalUnserved, s.totalCurtailed, s.co2Used];
     for (const t of totals) {
       expect(Number.isFinite(t)).toBe(true);
       expect(t).toBeGreaterThanOrEqual(0);

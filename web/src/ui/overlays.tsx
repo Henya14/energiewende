@@ -235,7 +235,7 @@ function ConfirmSheet({ game, o }: { game: GameApi; o: Extract<Overlay, { kind: 
   );
 }
 
-/** "12.12.", "Modus A", the day reached: one row of the highscore table. */
+/** "12.12.", the day reached: one row of the highscore table. */
 function HighscoreTable({ list, mark }: { list: readonly HighscoreEntry[]; mark?: string }) {
   if (list.length === 0) return <p class="ov-small">Noch keine Einträge. Spiel eine Woche, dann steht hier dein Ergebnis.</p>;
   return (

@@ -22,7 +22,7 @@ const STEP := 0.25
 const SCENARIOS := [
 	{ "name": "tokens_seed1", "mode": 0, "seed": 1, "days": 7, "endless": true, "demo": true, "actions": [] },
 	{ "name": "tokens_seed3_real", "mode": 0, "seed": 3, "days": 7, "endless": false, "demo": true, "actions": [] },
-	{ "name": "money_seed5", "mode": 1, "seed": 5, "days": 7, "endless": true, "demo": true, "actions": [] },
+	# money_seed5 (mode B) is gone: the web version no longer has money.
 	{ "name": "actions_seed2", "mode": 0, "seed": 2, "days": 4, "endless": true, "demo": false, "actions": [
 		["give", 7.0, { "wind": 3, "solar": 3, "battery": 2, "hub": 2, "coal": 1, "line_small": 6, "line_big": 3, "buerger_pv": 2 }],
 		["place", 7.0, "w1", K.WIND, 7.2, 54.3],

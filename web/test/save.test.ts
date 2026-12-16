@@ -104,7 +104,7 @@ describe("meta_tests.gd: save and load", () => {
     check(toJson(b) === toJson(a), "loaded sim serializes exactly like the original");
     // Spot checks that do not rely on the serializer itself.
     check(b.nodes.size === a.nodes.size && b.lines.size === a.lines.size, "same nodes and lines");
-    check(b.hourTotal === a.hourTotal && b.co2Used === a.co2Used && b.money === a.money, "same time, CO2 and money");
+    check(b.hourTotal === a.hourTotal && b.co2Used === a.co2Used, "same time and CO2");
     check(b.rng.getState() === a.rng.getState() && b.rng.getSeed() === a.rng.getSeed() && b.noise.seed === a.noise.seed, "same RNG state and noise seed");
     check(b.wind() === a.wind(), "same wind");
     check(deepEq(b.inventory, a.inventory) && Number.isInteger(b.inventory.line_small), "inventory keeps int counts");
@@ -125,7 +125,7 @@ describe("meta_tests.gd: save and load", () => {
 
   it("test loaded game plays on identically", () => {
     // loaded game plays on identically
-    for (const mode of [Config.Mode.TOKENS, Config.Mode.MONEY]) {
+    for (const mode of [Config.Mode.TOKENS]) {
       const a = _playedSim(mode);
       const b = fromJson(toJson(a));
       check(b !== null, `mode ${mode} loads`);
@@ -141,7 +141,7 @@ describe("meta_tests.gd: save and load", () => {
 
   it("test save in upgrade state keeps the choices", () => {
     // save in upgrade state
-    const a = _playedSim(Config.Mode.MONEY);
+    const a = _playedSim(Config.Mode.TOKENS);
     let guard = 0;
     while (a.state === "running" && guard < 2000) {
       for (const n of a.nodes.values()) n.pressure = Math.min(n.pressure, 0.5); // see _play
@@ -323,14 +323,14 @@ describe("meta_tests.gd: save and load", () => {
     g.openMenu();
     g.showOverlay({ kind: "start", canContinue: false, saveText: "" });
     check(g.overlay.kind === "start", "mode choice is part of the menu");
-    g.startGame(Config.Mode.MONEY);
+    g.startGame(Config.Mode.TOKENS);
     const sim = g.sim!;
-    check(g.overlay.kind === "none" && sim.mode === Config.Mode.MONEY && sim.hourTotal === Config.START_HOUR, "choosing a mode starts a new game");
+    check(g.overlay.kind === "none" && sim.mode === Config.Mode.TOKENS && sim.hourTotal === Config.START_HOUR, "choosing a mode starts a new game");
     storage.removeItem(SAVE_KEY);
     g.autosave = true;
     g.tick(0.1); // state seen for the first time: saved at once
     const first = loadGame(storage);
-    check(first !== null && first.mode === Config.Mode.MONEY, "autosave writes the new game");
+    check(first !== null && first.mode === Config.Mode.TOKENS, "autosave writes the new game");
     sim.advance(3.0);
     g.tick(AUTOSAVE_SECONDS * 0.5);
     check(loadGame(storage)!.hourTotal === first!.hourTotal, "no autosave before the interval");

@@ -23,7 +23,7 @@ function _sortedKeys<T>(m: Map<number, T>): number[] {
 function _state(s: Sim): string {
   const ln = _sortedKeys(s.lines);
   const nd = _sortedKeys(s.nodes);
-  return `${JSON.stringify(nd)}|${JSON.stringify(ln)}|${JSON.stringify(s.inventory)}|${formatFixed(s.money, 3)}|${s.journal.length}`;
+  return `${JSON.stringify(nd)}|${JSON.stringify(ln)}|${JSON.stringify(s.inventory)}|${s.journal.length}`;
 }
 
 /** GDScript Dictionary == : same keys, same values, order does not matter. */
@@ -117,33 +117,6 @@ describe("run_tests.gd part 1", () => {
     check(s.nodes.size === 2, "no node stored");
   });
 
-  it("test money mode pays and refuses without money", () => {
-    const s = emptySim(Config.Mode.MONEY);
-    _zeroInventory(s);
-    s.money = 100.0;
-    const pos = Geo.project(9.5, 53.0);
-    const p = s.place(K.WIND, pos);
-    check(p.ok && !p.usesToken, "wind bought with money");
-    near(s.money, 100.0 - Config.PRICE.wind, "price paid");
-    s.money = 5.0;
-    const p2 = s.place(K.WIND, pos.add(new Vec2(60, 0)));
-    check(!p2.ok, "refused when too poor");
-    near(s.money, 5.0, "money unchanged after refusal");
-    check(s.nodes.size === 1, "no extra node");
-    s.removeNode(p.nodeId!);
-    near(s.money, 5.0 + Config.PRICE.wind * Config.REFUND_SHARE, "half refunded");
-  });
-
-  it("test money mode uses free items first", () => {
-    const s = emptySim(Config.Mode.MONEY);
-    s.money = 50.0;
-    s.inventory.solar = 1;
-    const p = s.place(K.SOLAR, Geo.project(11.5, 48.6));
-    check(p.ok && p.usesToken, "free solar used");
-    near(s.money, 50.0, "money untouched");
-    check(s.inventory.solar === 0, "free item consumed");
-  });
-
   it("test mountain blocks line and building", () => {
     const west = Geo.project(9.9, 51.75);
     const east = Geo.project(11.4, 51.75);
@@ -197,9 +170,6 @@ describe("run_tests.gd part 1", () => {
     s.advance(1.0);
     check(s.state === "upgrade", `upgrade screen after midnight (state ${s.state})`);
     check(s.upgradeChoices.length === 3, "three choices");
-    for (const u of s.upgradeChoices) {
-      check(!(u.moneyOnly ?? false), "no money cards in token mode");
-    }
     check(s.supplyChoices.length === Config.DAILY_SUPPLY.length, `all supply picks offered (${s.supplyChoices.length})`);
     const chosen = s.upgradeChoices[0];
     const sup = s.supplyChoices[2];
@@ -243,8 +213,7 @@ describe("run_tests.gd part 1", () => {
   });
 
   it("test coal shutdown gives reward and stops co2", () => {
-    const s = emptySim(Config.Mode.MONEY);
-    s.money = 0.0;
+    const s = emptySim();
     const c = add(s, K.COAL, 400);
     const ind = add(s, K.INDUSTRY, 410, 2.0);
     s.inventory.line_small = 1;
@@ -254,7 +223,6 @@ describe("run_tests.gd part 1", () => {
     check(!s.nodes.has(c.id), "plant removed");
     check(s.lines.size === 0, "its lines removed");
     check(s.inventory.line_small === smallBefore + 1 + Config.COAL_SHUTDOWN_REWARD.line_small, "line refunded and reward");
-    near(s.money, Config.COAL_SHUTDOWN_MONEY, "money mode grant");
     near(s.nowCoal, 0.0, "no coal power any more");
   });
 
@@ -286,7 +254,7 @@ describe("run_tests.gd part 1", () => {
 
   it("test week with spawns runs and ends", () => {
     const s = new Sim();
-    s.start(Config.Mode.MONEY, 11);
+    s.start(Config.Mode.TOKENS, 11);
     let guard = 0;
     while ((s.state === "running" || s.state === "upgrade") && guard < 20000) {
       if (s.state === "upgrade") s.chooseUpgrade(0);
@@ -425,19 +393,19 @@ describe("run_tests.gd part 1", () => {
     check(s.inventory.line_small === 5, "and changes nothing");
   });
 
-  it("test undo place removes park and its auto links full refund", () => {
-    const s = emptySim(Config.Mode.MONEY);
+  it("test undo place removes park and its auto links", () => {
+    const s = emptySim();
     _zeroInventory(s);
-    s.money = 100.0;
+    s.inventory.wind = 2;
     const pos = Geo.project(9.5, 53.0);
     const p1 = s.place(K.WIND, pos);
     const p2 = s.place(K.WIND, pos.add(new Vec2(30, 0)));
     check(s.lines.size === 1, "auto link between the parks");
-    near(s.money, 100.0 - 2 * Config.PRICE.wind, "two parks paid");
+    check(s.inventory.wind === 0, "two parks used");
     check(s.undo().ok, "undone");
     check(!s.nodes.has(p2.nodeId!) && s.nodes.has(p1.nodeId!), "only the newest park gone");
     check(s.lines.size === 0, "its auto link gone");
-    near(s.money, 100.0 - Config.PRICE.wind, "full price back, not half");
+    check(s.inventory.wind === 1 && s.inventory.line_small === 0, "its token back, the free auto link costs nothing");
   });
 
   it("test undo demolish restores park and lines", () => {
@@ -457,20 +425,6 @@ describe("run_tests.gd part 1", () => {
   });
 
   it("test refused undo changes nothing", () => {
-    // undo: refused when the refund is spent
-    const s = emptySim(Config.Mode.MONEY);
-    _zeroInventory(s);
-    s.money = 100.0;
-    const p = s.place(K.WIND, Geo.project(9.5, 53.0));
-    s.removeNode(p.nodeId!);
-    s.money = 1.0; // the refund was spent on something else
-    const before = _state(s);
-    const r = s.undo();
-    check(!r.ok && r.reason.includes("Geld"), "refused with the reason");
-    check(_state(s) === before, "state and journal unchanged");
-    s.money = 50.0;
-    check(s.undo().ok && s.nodes.has(p.nodeId!), "works once the money is there");
-    near(s.money, 50.0 - Config.PRICE.wind * Config.REFUND_SHARE, "exactly the refund taken back");
     // undo: refused when the token is used
     const t = emptySim();
     const a = add(t, K.COAL, 400);
@@ -528,19 +482,6 @@ describe("run_tests.gd part 1", () => {
       s.lines.get(r.lineId!)!.size === SMALL && s.inventory.line_small === 4 && s.inventory.line_big === 5,
       "small again, tokens as before",
     );
-    // line upgrade: money mode
-    const m = emptySim(Config.Mode.MONEY);
-    _zeroInventory(m);
-    m.money = 100.0;
-    const c = add(m, K.COAL, 400);
-    const d = add(m, K.HUB, 450);
-    const rm = m.buildLine(c.id, d.id, SMALL);
-    const afterBuild = m.money;
-    const um = m.upgradeLine(rm.lineId!);
-    check(um.ok, "bought the upgrade");
-    near(m.money, afterBuild + rm.cost - um.cost, "small price back in full, big price paid");
-    check(m.undo().ok, "undo");
-    near(m.money, afterBuild, "money as before the upgrade");
   });
 
   it("test upgrade refused changes nothing", () => {

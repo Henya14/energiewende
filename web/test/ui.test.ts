@@ -17,7 +17,7 @@ import { Game } from "../src/game/game";
 import { layoutBalance } from "../src/ui/balance_layout";
 import { layoutMix } from "../src/ui/mix_layout";
 import { approxMeasure } from "../src/ui/measure";
-import { clockText, dayText, dialLook, isWide, moneyText, signed, toolStock } from "../src/ui/format";
+import { clockText, dayText, dialLook, isWide, toolStock } from "../src/ui/format";
 import { RenderScheduler, SLOW_RENDER_MS, uiSignature } from "../src/ui/schedule";
 import { rowClickable, rowKey } from "../src/ui/right_column";
 import { cardTextWidth, feedbackStatusLine, saveTitle } from "../src/ui/overlays";
@@ -176,26 +176,10 @@ describe("left panel words (hud.gd refresh)", () => {
   it("stock: coins in mode A, the price when none is left in mode B, nothing for select", () => {
     const s = new Sim();
     s.start(Config.Mode.TOKENS, 1);
-    expect(toolStock(s, "wind")).toEqual({ count: Config.START_INVENTORY_TOKENS.wind, price: "", empty: false });
-    expect(toolStock(s, "buerger_pv")).toEqual({ count: 0, price: "", empty: true });
-    expect(toolStock(s, "")).toEqual({ count: -1, price: "", empty: false });
+    expect(toolStock(s, "wind")).toEqual({ count: Config.START_INVENTORY_TOKENS.wind, empty: false });
+    expect(toolStock(s, "buerger_pv")).toEqual({ count: 0, empty: true });
+    expect(toolStock(s, "")).toEqual({ count: -1, empty: false });
     expect(toolStock(null, "wind").count).toBe(-1);
-    const m = new Sim();
-    m.start(Config.Mode.MONEY, 1);
-    expect(toolStock(m, "line_small").price).toBe("3 Mio +km");
-    expect(toolStock(m, "wind").price).toBe("22 Mio");
-    expect(toolStock(m, "buerger_pv")).toEqual({ count: 0, price: "", empty: true });
-  });
-
-  it("money: budget and the hourly balance with its sign", () => {
-    const m = new Sim();
-    m.start(Config.Mode.MONEY, 1);
-    m.nowDemand = 10;
-    m.nowUnserved = 0;
-    m.nowCoal = 2;
-    expect(moneyText(m)).toEqual([`${Config.START_MONEY} Mio €`, "Bilanz: +1.10 Mio € pro Stunde"]);
-    expect(signed(-0.25, 2)).toBe("-0.25");
-    expect(signed(0, 2)).toBe("+0.00");
   });
 
   it("dial: sun by day, moon by night, both at dusk", () => {

@@ -12,7 +12,7 @@ import type { Camera } from "../map/camera";
 import { gameDaylight } from "../map/weather";
 import { formatFixed, roundi } from "../sim/gdmath";
 import { ToolIcon } from "./card_icon";
-import { clockText, dayText, moneyRate, signed, toolStock } from "./format";
+import { clockText, dayText, toolStock } from "./format";
 import { Dial, Meter } from "./left_panel";
 import { InfoCard, StatsPanel } from "./right_column";
 import * as T from "./texts";
@@ -89,17 +89,6 @@ function DayClock({ game, long }: { game: GameApi; long: boolean }) {
   );
 }
 
-function Money({ game }: { game: GameApi }) {
-  const sim = game.sim;
-  if (sim === null || sim.mode !== Config.Mode.MONEY) return null;
-  return (
-    <div class="ph-money" data-tip={T.TIP_MONEY}>
-      <b>{`${formatFixed(sim.money, 0)} Mio €`}</b>
-      <span>{`${signed(moneyRate(sim), 2)} / h`}</span>
-    </div>
-  );
-}
-
 function Speeds({ game, which }: { game: GameApi; which: readonly number[] }) {
   return (
     <div class="ph-speed">
@@ -143,7 +132,6 @@ export function StatusStrip({ game }: { game: GameApi }) {
     <div class="ph-status strip">
       <div class="ph-row">
         <DayClock game={game} long={false} />
-        <Money game={game} />
         <Speeds game={game} which={[0, 2, 3]} />
       </div>
       <div class="ph-row">
@@ -168,7 +156,6 @@ export function StatusBlock({ game }: { game: GameApi }) {
         <Meters game={game} />
         <WindMini game={game} />
       </div>
-      <Money game={game} />
     </div>
   );
 }
@@ -186,14 +173,13 @@ export function ToolBar({ game, rail }: { game: GameApi; rail: boolean }) {
           const stock = toolStock(sim, t.key);
           const on = game.tool === t.id;
           const help = toolHelp(t.id);
-          // Money mode, none left: the price ("+km" for lines is in the help).
-          const badge = stock.price !== "" ? stock.price.replace(" +km", "") : stock.count >= 0 ? `×${stock.count}` : "";
+          const badge = stock.count >= 0 ? `×${stock.count}` : "";
           return (
             <button key={t.id} class={`tb-tool${on ? " on" : ""}${stock.empty ? " empty" : ""}`} data-tip={`${help.title}\n${help.text}`} aria-label={t.label} aria-pressed={on}
               data-tool={t.id} onClick={() => game.selectTool(t.id)}>
               <ToolIcon tool={t.id} />
               <span class="tb-name">{SHORT_TOOL_NAMES[t.id]}</span>
-              {badge !== "" && <span class={stock.price !== "" ? "tb-badge price" : "tb-badge"}>{badge}</span>}
+              {badge !== "" && <span class="tb-badge">{badge}</span>}
             </button>
           );
         })}
