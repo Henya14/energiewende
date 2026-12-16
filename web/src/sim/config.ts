@@ -145,6 +145,10 @@ export const START_INVENTORY_TOKENS: Readonly<Inventory> = {
 /** Reward when the player shuts a coal plant down. */
 export const COAL_SHUTDOWN_REWARD: Readonly<Inventory> = { line_small: 2, wind: 1 };
 
+/** Play-test 4: "Kleine Trassen in größere Trassen umtauschen können". This
+ * many small lines in the inventory trade for one HGÜ (3 × 3 GW ≈ 8 GW). */
+export const TRADE_SMALL_FOR_BIG = 3;
+
 /** Undo: actions younger than this (game hours) can be taken back, at most
  * UNDO_MAX of them. While paused no time passes, so everything stays undoable. */
 export const UNDO_HOURS = 2.0;
@@ -260,6 +264,10 @@ export interface Upgrade {
   solarMult?: number;
   windMult?: number;
   smallBonus?: number;
+  /** HGÜ lines get this much more capacity (GW). */
+  bigBonus?: number;
+  /** Not in the Godot game: left out of the pool under classic rules (golden traces). */
+  newRules?: boolean;
 }
 
 /** Three of these are offered each day. */
@@ -273,6 +281,8 @@ export const UPGRADES: readonly Upgrade[] = [
   { id: "solar_research", title: "Solarforschung", text: "Alle Solarparks +20 %.", solarMult: 0.2 },
   { id: "wind_research", title: "Größere Rotoren", text: "Alle Windparks +15 %.", windMult: 0.15 },
   { id: "cables", title: "Hochtemperaturseile", text: "Kleine Trassen +1 GW Kapazität.", smallBonus: 1.0 },
+  // Play-test 4: "Verbesserung von HGÜ-Trassen ermöglichen".
+  { id: "superconductor", title: "Supraleiter", text: "HGÜ-Trassen +3 GW Kapazität.", bigBonus: 3.0, newRules: true },
 ];
 
 // --- Colors: flat map (game look) + wooden board-game pieces (style 6a) ----

@@ -128,6 +128,8 @@ export interface GameApi {
   togglePause(): void;
   undo(): void;
   undoLabel(): string;
+  /** 3 small lines from the inventory for 1 HGÜ (play-test 4). */
+  tradeLines(): void;
   chooseUpgrade(index: number, supplyIndex: number): void;
   confirm(yes: boolean): void;
   toggleNumbers(): void;

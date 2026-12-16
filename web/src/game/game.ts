@@ -536,6 +536,15 @@ export class Game implements GameApi {
     this.selectSpeed(this.speed > 0 ? 0 : this._speedBeforePause);
   }
 
+  tradeLines(): void {
+    if (this._blocked()) return;
+    const sim = this.sim;
+    if (sim === null || sim.state !== "running" || this.pendingCoal !== -1) return;
+    const r = sim.tradeLines();
+    this.toast(r.ok ? r.label! : r.reason, !r.ok);
+    this._changed();
+  }
+
   undo(): void {
     if (this._blocked()) return;
     const sim = this.sim;

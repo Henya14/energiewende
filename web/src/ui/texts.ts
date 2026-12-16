@@ -2,6 +2,10 @@
 // _build_left, menu.gd _build_top_bar). The tooltip box wraps by itself.
 import * as Config from "../sim/config";
 
+/** The trade button next to the build tools (play-test 4). */
+export const TRADE_LABEL = "Tausch 3→1";
+export const TRADE_TIP = "Tauschen: 3 kleine Trassen aus dem Vorrat gegen 1 HGÜ-Trasse. Mit Z zurücknehmen.";
+
 export const TIP_MODE =
   "Das Land und seine Spezialregel. Du baust aus einem Vorrat (Münzen neben den Werkzeugen). Nach jedem Tag gibt es Nachschub.";
 export const TIP_DAY =

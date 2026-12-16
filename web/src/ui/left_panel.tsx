@@ -151,6 +151,9 @@ export function LeftPanel({ game }: { game: GameApi }) {
       <Meter name="Öko" share={sim !== null ? sim.dayGreenShare() : 0} color={Config.C_GREEN} tip={T.TIP_ECO} corridor />
       <div class="lp-build">
         <span class="section-head">BAUEN</span>
+        <button class="btn" data-tip={T.TRADE_TIP} onClick={() => game.tradeLines()}>
+          {T.TRADE_LABEL}
+        </button>
         <button class="btn" disabled={undoLabel === ""} data-tip={undoTip(undoLabel)} onClick={() => game.undo()}>
           Zurück (Z)
         </button>

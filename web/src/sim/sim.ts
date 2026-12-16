@@ -113,7 +113,7 @@ export interface Wallet {
   inventory: Inventory;
 }
 
-export type JournalType = "build_line" | "remove_line" | "place" | "remove_node" | "buerger_pv" | "remove_buerger_pv" | "upgrade_line";
+export type JournalType = "build_line" | "remove_line" | "place" | "remove_node" | "buerger_pv" | "remove_buerger_pv" | "upgrade_line" | "trade_lines";
 
 /** One undoable action: { type, label, at, tokens: {key: delta}, ... }. */
 export interface JournalEntry {
@@ -176,6 +176,8 @@ export class Sim {
   solarMult = 1.0;
   windMult = 1.0;
   smallBonus = 0.0;
+  /** "Supraleiter": extra capacity of every HGÜ line (GW). */
+  bigBonus = 0.0;
   /** Raised by the "Grüner Tag" achievement. */
   co2Budget: number = Config.CO2_BUDGET_GWH;
   /** Ids from Config.ACHIEVEMENTS, in the order they were reached. */
@@ -919,6 +921,8 @@ export class Sim {
     }
     const pool: Upgrade[] = [];
     for (const u of Config.UPGRADES) {
+      // The Godot pool stays as it was, so its shuffle (golden traces) does too.
+      if (this.classicRules && (u.newRules ?? false)) continue;
       pool.push(u);
     }
     this._shuffle(pool);
@@ -1037,8 +1041,9 @@ export class Sim {
     for (const key in give) this.inventory[key] = get(this.inventory, key) + give[key];
     this.solarMult += u.solarMult ?? 0.0;
     this.windMult += u.windMult ?? 0.0;
-    if (u.smallBonus !== undefined) {
-      this.smallBonus += u.smallBonus;
+    if (u.smallBonus !== undefined || u.bigBonus !== undefined) {
+      this.smallBonus += u.smallBonus ?? 0.0;
+      this.bigBonus += u.bigBonus ?? 0.0;
       for (const line of this.lines.values()) this._applyCapacity(line);
     }
     this.upgradeChoices = [];
@@ -1046,6 +1051,22 @@ export class Sim {
     this.state = "running";
     this.events.push({ text: `${sup.title} und ${u.title}`, pos: null });
     this.solve(0.0);
+  }
+
+  /** TRADE_SMALL_FOR_BIG small lines from the inventory for one HGÜ. One step,
+   * undoable like a build (the journal entry holds the token change); a
+   * refused trade changes nothing. */
+  tradeLines(): ActionResult {
+    const n = Config.TRADE_SMALL_FOR_BIG;
+    if (get(this.inventory, "line_small") < n) {
+      return { ok: false, reason: `Zum Tauschen braucht es ${n} kleine Trassen im Vorrat` };
+    }
+    const before = this._wallet();
+    this.inventory.line_small -= n;
+    this.inventory.line_big = get(this.inventory, "line_big") + 1;
+    const label = `${n} kleine Trassen gegen 1 HGÜ getauscht`;
+    this._record("trade_lines", label, before, {});
+    return { ok: true, reason: "", label };
   }
 
   // --- Building: lines -------------------------------------------------------------
@@ -1069,7 +1090,7 @@ export class Sim {
   }
 
   lineBaseCapacity(size: number): number {
-    return Config.LINE_CAPACITY[size] + (size === LineSize.SMALL ? this.smallBonus : 0.0);
+    return Config.LINE_CAPACITY[size] + (size === LineSize.SMALL ? this.smallBonus : this.bigBonus);
   }
 
   _applyCapacity(line: PowerLine): void {
