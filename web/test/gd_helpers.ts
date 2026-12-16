@@ -31,7 +31,7 @@ export function emptySim(mode: number = Config.Mode.TOKENS, h = 7.0): Sim {
   s.hourTotal = h;
   s.noise.seed = 3;
   // These tests are ports of the Godot run_tests: its three achievements only.
-  s.classicAchievements = true;
+  s.classicRules = true;
   return s;
 }
 

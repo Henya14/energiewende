@@ -252,7 +252,7 @@ export const ACHIEVEMENTS: readonly Achievement[] = [
   { id: "day_5", family: "days", tier: 2, title: "Durchhalten", text: "Tag 5 erreicht", goal: "Tag 5 erreichen", reward: "+1 große Trasse (HGÜ)", give: { line_big: 1 } },
   { id: "week", family: "days", tier: 3, title: "Durchhalten", text: "Die ganze Woche geschafft", goal: "Die Woche schaffen", reward: "Ruhm und Ehre" },
 ];
-/** The old three: the only ones when Sim.classicAchievements is on (Godot rules, golden traces). */
+/** The old three: the only ones when Sim.classicRules is on (Godot rules, golden traces). */
 export const CLASSIC_ACHIEVEMENTS: ReadonlySet<string> = new Set(["solar_2", "eco_day", "coal_off"]);
 
 export interface Upgrade {

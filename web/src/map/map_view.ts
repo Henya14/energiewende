@@ -105,6 +105,8 @@ export type PlacePreviewLike = Partial<PlacePreview>;
 interface BoardData {
   boardPoly: Vec2[];
   outline: Vec2[];
+  /** Main land and islands. */
+  lands: Vec2[][];
   seas: Vec2[][];
   mountains: { polys: Vec2[][]; center: Vec2 }[];
   rivers: Vec2[][];
@@ -114,9 +116,12 @@ interface BoardData {
 }
 
 let _boardData: BoardData | null = null;
+let _boardCountry = "";
 
+/** The still map of the active country (rebuilt when the country changes). */
 export function boardData(): BoardData {
-  if (_boardData !== null) return _boardData;
+  if (_boardData !== null && _boardCountry === Geo.countryId()) return _boardData;
+  _boardCountry = Geo.countryId();
   const boardPoly = roundedRect(BOARD, Config.BOARD_RADIUS);
   const clip = (poly: Vec2[]): Vec2[][] => clipToConvex(poly, boardPoly);
   const seas: Vec2[][] = [];
@@ -128,7 +133,7 @@ export function boardData(): BoardData {
     for (let i = 0; i < 3; i++) rings.push(clip(circlePoly(z.center.x, z.center.y, z.radius * (1.0 - i * 0.22), 40)));
     return rings;
   });
-  _boardData = { boardPoly, outline: Geo.outline(), seas, mountains, rivers: Geo.rivers(), zones, zonePolys };
+  _boardData = { boardPoly, outline: Geo.outline(), lands: Geo.landParts(), seas, mountains, rivers: Geo.rivers(), zones, zonePolys };
   return _boardData;
 }
 
@@ -255,7 +260,7 @@ export class MapView implements LayoutState {
   // Layer state (world_view.gd _refresh_layers).
   private _layers: Record<"board" | "pulse" | "under" | "over", Layer> | null = null;
   private _netSig = "";
-  private _zoneSig = -2;
+  private _zoneSig = "";
   private _camVersion = -1;
   private _boardDirty = true;
   private _gridDirty = true;
@@ -362,8 +367,10 @@ export class MapView implements LayoutState {
     const dusk = hasSim ? 1.0 - Math.abs(this._light * 2.0 - 1.0) : 0.0;
     this._duskAlpha = dusk > 0.02 ? dusk * 0.08 : 0.0;
     this._pulseAlpha = 0.7 + 0.3 * Math.sin(this.time * 5.0);
-    if (this.showZoneKind !== this._zoneSig) {
-      this._zoneSig = this.showZoneKind;
+    // The board also changes with the country (a new game on another map).
+    const zoneSig = `${this.showZoneKind}|${Geo.countryId()}`;
+    if (zoneSig !== this._zoneSig) {
+      this._zoneSig = zoneSig;
       this._boardDirty = true;
     }
     const sig = this.netSignature();
@@ -566,7 +573,7 @@ export class MapView implements LayoutState {
       const col = z.kind === K.WIND ? Config.C_WIND : Config.C_SOLAR;
       for (const ring of d.zonePolys[i]) for (const poly of ring) polygon(c, poly, withAlpha(col, strong ? 0.16 : 0.07));
     }
-    polygon(c, d.outline, Config.C_LAND);
+    for (const land of d.lands) polygon(c, land, Config.C_LAND);
     // Re-tint zones on land (the land polygon covers them).
     for (let i = 0; i < d.zones.length; i++) {
       const z = d.zones[i];
@@ -586,7 +593,7 @@ export class MapView implements LayoutState {
         }
       }
     }
-    polyline(c, d.outline, Config.C_BORDER, 2.0, true);
+    for (const land of d.lands) polyline(c, land, Config.C_BORDER, 2.0, true);
     return true;
   }
 

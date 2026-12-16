@@ -19,7 +19,15 @@ export interface Rect {
  * the import points, with a little room, inside the board. In portrait the
  * camera fits this instead of the square board, so a phone shows the map
  * about a third larger (the board's empty sea and corners are cut off). */
-export const CONTENT: Rect = (() => {
+let _content: { id: string; rect: Rect } | null = null;
+
+/** CONTENT of the active country (cached per country). */
+export function contentRect(): Rect {
+  if (_content === null || _content.id !== Geo.countryId()) _content = { id: Geo.countryId(), rect: _computeContent() };
+  return _content.rect;
+}
+
+function _computeContent(): Rect {
   let x0 = Infinity;
   let y0 = Infinity;
   let x1 = -Infinity;
@@ -30,7 +38,7 @@ export const CONTENT: Rect = (() => {
     x1 = Math.max(x1, x + r);
     y1 = Math.max(y1, y + r);
   };
-  for (const p of Geo.outline()) take(p.x, p.y);
+  for (const part of Geo.landParts()) for (const p of part) take(p.x, p.y);
   for (const z of Geo.zones()) take(z.center.x, z.center.y, z.radius);
   for (const i of Geo.IMPORTS) {
     const p = Geo.project(i.lon, i.lat);
@@ -45,7 +53,7 @@ export const CONTENT: Rect = (() => {
   x1 = Math.min(BOARD.x + BOARD.w, x1 + padX);
   y1 = Math.min(BOARD.y + BOARD.h, y1 + padY);
   return { x: x0, y: y0, w: x1 - x0, h: y1 - y0 };
-})();
+}
 
 export const DESIGN_W = 1280;
 export const DESIGN_H = 720;
@@ -78,7 +86,7 @@ export class Camera {
   /** The part of the design that fills the canvas at zoom 1: the whole board,
    * or in a canvas taller than wide (phone portrait) the land and its zones. */
   get fitRect(): Rect {
-    return this.cssH > this.cssW ? CONTENT : BOARD;
+    return this.cssH > this.cssW ? contentRect() : BOARD;
   }
 
   /** Scale at zoom 1: the fit rect fits the canvas minus the margin. */

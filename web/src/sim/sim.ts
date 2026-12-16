@@ -180,11 +180,13 @@ export class Sim {
   /** Raised by the "Grüner Tag" achievement. */
   co2Budget: number = Config.CO2_BUDGET_GWH;
   /** Ids from Config.ACHIEVEMENTS, in the order they were reached. */
+  /** Countries id (countries/index.ts); saved, so a loaded game knows its map. */
+  country = "de";
   achieved: string[] = [];
   /** Old coal plants shut down this game (coal_off_2). */
   coalShutdowns = 0;
   /** Only the three original achievements (Godot rules): the golden traces use it. */
-  classicAchievements = false;
+  classicRules = false;
 
   spawnPool: Place[] = [];
   nextSpawnAt = 0.0;
@@ -245,7 +247,10 @@ export class Sim {
 
   // --- Setup -------------------------------------------------------------------
 
-  start(pMode: number, seedValue = 1): void {
+  start(pMode: number, seedValue = 1, countryId = "de"): void {
+    // An unknown id keeps the active country; the sim records what it really plays.
+    Geo.setCountry(countryId);
+    this.country = Geo.countryId();
     this.mode = pMode;
     this.rng.seed(seedValue);
     this.noise.seed = seedValue;
@@ -880,14 +885,14 @@ export class Sim {
   /** Unlocks once and pays the reward. Returns false if it was already reached. */
   _unlock(id: string): boolean {
     if (this.achieved.includes(id)) return false;
-    if (this.classicAchievements && !Config.CLASSIC_ACHIEVEMENTS.has(id)) return false;
+    if (this.classicRules && !Config.CLASSIC_ACHIEVEMENTS.has(id)) return false;
     const a = Sim.achievement(id)!;
     this.achieved.push(id);
     const give = a.give ?? {};
     for (const key in give) this.inventory[key] = get(this.inventory, key) + give[key];
     this.co2Budget += a.co2Budget ?? 0.0;
     // The Godot texts stay as they were under classic rules (golden traces).
-    const tier = this.classicAchievements ? "" : ` ${Config.TIER_NAMES[a.tier]}`;
+    const tier = this.classicRules ? "" : ` ${Config.TIER_NAMES[a.tier]}`;
     this.events.push({ text: `Erfolg: ${a.title}${tier} · ${a.reward}`, pos: null });
     return true;
   }
@@ -1265,7 +1270,7 @@ export class Sim {
    * before). Play-test 3: neighbouring countries said "Nur an Land", which is
    * wrong there: it is land, just not ours. */
   static notHereReason(kind: number, sea: boolean): string {
-    if (!sea) return "Ausland: gebaut wird nur in Deutschland";
+    if (!sea) return `Ausland: gebaut wird nur in ${Geo.country().name}`;
     return kind === K.WIND || kind === K.BATTERY ? "Auf See nur in den Offshore-Zonen" : "Auf See gehen nur Windparks und Speicher (in den Offshore-Zonen)";
   }
 

@@ -207,7 +207,7 @@ describe("local highscores", () => {
 describe("badges: bronze, silver, gold", () => {
   function tiered(): Sim {
     const s = emptySim();
-    s.classicAchievements = false;
+    s.classicRules = false;
     s.inventory = { line_small: 9, line_big: 9, wind: 9, solar: 9, battery: 9, hub: 9, buerger_pv: 0 };
     return s;
   }

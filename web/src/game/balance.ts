@@ -16,6 +16,12 @@ import { type Short, shortStatusText } from "../map/shortage";
 
 export const BG = "#f6ecd3";
 export const TRACK = "#e2d3b0";
+import * as Geo from "../sim/geo";
+
+/** Title of the bar for the country being played. */
+export function title(): string {
+  return `Strom in ${Geo.country().name}, jetzt`;
+}
 export const TITLE = "Strom in Deutschland, jetzt";
 export const HELP_LINES: readonly string[] = [
   "So liest du die Leiste (alle Werte in GW, Gigawatt):",
@@ -40,6 +46,9 @@ export const TIP_DEMAND = "Bedarf: was alle Städte und die Industrie gerade\nbr
 export const TIP_UNUSED = "Ungenutzt: Strom, der da wäre, aber gerade nicht\ngebraucht wird oder nicht wegkommt.";
 export const TIP_HELP = "Klick: kurze Erklärung der Leiste ein/aus";
 /** Tooltip anywhere else on the bar. */
+export function tipGeneral(): string {
+  return TIP_GENERAL.replace("ganz Deutschland", `ganz ${Geo.country().name}`);
+}
 export const TIP_GENERAL = "Der Strom in ganz Deutschland, jetzt gerade.\nBis zum Dreieck: der Bedarf und woher er kommt.\nRechts davon: was ungenutzt bleibt.\nDer Balken muss nicht voll sein: Ziel ist,\ndass links nichts Rotes fehlt.";
 
 /** Colours of the unused parts: Color(C_COAL, 0.28), Color(C_GREEN, 0.3). */

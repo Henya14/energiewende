@@ -26,6 +26,7 @@ import { shortPlaces } from "../map/shortage";
 import { SAVE_KEY, loadContinuable, loadSettings, saveSettings, writeText } from "./storage";
 import { entryFor, loadHighscores, recordHighscore, type HighscoreEntry, type RecordResult } from "./highscores";
 import { score, type Score } from "./score";
+import * as Geo from "../sim/geo";
 
 /** Real seconds between autosaves while a game is open (menu.gd). Play-test 2:
  * after a hang the reload lost too much. An unchanged game is not written again. */
@@ -220,6 +221,8 @@ export class Game implements GameApi {
 
   /** Puts a new or loaded sim on the board, paused. */
   private _useSim(s: Sim, message: string): void {
+    // The map, camera and rules read the active country: the game's own, before anything draws.
+    Geo.setCountry(s.country);
     this.sim = s;
     this.view.sim = s;
     this.overlay = { kind: "none" };
