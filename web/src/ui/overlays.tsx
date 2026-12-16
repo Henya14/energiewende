@@ -8,6 +8,7 @@ import * as Config from "../sim/config";
 import type { FeedbackStatus, GameApi, Overlay } from "../game/api";
 import type { HighscoreEntry } from "../game/highscores";
 import { CREDITS } from "../game/credits";
+import { NEWS, type NewsEntry } from "../game/news";
 import * as FB from "../game/feedback";
 import { CARD_ICONS, ecoSummary, ecoSummaryColor, fitFontSize, upgradeHeads } from "../game/hud_text";
 import { BadgeIcon, CardIcon } from "./card_icon";
@@ -120,6 +121,9 @@ function StartSheet({ game, o, phone }: { game: GameApi; o: Extract<Overlay, { k
         <button class="btn big" onClick={() => game.showOverlay({ kind: "highscores", back: "start" })}>
           Bestenliste
         </button>
+        <button class="btn big" onClick={() => game.showOverlay({ kind: "news", back: "start", entries: NEWS.slice(0, 1) })}>
+          Neu
+        </button>
         <button class="btn big" onClick={() => game.showOverlay({ kind: "credits", back: "start" })}>
           Credits
         </button>
@@ -162,6 +166,7 @@ function MenuSheet({ game, phone, fullscreen }: { game: GameApi; phone: boolean;
       )}
       <Pick title="Bestenliste" text="Deine besten Spiele mit Punkten" onClick={() => game.showOverlay({ kind: "highscores", back: "menu" })} minHeight={62} />
       <Pick title="Neues Spiel" text="Land wählen und neu anfangen" onClick={() => game.showOverlay({ kind: "start", canContinue: false, saveText: "" })} minHeight={62} />
+      <Pick title="Was ist neu" text={`Das letzte Update: ${NEWS[0].date}`} onClick={() => game.showOverlay({ kind: "news", back: "menu", entries: NEWS.slice(0, 1) })} minHeight={62} />
       <Pick title="Credits" text="Schriften, Klänge, Bibliotheken" onClick={() => game.showOverlay({ kind: "credits", back: "menu" })} minHeight={62} />
       {phone && <Pick title="Feedback" text="Fehler, Ideen, Balancing an das Team schicken" onClick={() => game.showOverlay({ kind: "feedback", back: "menu" })} minHeight={62} />}
       {phone && fullscreen ? (
@@ -369,6 +374,29 @@ function AchievementsSheet({ game }: { game: GameApi }) {
   );
 }
 
+function NewsSheet({ game, entries }: { game: GameApi; entries: readonly NewsEntry[] }) {
+  return (
+    <Sheet title="Was ist neu" width={520}>
+      {entries.map((e) => (
+        <div key={e.id} class="news-entry">
+          <div class="section-head">{e.date.toUpperCase()}</div>
+          {e.items.map((it) => (
+            <div key={it.title} class="news-item">
+              <strong>{it.title}</strong>
+              <span>{it.text}</span>
+            </div>
+          ))}
+        </div>
+      ))}
+      <div class="ov-row">
+        <button class="btn big on" onClick={() => game.escape()}>
+          Los geht's
+        </button>
+      </div>
+    </Sheet>
+  );
+}
+
 function CreditsSheet({ game }: { game: GameApi }) {
   return (
     <Sheet title="Credits" width={560}>
@@ -477,6 +505,8 @@ export function Overlays({ game, phone = false, fullscreen = false }: { game: Ga
       return <AchievementsSheet game={game} />;
     case "credits":
       return <CreditsSheet game={game} />;
+    case "news":
+      return <NewsSheet game={game} entries={o.entries} />;
     case "highscores":
       return <HighscoresSheet game={game} />;
     case "feedback":

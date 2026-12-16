@@ -24,6 +24,7 @@ import { TOOLS, toolHelp } from "./hud_text";
 import { Selection } from "./selection";
 import { shortPlaces } from "../map/shortage";
 import { SAVE_KEY, loadContinuable, loadSettings, saveSettings, writeText } from "./storage";
+import { markNewsSeen, unseenNews } from "./news";
 import { entryFor, loadHighscores, recordHighscore, type HighscoreEntry, type RecordResult } from "./highscores";
 import { score, type Score } from "./score";
 import * as Geo from "../sim/geo";
@@ -56,7 +57,7 @@ export const C_FREE = "#e2d3b0";
 
 /** Overlays that belong to the menu (menu.gd is_open): they pause the game and
  * take only Esc from the keyboard. */
-const MENU_KINDS: ReadonlySet<Overlay["kind"]> = new Set(["start", "menu", "achievements", "credits", "feedback", "highscores"]);
+const MENU_KINDS: ReadonlySet<Overlay["kind"]> = new Set(["start", "menu", "achievements", "credits", "feedback", "highscores", "news"]);
 
 type Back = "start" | "menu" | "game" | "end";
 
@@ -174,6 +175,12 @@ export class Game implements GameApi {
     }
     this.settings = loadSettings(this.deps.storage);
     this._openStart();
+    // After an update, players who played before see what is new, once.
+    const news = unseenNews(this.deps.storage);
+    if (news.length > 0) {
+      this.overlay = { kind: "news", back: "start", entries: news };
+      markNewsSeen(this.deps.storage);
+    }
   }
 
   get feedback(): FeedbackStatus {
@@ -348,6 +355,7 @@ export class Game implements GameApi {
       case "credits":
       case "achievements":
       case "highscores":
+      case "news":
         this._goBack(o.back);
         return;
       case "menu":

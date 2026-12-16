@@ -2,6 +2,7 @@
 // tests/feedback_tests.gd, and the game flow through the Game API only
 // (start, tools, map input, time, overlays, saving, two tabs, feedback),
 // with fakes for localStorage, BroadcastChannel and fetch.
+import { NEWS, NEWS_KEY } from "../src/game/news";
 import { describe, expect, it } from "vitest";
 import * as Config from "../src/sim/config";
 import { Kind as K } from "../src/sim/config";
@@ -730,6 +731,7 @@ describe("saving (menu.gd save_now, storage)", () => {
   it("the start screen offers a running save, not a finished or foreign one", () => {
     const storage = new FakeStorage();
     storage.setItem("savegame.json", "{}"); // a Godot-era key: not read
+    storage.setItem(NEWS_KEY, NEWS[0].id); // "Was ist neu" already seen (news.test.ts)
     expect(newGame({ storage }).overlay).toMatchObject({ kind: "start", canContinue: false });
     const s = new Sim();
     s.start(Config.Mode.TOKENS, 2);

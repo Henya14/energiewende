@@ -3,6 +3,7 @@
 // The UI only reads this state and calls these methods; it never changes the
 // sim directly. Everything here runs without a browser, so it is tested in Node.
 import type { MapView } from "../map/map_view";
+import type { NewsEntry } from "./news";
 import type { Sim } from "../sim/sim";
 import type { Vec2 } from "../sim/vec2";
 import type { HighscoreEntry, RecordResult } from "./highscores";
@@ -70,6 +71,8 @@ export type Overlay =
   | { kind: "achievements"; back: "start" | "menu" | "game" }
   | { kind: "highscores"; back: "start" | "menu" }
   | { kind: "credits"; back: "start" | "menu" | "game" }
+  /** "Was ist neu" after an update (news.ts). */
+  | { kind: "news"; back: "start" | "menu"; entries: readonly NewsEntry[] }
   | { kind: "feedback"; back: "start" | "menu" | "game" | "end" };
 
 export type FeedbackStatus =
