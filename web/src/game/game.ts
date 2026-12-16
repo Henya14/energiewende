@@ -25,6 +25,7 @@ import { Selection } from "./selection";
 import { shortPlaces } from "../map/shortage";
 import { SAVE_KEY, loadContinuable, loadSettings, saveSettings, writeText } from "./storage";
 import { takeUnseenNews } from "./news";
+import { campaignState, type CampaignState } from "./campaign";
 import { entryFor, loadHighscores, recordHighscore, type HighscoreEntry, type RecordResult } from "./highscores";
 import { score, type Score } from "./score";
 import * as Geo from "../sim/geo";
@@ -235,6 +236,9 @@ export class Game implements GameApi {
       saveSettings(this.deps.storage, this.settings);
     }
     const s = new Sim();
+    // Kampagne (roadmap r8): the stars so far, read fresh from the highscores
+    // (no second stored value); the sim turns them into the start bonus.
+    s.campaignStars = campaignState(this.deps.storage).total;
     s.start(mode, seed ?? Math.floor(this.deps.random() * 2147483647), c);
     this._useSim(s, START_MESSAGE);
     this._claimSave();
@@ -466,6 +470,11 @@ export class Game implements GameApi {
     const out = { score: s, record: recordHighscore(this.deps.storage, entry) };
     this._recorded.set(sim, out);
     return out;
+  }
+
+  /** Kampagne mit Sternen (roadmap r8): stars per country, next country, start bonus. */
+  campaign(): CampaignState {
+    return campaignState(this.deps.storage);
   }
 
   /** The local highscores, best first (menu and start screen). */

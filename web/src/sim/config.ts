@@ -437,3 +437,11 @@ export const INFO_CARD: Rect2 = { x: 1000, y: 0, w: 266, h: 0 };
 /** Day-night loop of the scenery on the start screen (no game yet; "--bg" sets
  * its phase). In a game the scenery follows the game clock. */
 export const BG_CYCLE_SECONDS = 480.0;
+
+// --- Roadmap r8 ---
+// Kampagne mit Sternen: a small permanent start bonus from the stars of all
+// countries (game/campaign.ts). New rules only; capped so it stays small.
+export const CAMPAIGN_STARS_PER_LINE = 3;
+export const CAMPAIGN_STARS_PER_BATTERY = 6;
+export const CAMPAIGN_MAX_LINES = 4;
+export const CAMPAIGN_MAX_BATTERIES = 2;

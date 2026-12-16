@@ -38,6 +38,7 @@ import { PowerLine, Source } from "./power_line";
 import { PowerNode } from "./power_node";
 import { Rng } from "./random";
 import * as Rules from "./rules";
+import { startBonus, startBonusText } from "./start_bonus";
 import { countryById } from "./countries";
 import { L, placeName } from "../i18n";
 import { Geometry2D, Vec2 } from "./vec2";
@@ -290,6 +291,11 @@ export class Sim {
    * hour of day), and the finished day for the evening card. */
   dayLog: DayLog = emptyDayLog();
   lastDayLog: DayLog | null = null;
+  // Roadmap r8
+  /** Kampagne mit Sternen: the stars of all countries when this game started
+   * (game/campaign.ts sets it before start). New rules turn them into a small
+   * start bonus (start_bonus.ts); 0 = none. Saved, so a loaded game knows it. */
+  campaignStars = 0;
   /** Result of the last finished day: Config.EcoTier, its green share and its
    * CO₂ as a share of one day's budget (1.0 = exactly the daily share). */
   ecoTier: number = EcoTier.NORMAL;
@@ -374,6 +380,19 @@ export class Sim {
     if (!this.classicRules) {
       // One gas plant to start with (play-test 4); more from the evening card.
       if (this.mode === Mode.TOKENS) this.inventory.gas = get(this.inventory, "gas") + 1;
+      // Kampagne (roadmap r8): stars from earlier games bring a few extra tokens.
+      const bonus = this.mode === Mode.TOKENS ? startBonus(this.campaignStars) : {};
+      for (const [key, more] of Object.entries(bonus)) this.inventory[key] = get(this.inventory, key) + more;
+      const bonusText = startBonusText(bonus);
+      if (bonusText !== "") {
+        this.events.push({
+          text: L(
+            `Kampagne: Deine ${this.campaignStars} Sterne bringen ${bonusText} zum Start.`,
+            `Campaign: your ${this.campaignStars} stars give you ${bonusText} to start.`,
+          ),
+          pos: null,
+        });
+      }
       this.lullFrom = (Config.LULL_DAY - 1) * 24.0 + Config.LULL_FROM_HOUR;
       this.events.push({
         text: L(

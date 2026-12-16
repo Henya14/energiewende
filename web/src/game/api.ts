@@ -7,6 +7,7 @@ import type { NewsEntry } from "./news";
 import type { Sim } from "../sim/sim";
 import type { Vec2 } from "../sim/vec2";
 import type { HighscoreEntry, RecordResult } from "./highscores";
+import type { CampaignState } from "./campaign";
 import type { Score } from "./score";
 
 /** Tools in the order of Hud.TOOLS; the number keys 1-9 pick them, 0 = select. */
@@ -187,6 +188,8 @@ export interface GameApi {
   statsHover?(nodeId: number, lineId: number): void;
   /** The local highscores, best first (game/highscores.ts). */
   highscores?(country?: string): HighscoreEntry[];
+  /** Kampagne mit Sternen: stars per country, the next country, the start bonus (game/campaign.ts). */
+  campaign?(): CampaignState;
   /** Closes the BroadcastChannel and drops the subscribers (page unload, tests). */
   dispose?(): void;
 }
