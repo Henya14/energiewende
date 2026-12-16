@@ -5,7 +5,8 @@
 // seen when it opens (one setItem). If that write fails, the card only comes
 // again on the next visit; two tabs at once both show it and both write the
 // same id: harmless either way. A first visit (nothing stored by the game yet)
-// shows no card: everything is new then, the start screen explains the game.
+// shows no card but stores the newest id too: everything is new then, and the
+// next visit must not list changes this player never saw the old way of.
 import { HIGHSCORE_KEY } from "./highscores";
 import { SAVE_KEY, SETTINGS_KEY, readText, writeText, type StorageLike } from "./storage";
 
@@ -51,6 +52,14 @@ export function unseenNews(storage: StorageLike | null): NewsEntry[] {
     return NEWS.slice(0, 1);
   }
   return NEWS.filter((e) => e.id > seen);
+}
+
+/** At page start: the entries to show (none on a first visit), and every
+ * entry counts as seen from now on. */
+export function takeUnseenNews(storage: StorageLike | null): NewsEntry[] {
+  const news = unseenNews(storage);
+  if (storage !== null && (news.length > 0 || readText(storage, NEWS_KEY) === null)) markNewsSeen(storage);
+  return news;
 }
 
 /** Remember the newest entry as seen (one write; a failure is ignored, see above). */

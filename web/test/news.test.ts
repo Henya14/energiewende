@@ -14,11 +14,13 @@ function game(storage: FakeStorage | null): Game {
 }
 
 describe("what's new", () => {
-  it("a first visit shows no card and writes nothing", () => {
+  it("a first visit shows no card, and the second visit none either (the e2e found this)", () => {
     const st = new FakeStorage();
     const g = game(st);
     expect(g.overlay.kind).toBe("start");
-    expect(st.getItem(NEWS_KEY)).toBeNull();
+    expect(st.getItem(NEWS_KEY)).toBe(NEWS[0].id);
+    st.setItem(SETTINGS_KEY, "{}"); // played in between
+    expect(game(st).overlay.kind).toBe("start");
   });
 
   it("a player who played before sees the newest entry once", () => {

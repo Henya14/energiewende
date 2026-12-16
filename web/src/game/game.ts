@@ -24,7 +24,7 @@ import { TOOLS, toolHelp } from "./hud_text";
 import { Selection } from "./selection";
 import { shortPlaces } from "../map/shortage";
 import { SAVE_KEY, loadContinuable, loadSettings, saveSettings, writeText } from "./storage";
-import { markNewsSeen, unseenNews } from "./news";
+import { takeUnseenNews } from "./news";
 import { entryFor, loadHighscores, recordHighscore, type HighscoreEntry, type RecordResult } from "./highscores";
 import { score, type Score } from "./score";
 import * as Geo from "../sim/geo";
@@ -176,11 +176,8 @@ export class Game implements GameApi {
     this.settings = loadSettings(this.deps.storage);
     this._openStart();
     // After an update, players who played before see what is new, once.
-    const news = unseenNews(this.deps.storage);
-    if (news.length > 0) {
-      this.overlay = { kind: "news", back: "start", entries: news };
-      markNewsSeen(this.deps.storage);
-    }
+    const news = takeUnseenNews(this.deps.storage);
+    if (news.length > 0) this.overlay = { kind: "news", back: "start", entries: news };
   }
 
   get feedback(): FeedbackStatus {
