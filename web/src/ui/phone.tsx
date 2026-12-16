@@ -30,6 +30,7 @@ export const SHORT_TOOL_NAMES: Readonly<Record<Tool, string>> = {
   buerger_pv: L("Bürger-PV", "Roof PV"),
   coal: L("Kohle", "Coal"),
   gas: "Gas",
+  electrolyser: L("H₂", "H₂"),
   demolish: L("Abriss", "Demolish"),
 };
 

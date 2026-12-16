@@ -45,6 +45,11 @@ export const TIP_GAS = L(
   "Gaskraftwerke (Flüssiggas): springen an, wenn Ökostrom, Speicher und Import nicht reichen, vor der Kohle. Halb so viel CO₂ wie Kohle.",
   "Gas plants (liquefied gas): kick in when green power, storage and import are not enough, before coal. Half the CO₂ of coal.",
 );
+/** Roadmap r3. */
+export const TIP_H2 = L(
+  "Wasserstoff: Gaskraftwerke verbrennen ihn zuerst. Er kommt aus Ökostrom-Überschuss (Elektrolyseur), darum Ökostrom und ohne CO₂.",
+  "Hydrogen: gas plants burn it first. It comes from surplus green power (electrolyser), so it is green and CO₂-free.",
+);
 export const TIP_NUCLEAR = L(
   "Atomkraft: CO₂-frei, aber kein Ökostrom. Ein AKW ändert seine Leistung nur langsam (15 % pro Stunde) und läuft auch, wenn Wind und Sonne reichen.",
   "Nuclear: CO₂-free, but not green power. A nuclear plant changes its output only slowly (15 % per hour) and keeps running even when wind and sun are enough.",
@@ -104,6 +109,9 @@ export interface BalanceValues {
   gas: number;
   gasReserve: number;
   curtailed: number;
+  /** Roadmap r3: the part of `gas` that burns hydrogen (green, CO₂-free);
+   * optional so values built elsewhere need not know it. */
+  h2?: number;
 }
 
 export function balanceValues(sim: Sim): BalanceValues {
@@ -122,6 +130,7 @@ export function balanceValues(sim: Sim): BalanceValues {
     gas: sim.nowGas,
     gasReserve: sim.nowGasReserve,
     curtailed: sim.nowCurtailed,
+    h2: sim.nowH2Out,
   };
 }
 
@@ -186,7 +195,8 @@ export function parts(v: BalanceValues): BarPart[] {
     p(v.imported, Config.C_IMPORT, TIP_IMPORT),
     p(v.storage, Config.C_STORAGE, TIP_STORAGE),
     p(v.nuclear, Config.C_NUCLEAR, TIP_NUCLEAR),
-    p(v.gas, Config.C_GAS, TIP_GAS),
+    p(v.gas - (v.h2 ?? 0), Config.C_GAS, TIP_GAS),
+    p(v.h2 ?? 0, Config.C_H2, TIP_H2),
     p(v.coal, Config.C_COAL, TIP_COAL),
     p(v.missing, Config.C_DANGER, TIP_MISSING),
     p(v.coalReserve, C_RESERVE, TIP_RESERVE),
@@ -215,7 +225,9 @@ export function legend(v: BalanceValues): LegendEntry[] {
   if (v.imported > 0.05) out.push({ long: "Import", short: "Import", value: v.imported, color: Config.C_IMPORT, tip: TIP_IMPORT, unused: false });
   if (v.storage > 0.05) out.push({ long: L("Speicher", "Storage"), short: L("Speicher", "Storage"), value: v.storage, color: Config.C_STORAGE, tip: TIP_STORAGE, unused: false });
   if (v.nuclear > 0.05) out.push({ long: L("Atomkraft", "Nuclear"), short: L("Atom", "Nuclear"), value: v.nuclear, color: Config.C_NUCLEAR, tip: TIP_NUCLEAR, unused: false });
-  if (v.gas > 0.05) out.push({ long: "Gas", short: "Gas", value: v.gas, color: Config.C_GAS, tip: TIP_GAS, unused: false });
+  const h2 = v.h2 ?? 0;
+  if (v.gas - h2 > 0.05) out.push({ long: "Gas", short: "Gas", value: v.gas - h2, color: Config.C_GAS, tip: TIP_GAS, unused: false });
+  if (h2 > 0.05) out.push({ long: L("Wasserstoff", "Hydrogen"), short: "H₂", value: h2, color: Config.C_H2, tip: TIP_H2, unused: false });
   out.push({ long: L("Kohle", "Coal"), short: L("Kohle", "Coal"), value: v.coal, color: Config.C_COAL, tip: TIP_COAL, unused: false });
   if (v.missing > 0.05) out.push({ long: L("fehlt", "missing"), short: L("fehlt", "missing"), value: v.missing, color: Config.C_DANGER, tip: TIP_MISSING, unused: false });
   if (v.coalReserve > 0.05) out.push({ long: v.gasReserve > 0.05 ? L("Reserve", "Reserve") : L("Kohle-Reserve", "Coal reserve"), short: L("Reserve", "Reserve"), value: v.coalReserve, color: C_RESERVE, tip: TIP_RESERVE, unused: true });

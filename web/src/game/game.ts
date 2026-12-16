@@ -915,7 +915,7 @@ export class Game implements GameApi {
     if (this._blocked() || this.sim === null) return false;
     if (key === " " || key === "Spacebar") {
       this.togglePause();
-    } else if (key.length === 1 && ((key >= "1" && key <= "9") || key === "g" || key === "G")) {
+    } else if (key.length === 1 && ((key >= "1" && key <= "9") || key === "g" || key === "G" || key === "e" || key === "E")) {
       this.selectTool(TOOLS.find((t) => t.shortcut === key.toUpperCase())!.id);
     } else if (key === "0") {
       this.selectTool("select");
@@ -1008,7 +1008,8 @@ export class Game implements GameApi {
       case "battery":
       case "hub":
       case "coal":
-      case "gas": {
+      case "gas":
+      case "electrolyser": {
         const r = sim.place(PLACE_KINDS[this.tool], pos);
         if (!r.ok) this.toast(r.reason, true);
         view.placePreview = sim.placePreview(PLACE_KINDS[this.tool], pos);
@@ -1177,6 +1178,21 @@ export class Game implements GameApi {
           `Flüssiggas (LNG): springt an, sobald Wind, Sonne, Speicher und Import nicht reichen, vor der Kohle. Halb so viel CO₂ wie Kohle, aber kein Ökostrom.\n\nLiefert ${f1(n.produced)} von ${f1(n.available)} GW`,
           `Liquefied gas (LNG): starts as soon as wind, sun, storage and import are not enough, before coal. Half the CO₂ of coal, but not green power.\n\nDelivers ${f1(n.produced)} of ${f1(n.available)} GW`,
         );
+        // Roadmap r3: hydrogen from the Elektrolyseure burns first.
+        if (!sim.classicRules && sim.h2Stored > 0.05) {
+          body += sim.nowH2Out > 0.05
+            ? L(`\nLäuft gerade mit Wasserstoff: Ökostrom, kein CO₂ (noch ${formatFixed(sim.h2Stored, 0)} GWh).`, `\nRunning on hydrogen now: green power, no CO₂ (${formatFixed(sim.h2Stored, 0)} GWh left).`)
+            : L(`\nWasserstoff bereit: ${formatFixed(sim.h2Stored, 0)} GWh, wird zuerst verbrannt.`, `\nHydrogen ready: ${formatFixed(sim.h2Stored, 0)} GWh, burned first.`);
+        }
+        break;
+      case K.ELECTROLYSER:
+        // Roadmap r3: Wasserstoff aus Überschuss.
+        body = L(
+          `Macht aus Ökostrom, der sonst abgeregelt würde, Wasserstoff. Nimmt erst, was Städte, Speicher und Export übrig lassen.\n\nNimmt gerade: ${f1(n.h2In)} von ${f1(Config.RATED[K.ELECTROLYSER])} GW\nWasserstoff im Land: ${formatFixed(sim.h2Stored, 0)} / ${formatFixed(Config.H2_CAP_GWH, 0)} GWh\n\nGaskraftwerke verbrennen ihn zuerst: ohne CO₂ und als Ökostrom. Aus 10 GWh Überschuss werden ${formatFixed(10 * Config.H2_EFFICIENCY, 0)} GWh.`,
+          `Turns green power that would be curtailed into hydrogen. Takes only what towns, storage and export leave over.\n\nTaking now: ${f1(n.h2In)} of ${f1(Config.RATED[K.ELECTROLYSER])} GW\nHydrogen in the country: ${formatFixed(sim.h2Stored, 0)} / ${formatFixed(Config.H2_CAP_GWH, 0)} GWh\n\nGas plants burn it first: CO₂-free and counted as green power. 10 GWh of surplus make ${formatFixed(10 * Config.H2_EFFICIENCY, 0)} GWh.`,
+        );
+        if (n.h2In < 0.05 && sim.h2Stored >= Config.H2_CAP_GWH - 0.05) body += L("\nDer Speicher ist voll.", "\nThe store is full.");
+        else if (n.h2In < 0.05) body += L("\nGerade kein Überschuss hier: neben Parks bauen oder mit einer Trasse anschließen.", "\nNo surplus here right now: build it next to farms or connect it with a line.");
         break;
       case K.NUCLEAR: {
         const off = n.offDay > 0 && sim.day() === n.offDay;

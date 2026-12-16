@@ -30,6 +30,8 @@ export const TOOLS: readonly ToolDef[] = [
   { id: "coal", label: L("Kohlekraftwerk", "Coal plant"), key: "coal", shortcut: "8" },
   // Play-test 4: the gas plant; the number keys stay as they were.
   { id: "gas", label: L("Gaskraftwerk", "Gas plant"), key: "gas", shortcut: "G" },
+  // Roadmap r3: Wasserstoff aus Überschuss.
+  { id: "electrolyser", label: L("Elektrolyseur", "Electrolyser"), key: "electrolyser", shortcut: "E" },
   { id: "demolish", label: L("Abreißen", "Demolish"), key: "", shortcut: "9" },
 ];
 
@@ -40,7 +42,7 @@ export const CARD_ICONS: Readonly<Record<string, string>> = {
   s_lines: "line", big_line: "big_line", cables: "cable",
   s_battery: "battery", battery: "battery", hubs: "hub",
   buerger_pv: "roof", grant: "coin", gas: "gas",
-  deal_coal: "coal", deal_modules: "solar", deal_offshore: "wind", deal_lease: "battery", deal_gas: "gas", deal_permit: "big_line",
+  deal_coal: "coal", deal_modules: "solar", deal_offshore: "wind", deal_lease: "battery", deal_gas: "gas", deal_permit: "big_line", s_h2: "h2",
 };
 
 /** Largest font size from base down to minSize at which every word fits width.
@@ -221,6 +223,19 @@ export function toolHelp(tool: string): ToolHelp {
         text: L(
           `Auf die Karte klicken. Flüssiggas (LNG): liefert ${gw} GW, sobald Wind, Sonne, Speicher und Import nicht reichen, vor der Kohle. Jede GWh Gasstrom verbraucht ${pct} % von dem CO₂ einer GWh Kohlestrom.\n\nDie Reserve für die Dunkelflaute.`,
           `Click the map. Liquefied gas (LNG): delivers ${gw} GW as soon as wind, sun, storage and import are not enough, before coal. Every GWh of gas power uses ${pct} % of the CO₂ of a GWh of coal power.\n\nThe reserve for the dark lull.`,
+        ),
+      };
+    }
+    case "electrolyser":
+    {
+      const gw = formatFixed(Config.RATED[Config.Kind.ELECTROLYSER], 0);
+      const eff = Math.round(Config.H2_EFFICIENCY * 100);
+      const cap = formatFixed(Config.H2_CAP_GWH, 0);
+      return {
+        title: L("Elektrolyseur", "Electrolyser"),
+        text: L(
+          `Auf die Karte klicken, am besten neben Wind- oder Solarparks. Nimmt bis ${gw} GW Ökostrom, der sonst abgeregelt würde, und macht daraus Wasserstoff (${eff} % kommen zurück).\n\nGaskraftwerke verbrennen den Wasserstoff zuerst: ohne CO₂ und als Ökostrom. Der Speicher fasst ${cap} GWh für das ganze Land.`,
+          `Click the map, best next to wind or solar farms. Takes up to ${gw} GW of green power that would be curtailed and turns it into hydrogen (${eff} % comes back).\n\nGas plants burn the hydrogen first: CO₂-free and counted as green power. The store holds ${cap} GWh for the whole country.`,
         ),
       };
     }

@@ -24,6 +24,7 @@ const KIND_EN: Readonly<Record<number, string>> = {
   [K.IMPORT]: "Import",
   [K.NUCLEAR]: "Nuclear plant",
   [K.GAS]: "Gas plant",
+  [K.ELECTROLYSER]: "Electrolyser",
 };
 
 /** The name of a node kind as a person reads it. */

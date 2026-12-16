@@ -163,6 +163,23 @@ function Chips({ count }: { count: number }) {
   );
 }
 
+/** Roadmap r3: the H₂ meter shows once the player has an Elektrolyseur (built or in stock). */
+export function showH2(sim: { classicRules: boolean; h2Stored: number; inventory: Record<string, number>; nodes: Map<number, { kind: number }> }): boolean {
+  if (sim.classicRules) return false;
+  if (sim.h2Stored > 0.0 || (sim.inventory.electrolyser ?? 0) > 0) return true;
+  for (const n of sim.nodes.values()) if (n.kind === Config.Kind.ELECTROLYSER) return true;
+  return false;
+}
+
+export function h2Tip(stored: number): string {
+  const now = Math.round(stored);
+  const cap = Math.round(Config.H2_CAP_GWH);
+  return L(
+    `Wasserstoff im ganzen Land: ${now} von ${cap} GWh.\nElektrolyseure machen ihn aus Ökostrom, der sonst abgeregelt würde.\nGaskraftwerke verbrennen ihn zuerst: ohne CO₂ und als Ökostrom.`,
+    `Hydrogen in the whole country: ${now} of ${cap} GWh.\nElectrolysers make it from green power that would be curtailed.\nGas plants burn it first: CO₂-free and counted as green power.`,
+  );
+}
+
 export function LeftPanel({ game }: { game: GameApi }) {
   const sim = game.sim;
   const hour = sim !== null ? sim.hourOfDay() : Config.START_HOUR;
@@ -209,6 +226,7 @@ export function LeftPanel({ game }: { game: GameApi }) {
       <div style={{ height: 2 }} />
       <Meter name="CO₂" share={sim !== null ? sim.co2Share() : 0} color={Config.C_COAL} tip={T.TIP_CO2} />
       <Meter name={L("Öko", "Green")} share={sim !== null ? sim.dayGreenShare() : 0} color={Config.C_GREEN} tip={T.TIP_ECO} corridor />
+      {sim !== null && showH2(sim) && <Meter name="H₂" share={sim.h2Stored / Config.H2_CAP_GWH} color={Config.C_H2} tip={h2Tip(sim.h2Stored)} />}
       <div class="lp-build">
         <span class="section-head">{L("BAUEN", "BUILD")}</span>
         <button class="btn" data-tip={T.TRADE_TIP} onClick={() => game.tradeLines()}>

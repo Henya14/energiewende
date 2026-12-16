@@ -48,6 +48,8 @@ export class PowerNode {
   batteryFlow = 0.0;
   /** Border points: green GW sent abroad in this solve. */
   exported = 0.0;
+  /** Roadmap r3, Elektrolyseur: surplus green GW it takes in this solve. */
+  h2In = 0.0;
 
   isConsumer(): boolean {
     return this.kind === 0 || this.kind === 1; // INDUSTRY, HOUSING
