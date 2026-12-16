@@ -369,6 +369,50 @@ h4 {
   box-shadow: var(--soft-shadow);
   z-index: 3;
 }
+/* Play-test 4: on a laptop the box looked tiny. Larger as a whole (the layout
+ * inside is in its own px, so zoom keeps it intact), plus the week row. */
+.desktop .bbar {
+  zoom: 1.2;
+}
+@media (min-width: 1500px) and (min-height: 860px) {
+  .desktop .bbar {
+    zoom: 1.4;
+  }
+}
+/* The week row is in the flow below the absolutely placed bar: when it does
+ * not fit in one line it wraps, and the box grows. */
+.bbar.with-stats {
+  height: auto;
+  min-height: 72px;
+  padding: 70px 14px 7px;
+}
+.bbar.with-stats .bb-inner {
+  bottom: auto;
+  height: 70px;
+}
+.bb-stats {
+  position: relative;
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  gap: 1px 12px;
+  padding-top: 3px;
+  border-top: 1px solid rgba(122, 106, 85, 0.35);
+  font-size: 11px;
+  line-height: 15px;
+  color: var(--ink-soft);
+  white-space: nowrap;
+}
+.bb-stats b {
+  font-weight: 800;
+  color: var(--ink);
+}
+.bb-stats .alert b {
+  color: var(--danger);
+}
+.bbar.with-stats .bb-helpbox {
+  top: calc(100% + 6px);
+}
 .bbar::before {
   content: "";
   position: absolute;

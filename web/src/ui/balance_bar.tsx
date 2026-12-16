@@ -9,6 +9,7 @@ import { type BalanceValues, HELP_LINES, TIP_DEMAND, TIP_HELP, TIP_UNUSED, balan
 import { layoutBalance } from "./balance_layout";
 import { measureText } from "./measure";
 import { shortPlaces } from "../map/shortage";
+import { barStats } from "../game/stats";
 
 const ZERO: BalanceValues = { green: 0, wind: 0, solar: 0, imported: 0, storage: 0, coal: 0, nuclear: 0, missing: 0, demand: 0, coalReserve: 0, curtailed: 0 };
 
@@ -22,7 +23,7 @@ function Wedge({ x }: { x: number }) {
   );
 }
 
-export function BalanceBar({ sim, helpOpen, setHelpOpen, compact = false, onShow }: { sim: Sim | null; helpOpen: boolean; setHelpOpen: (on: boolean) => void; compact?: boolean; onShow?: () => void }) {
+export function BalanceBar({ sim, helpOpen, setHelpOpen, compact = false, onShow, withStats = false }: { sim: Sim | null; helpOpen: boolean; setHelpOpen: (on: boolean) => void; compact?: boolean; onShow?: () => void; withStats?: boolean }) {
   const inner = useRef<HTMLDivElement>(null);
   const [width, setWidth] = useState(540);
   useEffect(() => {
@@ -102,8 +103,9 @@ export function BalanceBar({ sim, helpOpen, setHelpOpen, compact = false, onShow
       </div>
     );
   }
+  const stats = withStats && sim !== null ? barStats(sim) : null;
   return (
-    <div class="bbar" data-tip={tipGeneral()} onClick={() => helpOpen && setHelpOpen(false)}>
+    <div class={stats !== null ? "bbar with-stats" : "bbar"} data-tip={tipGeneral()} onClick={() => helpOpen && setHelpOpen(false)}>
       <div class="bb-title">
         <h3>{title()}</h3>
         <span class="bb-dot">·</span>
@@ -139,6 +141,15 @@ export function BalanceBar({ sim, helpOpen, setHelpOpen, compact = false, onShow
           </span>
         ))}
       </div>
+      {stats !== null && (
+        <div class="bb-stats" data-tip="Die Woche bisher (mehr unter Statistik)">
+          {stats.map((r) => (
+            <span key={r.title} class={r.alert ? "alert" : undefined}>
+              {r.title} <b>{r.value}</b>
+            </span>
+          ))}
+        </div>
+      )}
       {helpBox}
     </div>
   );

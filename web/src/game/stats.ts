@@ -117,6 +117,27 @@ export function weekRows(sim: Sim): StatsRow[] {
   ];
 }
 
+/** Play-test 4: "auf dem Laptop ... eine Zeile mit den Statistiken". The power
+ * box shows these week numbers in one row: the same rows as the week tab (one
+ * source, so box and window never disagree), with short titles to fit. */
+const BAR_STATS: readonly [string, string][] = [
+  ["Ökostrom bisher", "Ökostrom"],
+  ["CO₂-Budget verbraucht", "CO₂-Budget"],
+  ["Exportiert", "Export"],
+  ["Abgeregelt", "Abgeregelt"],
+  ["Nicht geliefert", "Nicht geliefert"],
+  ["Gebiete versorgt", "Versorgt"],
+];
+
+export function barStats(sim: Sim): StatsRow[] {
+  const rows = weekRows(sim);
+  // "2 von 2" -> "2/2": the same number, shorter, so the row fits on a laptop.
+  return BAR_STATS.map(([title, short]) => {
+    const r = rows.find((x) => x.title === title)!;
+    return { ...r, title: short, value: r.value.replace(" von ", "/") };
+  });
+}
+
 /** The rows of a tab as the window shows them (the top five, the week in full). */
 export function tabRows(sim: Sim, tab: number): StatsRow[] {
   const rows = tab === 0 ? busiestLines(sim) : tab === 1 ? curtailedParks(sim) : weekRows(sim);
