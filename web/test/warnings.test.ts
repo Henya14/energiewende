@@ -48,7 +48,7 @@ describe("who lacks power", () => {
   });
 
   it("the bar's status says where; without a short place it stays as before", () => {
-    const v = { green: 0, wind: 0, solar: 0, imported: 0, storage: 0, coal: 5, nuclear: 0, missing: 0.4, demand: 6, coalReserve: 2, curtailed: 0 };
+    const v = { green: 0, wind: 0, solar: 0, imported: 0, storage: 0, coal: 5, nuclear: 0, missing: 0.4, demand: 6, coalReserve: 2, gas: 0, gasReserve: 0, curtailed: 0 };
     const one = [{ id: 3, name: "Nürnberg", missing: 0.4 }];
     expect(status(v, one).text).toBe("−0.4 GW in Nürnberg: Trassen fehlen");
     expect(status({ ...v, coalReserve: 0 }, one).text).toBe("−0.4 GW in Nürnberg: zu wenig Kraftwerke");

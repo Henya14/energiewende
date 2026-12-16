@@ -36,6 +36,8 @@ export interface BorderPoint {
   lon: number;
   lat: number;
   label?: string;
+  /** Only with this game's rules: the Godot traces know the old points only. */
+  newRules?: boolean;
 }
 
 /** Special rules (sim/rules.ts). "none": the basic game. */
@@ -72,6 +74,9 @@ export interface Country {
     co2Budget?: number;
     /** GWh a border point takes abroad per day. */
     exportDayGwh?: number;
+    /** The daily import and export of this many border points, shared by
+     * all of them: more points are more ways, not more power. */
+    sharedDayPoints?: number;
     /** Added to Config.START_INVENTORY_TOKENS (e.g. more HGÜ for islands). */
     startInventory?: Partial<Record<string, number>>;
   };

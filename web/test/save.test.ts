@@ -3,6 +3,7 @@
 // (src/game/storage.ts, a fake storage here), settings, credits and the menu
 // flow through the Game API. Sound: the generated samples (src/audio/synth.ts)
 // and the effect decisions (src/audio/director.ts) with a fake output.
+import { NEWS, NEWS_KEY } from "../src/game/news";
 import { describe, it } from "vitest";
 import { CREDITS } from "../src/game/credits";
 import { AUTOSAVE_SECONDS, Game } from "../src/game/game";
@@ -301,6 +302,7 @@ describe("meta_tests.gd: save and load", () => {
   it("test menu flow pauses saves and resumes", () => {
     // menu flow
     const storage = new FakeStorage();
+    storage.setItem(NEWS_KEY, NEWS[0].id); // "Was ist neu" already seen (news.test.ts)
     const saved = _playedSim();
     storage.setItem(SAVE_KEY, toJson(saved));
     const g = new Game(new MapView(), { storage, channel: null, random: seeded(3) });

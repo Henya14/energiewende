@@ -4,7 +4,9 @@
 // Toasts live here, beside the map: in Godot they covered München and the
 // southern cities.
 import { useEffect, useMemo, useState } from "preact/hooks";
-import type { GameApi, Info, Toast } from "../game/api";
+import type { GameApi, Info, Medal, Toast } from "../game/api";
+import * as Config from "../sim/config";
+import { BadgeIcon } from "./card_icon";
 import { fitFontSize } from "../game/hud_text";
 import { ACHIEVEMENTS_ROW_TIP, BUTTON_TIP, EMPTY_TEXT, ROW_TIP, type StatsRow, TABS, tabRows } from "../game/stats";
 import { measureText } from "./measure";
@@ -31,6 +33,7 @@ export function TopButtons({ game, fullscreen }: { game: GameApi; fullscreen: bo
       </button>
       <button class="btn" data-tip={TOP_TIPS.menu} disabled={!inGame} onClick={() => game.openMenu()}>
         Menü
+        <UnseenDot n={game.unseenAchievements()} />
       </button>
       {inGame && (
         <button class={game.statsOpen ? "btn on" : "btn"} data-tip={BUTTON_TIP} onClick={() => game.setStatsOpen(!game.statsOpen)}>
@@ -136,6 +139,33 @@ function ToastItem({ t }: { t: Toast }) {
   );
 }
 
+/** "1" on the menu button: achievements reached since the list was last opened. */
+export function UnseenDot({ n }: { n: number }) {
+  if (n <= 0) return null;
+  return (
+    <span class="unseen-dot" aria-label={`${n} neue Erfolge`}>
+      {n}
+    </span>
+  );
+}
+
+/** A reached achievement, big over the map (play-test 4: toasts were missed).
+ * Keyed by medal.key, so the next one starts its own animation. */
+export function MedalBanner({ medal }: { medal: Medal | null }) {
+  if (medal === null) return null;
+  const tier = Config.TIER_NAMES[medal.tier] ?? "";
+  return (
+    <div key={medal.key} class={`medal t${medal.tier}`} role="status" aria-live="polite">
+      <BadgeIcon icon={medal.icon} tier={medal.tier} size={46} />
+      <div class="medal-text">
+        <div class="medal-kicker">Erfolg erreicht · {tier}</div>
+        <div class="medal-title">{medal.title}</div>
+        <div class="medal-reward">{medal.reward}</div>
+      </div>
+    </div>
+  );
+}
+
 /** The game keeps at most three and drops them when faded (game.ts _ageToasts).
  * `latestOnly` (phones): only the newest, a thin strip that never covers much. */
 export function Toasts({ toasts, latestOnly = false }: { toasts: readonly Toast[]; latestOnly?: boolean }) {
@@ -174,14 +204,21 @@ export function MixBar({ mix, width = INFO_TEXT_W }: { mix: NonNullable<Info["mi
 }
 
 /** `width`: inner text width in CSS px (the phone layouts are not 266 wide). */
-export function InfoCard({ info, width = INFO_TEXT_W, bare = false }: { info: Info; width?: number; bare?: boolean }) {
+export function InfoCard({ info, width = INFO_TEXT_W, bare = false, onAction }: { info: Info; width?: number; bare?: boolean; onAction?: () => void }) {
   if (info.title === "") return null;
   // Play-testing: "Hochtemperaturseile" broke mid-word. A long word makes
   // the text smaller instead (hud.gd _wrap_words).
   const size = fitFontSize((w, s) => measureText(w, s, 700), info.body, width, 12, 10);
   return (
     <div class={bare ? "info" : "card info"}>
-      <h3>{info.title}</h3>
+      <div class="info-head">
+        <h3>{info.title}</h3>
+        {info.action !== undefined && onAction !== undefined && (
+          <button class="btn info-action" data-tip={info.action.tip} onClick={onAction}>
+            {info.action.label}
+          </button>
+        )}
+      </div>
       {info.body !== "" && (
         <div class="info-body" style={size !== 12 ? { fontSize: `${size}px` } : undefined}>
           {info.body}

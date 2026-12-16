@@ -14,7 +14,7 @@ import { formatFixed, roundi } from "../sim/gdmath";
 import { ToolIcon } from "./card_icon";
 import { clockText, dayText, toolStock } from "./format";
 import { Dial, Meter } from "./left_panel";
-import { InfoCard, StatsPanel } from "./right_column";
+import { InfoCard, StatsPanel, UnseenDot } from "./right_column";
 import * as T from "./texts";
 
 /** Short tool names under the icons (the full name is in the tooltip). */
@@ -28,6 +28,7 @@ export const SHORT_TOOL_NAMES: Readonly<Record<Tool, string>> = {
   hub: "Umspann.",
   buerger_pv: "Bürger-PV",
   coal: "Kohle",
+  gas: "Gas",
   demolish: "Abriss",
 };
 
@@ -60,9 +61,10 @@ function WindMini({ game }: { game: GameApi }) {
   const lv = windLevel(now);
   const bars: number[] = [];
   if (sim !== null) for (let i = 0; i < 12; i++) bars.push(sim.windAt(sim.hourTotal + i));
+  const lull = sim !== null ? sim.lullText() : "";
   return (
-    <div class="ph-wind" data-tip={T.TIP_WEATHER}>
-      <span style={{ color: lv.color }}>{`Wind ${roundi(now * 100)} %`}</span>
+    <div class="ph-wind" data-tip={lull !== "" ? T.TIP_LULL : T.TIP_WEATHER}>
+      {lull !== "" ? <span class="lull">{lull.replace("Dunkelflaute", "Flaute")}</span> : <span style={{ color: lv.color }}>{`Wind ${roundi(now * 100)} %`}</span>}
       <svg width={48} height={9} viewBox="0 0 48 9" aria-hidden="true">
         {bars.map((v, i) => {
           const h = Math.max(1.5, v * 9);
@@ -121,6 +123,7 @@ function MenuButtons({ game }: { game: GameApi }) {
       </button>
       <button class="btn icon" disabled={!inGame} data-tip={T.TOP_TIPS.menu} aria-label="Menü" onClick={() => game.openMenu()}>
         <MenuIcon />
+        <UnseenDot n={game.unseenAchievements()} />
       </button>
     </div>
   );
@@ -183,6 +186,12 @@ export function ToolBar({ game, rail }: { game: GameApi; rail: boolean }) {
             </button>
           );
         })}
+        {/* Play-test 4: 3 small lines for 1 HGÜ; scrolls with the tools. */}
+        <button class="tb-tool tb-trade" data-tip={T.TRADE_TIP} aria-label={`${Config.TRADE_SMALL_FOR_BIG} kleine Trassen gegen 1 HGÜ tauschen`} onClick={() => game.tradeLines()}>
+          <ToolIcon tool="line_big" />
+          <span class="tb-name">Tausch</span>
+          <span class="tb-badge">{Config.TRADE_SMALL_FOR_BIG}→1</span>
+        </button>
       </div>
       <button class="tb-tool tb-undo" disabled={undoLabel === ""} data-tip={undoTip(undoLabel)} aria-label="Zurück" onClick={() => game.undo()}>
         <ToolIcon tool="undo" />
@@ -266,6 +275,8 @@ export function InfoSheet({ game }: { game: GameApi }) {
     if (key === lastKey.current) return;
     lastKey.current = key;
     if (info.title === "" || game.sim === null) return setOpen(false);
+    // Moving: the sheet steps aside, the next tap on the map is the new spot.
+    if (game.moving !== -1) return setOpen(false);
     if (!help) return setOpen(true);
     if (game.tool !== "select" && !helpShown.has(game.tool)) {
       helpShown.add(game.tool);
@@ -315,7 +326,7 @@ export function InfoSheet({ game }: { game: GameApi }) {
         <span class="sheet-x">×</span>
       </button>
       <div class="sheet-body">
-        <InfoCard info={info} width={Math.min(420, window.innerWidth) - 44} bare />
+        <InfoCard info={info} width={Math.min(420, window.innerWidth) - 44} bare onAction={() => game.infoAction()} />
       </div>
     </div>
   );

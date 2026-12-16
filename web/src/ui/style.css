@@ -275,6 +275,7 @@ h4 {
 .lp-build {
   display: flex;
   align-items: center;
+  gap: 4px;
   margin-top: 2px;
 }
 .lp-build .section-head {
@@ -284,6 +285,7 @@ h4 {
   font-size: 12px;
   min-height: 24px;
   padding: 2px 8px;
+  white-space: nowrap;
 }
 .tools {
   display: flex;
@@ -356,6 +358,52 @@ h4 {
   white-space: pre-line;
 }
 
+/* Info card head: title, and a button for the picked node (Verschieben). */
+.info-head {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 8px;
+}
+.info-action {
+  flex: none;
+  font-size: 12px;
+  min-height: 24px;
+  padding: 2px 10px;
+}
+/* The announced Dunkelflaute in the weather (left panel, phone header). */
+.lull {
+  font-size: 12px;
+  font-weight: 800;
+  color: var(--danger);
+}
+/* "Was ist neu": one line per change, title in bold. */
+.news-item {
+  display: grid;
+  grid-template-columns: 150px 1fr;
+  gap: 10px;
+  padding: 6px 0;
+  border-bottom: 1px solid rgba(122, 90, 58, 0.15);
+  font-size: 13.5px;
+  line-height: 1.35;
+}
+.news-item:last-child {
+  border-bottom: 0;
+}
+@media (max-width: 560px) {
+  .news-item {
+    grid-template-columns: 1fr;
+    gap: 2px;
+  }
+}
+/* Play-test 4: each rating part says where full points start. */
+.score-hint {
+  display: block;
+  font-size: 10.5px;
+  font-weight: 600;
+  color: var(--ink-soft);
+  line-height: 1.2;
+}
 /* --- Balance bar ---------------------------------------------------------- */
 .bbar {
   position: relative;
@@ -366,6 +414,50 @@ h4 {
   border-radius: 10px;
   box-shadow: var(--soft-shadow);
   z-index: 3;
+}
+/* Play-test 4: on a laptop the box looked tiny. Larger as a whole (the layout
+ * inside is in its own px, so zoom keeps it intact), plus the week row. */
+.desktop .bbar {
+  zoom: 1.2;
+}
+@media (min-width: 1500px) and (min-height: 860px) {
+  .desktop .bbar {
+    zoom: 1.4;
+  }
+}
+/* The week row is in the flow below the absolutely placed bar: when it does
+ * not fit in one line it wraps, and the box grows. */
+.bbar.with-stats {
+  height: auto;
+  min-height: 72px;
+  padding: 70px 14px 7px;
+}
+.bbar.with-stats .bb-inner {
+  bottom: auto;
+  height: 70px;
+}
+.bb-stats {
+  position: relative;
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  gap: 1px 12px;
+  padding-top: 3px;
+  border-top: 1px solid rgba(122, 106, 85, 0.35);
+  font-size: 11px;
+  line-height: 15px;
+  color: var(--ink-soft);
+  white-space: nowrap;
+}
+.bb-stats b {
+  font-weight: 800;
+  color: var(--ink);
+}
+.bb-stats .alert b {
+  color: var(--danger);
+}
+.bbar.with-stats .bb-helpbox {
+  top: calc(100% + 6px);
 }
 .bbar::before {
   content: "";
@@ -628,6 +720,88 @@ h4 {
   text-align: center;
   box-shadow: 1px 3px 5px rgba(13, 10, 8, 0.3);
   animation: toast-life 3.8s linear forwards;
+}
+/* Play-test 4: a reached achievement as a medal over the map, not a toast. */
+.medal {
+  position: absolute;
+  top: 14px;
+  left: 50%;
+  z-index: 5;
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  padding: 10px 18px 10px 12px;
+  background: var(--plate);
+  border: 2px solid #8a5a2b;
+  border-radius: 14px;
+  box-shadow: 2px 5px 12px rgba(13, 10, 8, 0.35);
+  pointer-events: none;
+  white-space: nowrap;
+  animation: medal-life 5s ease-out forwards;
+}
+.medal.t2 {
+  border-color: #7d858e;
+}
+.medal.t3 {
+  border-color: #a37b0c;
+}
+.medal-kicker {
+  font-size: 12px;
+  color: var(--ink-soft);
+}
+.medal-title {
+  font-size: 19px;
+  font-weight: 700;
+  line-height: 1.2;
+}
+.medal-reward {
+  font-size: 13px;
+}
+@keyframes medal-life {
+  0% {
+    opacity: 0;
+    transform: translateX(-50%) translateY(-10px) scale(0.85);
+  }
+  6% {
+    opacity: 1;
+    transform: translateX(-50%) scale(1.06);
+  }
+  12% {
+    transform: translateX(-50%) scale(1);
+  }
+  90% {
+    opacity: 1;
+    transform: translateX(-50%) scale(1);
+  }
+  100% {
+    opacity: 0;
+    transform: translateX(-50%) scale(1);
+  }
+}
+.portrait .medal {
+  top: 46px;
+  padding: 6px 12px 6px 8px;
+  gap: 8px;
+}
+.portrait .medal-title {
+  font-size: 16px;
+}
+.unseen-dot {
+  position: absolute;
+  top: -6px;
+  right: -6px;
+  min-width: 17px;
+  padding: 0 5px;
+  border-radius: 9px;
+  background: var(--danger);
+  color: #fff;
+  font-size: 11px;
+  font-weight: 700;
+  line-height: 17px;
+  text-align: center;
+}
+.btn:has(.unseen-dot) {
+  position: relative;
 }
 .toast.danger {
   border-color: var(--danger);

@@ -3,7 +3,7 @@
 // The Godot test (meta_tests.gd test_sounds_are_built_and_effects_follow_the_sim)
 // is ported in save.test.ts; these are the parts it does not reach.
 import { describe, it } from "vitest";
-import { SoundDirector, WARN_COOLDOWN, linearToDb } from "../src/audio/director";
+import { ACHIEVEMENT_PITCH, SoundDirector, WARN_COOLDOWN, linearToDb } from "../src/audio/director";
 import { PIECES } from "../src/audio/score";
 import { PAD_RATE, make } from "../src/audio/synth";
 import * as Config from "../src/sim/config";
@@ -112,6 +112,23 @@ describe("audio", () => {
     check(played.filter((p) => p === "chime").length === 2, "a win chimes");
     a.observe(started(4));
     check(played.filter((p) => p === "chime").length === 2, "a new game is only the baseline");
+  });
+
+  it("a reached achievement chimes a third higher, once; a new game only sets the baseline", () => {
+    const played: string[] = [];
+    const a = new SoundDirector(fakeOutput(played), seeded(1));
+    a.unlock();
+    const s = started();
+    a.observe(s);
+    s.achieved.push("solar_2");
+    a.observe(s);
+    check(played.join() === "chime" && a.lastPitch === ACHIEVEMENT_PITCH, `achievement chime (${played.join()}, ${a.lastPitch})`);
+    a.observe(s);
+    check(played.length === 1, "once");
+    const loaded = started(4);
+    loaded.achieved.push("solar_2", "eco_day");
+    a.observe(loaded);
+    check(played.length === 1, "a loaded game with achievements is only the baseline");
   });
 
   it("samples: same formulas, wind normalised, pad loops cleanly", () => {

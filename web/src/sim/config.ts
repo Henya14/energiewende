@@ -12,7 +12,7 @@
 export const Mode = { TOKENS: 0, MONEY: 1 } as const;
 export type Mode = (typeof Mode)[keyof typeof Mode];
 
-export const Kind = { INDUSTRY: 0, HOUSING: 1, COAL: 2, WIND: 3, SOLAR: 4, BATTERY: 5, HUB: 6, IMPORT: 7, NUCLEAR: 8 } as const;
+export const Kind = { INDUSTRY: 0, HOUSING: 1, COAL: 2, WIND: 3, SOLAR: 4, BATTERY: 5, HUB: 6, IMPORT: 7, NUCLEAR: 8, GAS: 9 } as const;
 export type Kind = (typeof Kind)[keyof typeof Kind];
 
 export const LineSize = { SMALL: 0, BIG: 1 } as const;
@@ -28,6 +28,7 @@ export const KIND_NAMES: Readonly<Record<number, string>> = {
   [Kind.HUB]: "Umspannwerk",
   [Kind.IMPORT]: "Import",
   [Kind.NUCLEAR]: "Atomkraftwerk",
+  [Kind.GAS]: "Gaskraftwerk",
 };
 
 /** Inventory: item key -> count. Insertion order matters (undo journal). */
@@ -81,7 +82,12 @@ export const RATED: Readonly<Record<number, number>> = {
   [Kind.BATTERY]: 4.0, // charge/discharge power
   [Kind.IMPORT]: 2.5,
   [Kind.NUCLEAR]: 6.0,
+  [Kind.GAS]: 3.0,
 };
+/** Play-test 4: "damit man doch Kohle-Kraftwerke, LNG-Tower oder Atomkraftwerke
+ * nutzen muss". A gas plant (LNG) runs after the imports and before coal,
+ * smaller than a new coal plant, and burns this share of coal's CO₂ per GWh. */
+export const GAS_CO2_PER_GWH = 0.4;
 /** Play-test 2: "import over lines to the neighbours, at night we are lost".
  * Two fixed border points deliver green power (Scandinavian wind and water,
  * Alpine hydro) day and night, but only this much per day each, so they
@@ -103,6 +109,15 @@ export const WIND_SWING = 0.65;
 export const WIND_MIN = 0.15;
 export const WIND_MAX = 0.95;
 export const WIND_FORECAST_HOURS = 6.0;
+/** Play-test 4: "mehr Curve Balls", but "mehr Strategie als Glück". Once a
+ * game, always at the same time and told from the start: a Dunkelflaute
+ * (cold, still and grey) from day 5, 6:00 for 36 hours. Wind and sun drop to
+ * these shares; Speicher, imports and the fossil plants have to carry it. */
+export const LULL_DAY = 5;
+export const LULL_FROM_HOUR = 6.0;
+export const LULL_HOURS = 36.0;
+export const LULL_WIND = 0.2;
+export const LULL_SUN = 0.35;
 /** Play-test 2: 1.5 GW per roof package felt like half a town. Now 0.75 GW. */
 export const BUERGER_PV_RATED = 0.75;
 
@@ -115,6 +130,17 @@ export const LINE_NAMES: Readonly<Record<number, string>> = { [LineSize.SMALL]: 
 /** Usable share lost per km. HGUE (big) loses less, as in reality. */
 export const LOSS_PER_KM: Readonly<Record<number, number>> = { [LineSize.SMALL]: 0.0008, [LineSize.BIG]: 0.0004 };
 export const MIN_EFFICIENCY = 0.55;
+/** Play-test 4: "Kleine Städte sollten immer mit einer kleinen Trasse verbunden
+ * werden" (a 2.9 GW line to a 3 GW town is "doof"). With this game's rules a
+ * small line carries 4.5 GW and keeps at least 4.1 GW over any length: one
+ * line always covers a town of up to 2.5 GW base demand, even at the evening
+ * peak on day 7 (2.5 * 1.35 * 1.2 = 4.05). */
+export const SMALL_LINE_CAPACITY = 4.5;
+export const SMALL_LINE_MIN_GW = 4.1;
+/** Play-test 4: the Umspannwerk should be worth more than a town as a junction.
+ * It transforms up, so a line that ends at one loses only this share of its
+ * usual loss (half). */
+export const HUB_LOSS_FACTOR = 0.5;
 export const MAX_PARALLEL = 3;
 /** Parks per good zone. */
 export const ZONE_SLOTS = 4;
@@ -140,6 +166,10 @@ export const START_INVENTORY_TOKENS: Readonly<Inventory> = {
 
 /** Reward when the player shuts a coal plant down. */
 export const COAL_SHUTDOWN_REWARD: Readonly<Inventory> = { line_small: 2, wind: 1 };
+
+/** Play-test 4: "Kleine Trassen in größere Trassen umtauschen können". This
+ * many small lines in the inventory trade for one HGÜ (2 × 4.5 GW ≈ 8 GW). */
+export const TRADE_SMALL_FOR_BIG = 2;
 
 /** Undo: actions younger than this (game hours) can be taken back, at most
  * UNDO_MAX of them. While paused no time passes, so everything stays undoable. */
@@ -218,7 +248,11 @@ export const ACHIEVEMENT_FAMILIES: readonly AchievementFamily[] = [
   { id: "coal", title: "Kohleausstieg", icon: "coal" },
   { id: "storage", title: "Speicherkraft", icon: "battery" },
   { id: "days", title: "Durchhalten", icon: "clock" },
+  // Henrik: "wenn du ganz viel exportierst, bist du Exporter".
+  { id: "export", title: "Exportweltmeister", icon: "big_line" },
 ];
+/** An Exporttag: at least this share of the whole country's export limit of the day went abroad. */
+export const EXPORT_DAY_SHARE = 0.5;
 export const TIER_NAMES: Readonly<Record<number, string>> = { 1: "Bronze", 2: "Silber", 3: "Gold" };
 
 /** Each one unlocks once per game and gives its reward right away. */
@@ -243,6 +277,9 @@ export const ACHIEVEMENTS: readonly Achievement[] = [
   { id: "battery_sea", family: "storage", tier: 3, title: "Speicherkraft", text: "Einen Speicher auf See gebaut", goal: "Einen Speicher auf See bauen (Offshore-Zone)", reward: "+1 Speicher", give: { battery: 1 } },
   { id: "day_3", family: "days", tier: 1, title: "Durchhalten", text: "Tag 3 erreicht", goal: "Tag 3 erreichen", reward: "+1 kleine Trasse", give: { line_small: 1 } },
   { id: "day_5", family: "days", tier: 2, title: "Durchhalten", text: "Tag 5 erreicht", goal: "Tag 5 erreichen", reward: "+1 große Trasse (HGÜ)", give: { line_big: 1 } },
+  { id: "export_1", family: "export", tier: 1, title: "Exportweltmeister", text: "Ein Exporttag", goal: "An einem Tag die Hälfte des Export-Limits ins Ausland liefern", reward: "+1 kleine Trasse", give: { line_small: 1 } },
+  { id: "export_3", family: "export", tier: 2, title: "Exportweltmeister", text: "3 Exporttage", goal: "An 3 Tagen die Hälfte des Export-Limits ins Ausland liefern", reward: "+1 große Trasse (HGÜ)", give: { line_big: 1 } },
+  { id: "export_5", family: "export", tier: 3, title: "Exportweltmeister", text: "5 Exporttage", goal: "An 5 Tagen die Hälfte des Export-Limits ins Ausland liefern", reward: "+1 Speicher", give: { battery: 1 } },
   { id: "week", family: "days", tier: 3, title: "Durchhalten", text: "Die ganze Woche geschafft", goal: "Die Woche schaffen", reward: "Ruhm und Ehre" },
 ];
 /** The old three: the only ones when Sim.classicRules is on (Godot rules, golden traces). */
@@ -256,6 +293,10 @@ export interface Upgrade {
   solarMult?: number;
   windMult?: number;
   smallBonus?: number;
+  /** HGÜ lines get this much more capacity (GW). */
+  bigBonus?: number;
+  /** Not in the Godot game: left out of the pool under classic rules (golden traces). */
+  newRules?: boolean;
 }
 
 /** Three of these are offered each day. */
@@ -269,6 +310,9 @@ export const UPGRADES: readonly Upgrade[] = [
   { id: "solar_research", title: "Solarforschung", text: "Alle Solarparks +20 %.", solarMult: 0.2 },
   { id: "wind_research", title: "Größere Rotoren", text: "Alle Windparks +15 %.", windMult: 0.15 },
   { id: "cables", title: "Hochtemperaturseile", text: "Kleine Trassen +1 GW Kapazität.", smallBonus: 1.0 },
+  // Play-test 4: "Verbesserung von HGÜ-Trassen ermöglichen".
+  { id: "gas", title: "+1 Gaskraftwerk", text: "Flüssiggas (LNG): springt sofort an, halb so viel CO₂ wie Kohle. Für die Dunkelflaute.", give: { gas: 1 }, newRules: true },
+  { id: "superconductor", title: "Supraleiter", text: "HGÜ-Trassen +3 GW Kapazität.", bigBonus: 3.0, newRules: true },
 ];
 
 // --- Colors: flat map (game look) + wooden board-game pieces (style 6a) ----
@@ -290,6 +334,7 @@ export const C_WIND = "#2d9cb3";
 export const C_SOLAR = "#f0a32a";
 export const C_IMPORT = "#4f9a8a";
 export const C_NUCLEAR = "#7d8fa6";
+export const C_GAS = "#3f7fbf";
 /** Color(0.09, 0.12, 0.25) in GDScript. */
 export const C_NIGHT = "#171f40";
 
@@ -304,6 +349,7 @@ export const PIECE: Readonly<Record<number, readonly [string, string]>> = {
   [Kind.HUB]: ["#e0bd6a", "#b08a35"],
   [Kind.IMPORT]: ["#4f9a8a", "#2f6157"],
   [Kind.NUCLEAR]: ["#d9d4c7", "#9d9789"],
+  [Kind.GAS]: ["#dfe7ee", "#9aa8b5"],
 };
 export const C_STICK = ["#d9b07a", "#9c7244"] as const;
 export const C_CABLE = ["#34363f", "#6a6e7c"] as const;

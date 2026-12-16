@@ -92,6 +92,10 @@ export const DE: Country = {
   borders: [
   { name: "Import Skandinavien", lon: 9.3, lat: 54.75, label: "right" },
   { name: "Import Alpen", lon: 13.3, lat: 48.7, label: "left" },
+  // Play-test 4: "Frankreich und Bene-Lux sind ja starke Exporteure in echt".
+  // Saarbrücken and the Lower Rhine at Emmerich.
+  { name: "Import Frankreich", lon: 6.98, lat: 49.22, label: "left", newRules: true },
+  { name: "Import Benelux", lon: 6.15, lat: 51.85, label: "left", newRules: true },
 ],
   startLines: [
   ["Rheinisches Revier", "Rhein-Ruhr", LineSize.BIG],
@@ -99,4 +103,6 @@ export const DE: Country = {
 ],
   regions: { northFromLat: 52.0, southBelowLat: 50.0 },
   climate: { northLat: 54.9, southLat: 47.4, windSouth: 0.45, windNorth: 1.0, sunSouth: 1.05, sunNorth: 0.7 },
+  // Four border points share what the two old ones brought (Henrik: same difficulty).
+  balance: { sharedDayPoints: 2 },
 };

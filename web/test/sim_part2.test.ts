@@ -802,7 +802,10 @@ describe("run_tests.gd part 2", () => {
       let lo = 1.0;
       let hi = 0.0;
       for (let h = 0; h < 24; h++) {
-        const w = s.windAt(Config.START_HOUR + d * 24 + h);
+        const at = Config.START_HOUR + d * 24 + h;
+        // The announced Dunkelflaute (play-test 4) is no swing of the weather.
+        if (s.inLull(at)) continue;
+        const w = s.windAt(at);
         lo = minf(lo, w);
         hi = maxf(hi, w);
         check(w >= Config.WIND_MIN && w <= Config.WIND_MAX, "inside the range");

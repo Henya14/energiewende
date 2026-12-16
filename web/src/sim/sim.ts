@@ -46,6 +46,8 @@ export { PowerLine, PowerNode };
 export interface SimEvent {
   text: string;
   pos: Vec2 | null;
+  /** Set when an achievement was reached: its id (the UI shows a medal for it). */
+  achievement?: string;
 }
 
 /** The next area if it is announced already. */
@@ -69,6 +71,8 @@ export interface LinePreview extends Payable {
   km: number;
   capacity: number;
   efficiency: number;
+  /** The loss is halved: one end is an Umspannwerk (shown on the drag tag). */
+  viaHub?: boolean;
   lineId?: number;
 }
 
@@ -86,6 +90,14 @@ export interface PlacePreview extends Payable {
   splitSegment?: number;
   zone?: ZoneSlots;
   nodeId?: number;
+}
+
+/** Moving a built node (play-test 4): where it would go and what happens to
+ * its lines. `keep` are the lines that follow it (with their new path), `drop`
+ * the ones that no longer fit there and go back to the inventory. */
+export interface MovePreview extends PlacePreview {
+  keep: { id: number; path: Vec2[]; length: number }[];
+  drop: number[];  label?: string;
 }
 
 export interface SplitTarget {
@@ -109,7 +121,7 @@ export interface Wallet {
   inventory: Inventory;
 }
 
-export type JournalType = "build_line" | "remove_line" | "place" | "remove_node" | "buerger_pv" | "remove_buerger_pv" | "upgrade_line";
+export type JournalType = "build_line" | "remove_line" | "place" | "remove_node" | "buerger_pv" | "remove_buerger_pv" | "upgrade_line" | "trade_lines" | "move_node";
 
 /** One undoable action: { type, label, at, tokens: {key: delta}, ... }. */
 export interface JournalEntry {
@@ -125,6 +137,15 @@ export interface JournalEntry {
   /** "remove_node": the lines it had. */
   lines?: PowerLine[];
   oldRefundToken?: boolean;
+  /** "move_node": where it stood, and what depended on the spot. */
+  from?: MovedFrom;
+}
+
+interface MovedFrom {
+  pos: Vec2;
+  siteFactor: number;
+  capacity: number;
+  stored: number;
 }
 
 interface JournalData {
@@ -134,6 +155,7 @@ interface JournalData {
   achieved?: string[];
   lines?: PowerLine[];
   oldRefundToken?: boolean;
+  from?: MovedFrom;
 }
 
 /** running | upgrade | lost | won */
@@ -172,6 +194,8 @@ export class Sim {
   solarMult = 1.0;
   windMult = 1.0;
   smallBonus = 0.0;
+  /** "Supraleiter": extra capacity of every HGÜ line (GW). */
+  bigBonus = 0.0;
   /** Raised by the "Grüner Tag" achievement. */
   co2Budget: number = Config.CO2_BUDGET_GWH;
   /** Ids from Config.ACHIEVEMENTS, in the order they were reached. */
@@ -206,17 +230,24 @@ export class Sim {
   /** Green GW sent abroad now, and GWh in all (countries: export). */
   nowExport = 0.0;
   totalExport = 0.0;
+  /** Days with at least EXPORT_DAY_SHARE of the country's export limit sent abroad (achievement). */
+  exportDays = 0;
   /** Counts flow solves (every tick and every build action). The map view
    * compares it to know when the grid looks different. */
   revision = 0;
   nowStorage = 0.0;
   nowCoal = 0.0;
+  /** Gas plants (play-test 4), GW now and GWh so far. */
+  nowGas = 0.0;
+  totalGas = 0.0;
   /** AKW power delivered now (France): CO₂-free, but not Ökostrom. */
   nowNuclear = 0.0;
   nowUnserved = 0.0;
   nowCurtailed = 0.0;
   /** Coal capacity that is not needed right now (GW). */
   nowCoalReserve = 0.0;
+  /** The gas part of nowCoalReserve. */
+  nowGasReserve = 0.0;
 
   // Energy totals (GWh).
   totalDelivered = 0.0;
@@ -309,11 +340,34 @@ export class Sim {
     }
     const text = Rules.startEvent(this);
     if (text !== "") this.events.push({ text, pos: null });
+    if (!this.classicRules) {
+      // One gas plant to start with (play-test 4); more from the evening card.
+      if (this.mode === Mode.TOKENS) this.inventory.gas = get(this.inventory, "gas") + 1;
+      this.lullFrom = (Config.LULL_DAY - 1) * 24.0 + Config.LULL_FROM_HOUR;
+      this.events.push({ text: `Wetterbericht: Ab Tag ${Config.LULL_DAY}, ${Config.LULL_FROM_HOUR} Uhr kommt eine Dunkelflaute, ${Config.LULL_HOURS} Stunden kaum Wind und Sonne. Speicher und Reserven einplanen!`, pos: null });
+    }
   }
 
   /** GWh a border point takes abroad per day (country balance). */
   exportDayGwh(): number {
-    return countryById(this.country)?.balance?.exportDayGwh ?? Config.EXPORT_DAY_GWH;
+    return (countryById(this.country)?.balance?.exportDayGwh ?? Config.EXPORT_DAY_GWH) * this._borderShare();
+  }
+
+  /** GWh one border point brings per day. */
+  importDayGwh(): number {
+    return Config.IMPORT_DAY_GWH * this._borderShare();
+  }
+
+  /** The border points of this game: the Godot rules know the old ones only. */
+  activeBorders(): readonly Geo.ImportPoint[] {
+    return Geo.IMPORTS.filter((b) => !b.newRules || !this.classicRules);
+  }
+
+  /** Play-test 4: a country with more border points shares the daily amount
+   * of `sharedDayPoints` points among all of them. */
+  _borderShare(): number {
+    const shared = countryById(this.country)?.balance?.sharedDayPoints;
+    return shared === undefined ? 1.0 : shared / this.activeBorders().length;
   }
 
   /** Tiers stay in order (the learning curve). Inside a tier the next place is
@@ -393,7 +447,23 @@ export class Sim {
   }
 
   sun(): number {
-    return Sim.sunAt(this.hourOfDay());
+    return Sim.sunAt(this.hourOfDay()) * (this.inLull(this.hourTotal) ? Config.LULL_SUN : 1.0);
+  }
+
+  /** Game hour the Dunkelflaute starts (-1: none, the Godot rules). */
+  lullFrom = -1.0;
+
+  inLull(h: number): boolean {
+    return this.lullFrom >= 0.0 && h >= this.lullFrom && h < this.lullFrom + Config.LULL_HOURS;
+  }
+
+  /** "Dunkelflaute noch 12 h", "Dunkelflaute in 5 h" (a day ahead), or "". */
+  lullText(): string {
+    if (this.lullFrom < 0.0) return "";
+    const h = this.hourTotal;
+    if (this.inLull(h)) return `Dunkelflaute noch ${ceili(this.lullFrom + Config.LULL_HOURS - h)} h`;
+    if (h < this.lullFrom && this.lullFrom - h <= 24.0) return `Dunkelflaute in ${ceili(this.lullFrom - h)} h`;
+    return "";
   }
 
   /** 0 at noon, 1 deep in the night. For the night tint. */
@@ -410,7 +480,8 @@ export class Sim {
    * the forecast. */
   windAt(h: number): number {
     const v = this.noise.getNoise1d(h);
-    return clampf(0.5 + v * Config.WIND_SWING, Config.WIND_MIN, Config.WIND_MAX);
+    const w = clampf(0.5 + v * Config.WIND_SWING, Config.WIND_MIN, Config.WIND_MAX);
+    return this.inLull(h) ? w * Config.LULL_WIND : w;
   }
 
   static housingCurve(h: number): number {
@@ -436,7 +507,11 @@ export class Sim {
 
   _step(dt: number): void {
     const dayBefore = this.day();
+    const lullBefore = this.inLull(this.hourTotal);
     this.hourTotal += dt;
+    const lullNow = this.inLull(this.hourTotal);
+    if (lullNow && !lullBefore) this.events.push({ text: `Dunkelflaute: ${Config.LULL_HOURS} Stunden kaum Wind und Sonne`, pos: null });
+    if (!lullNow && lullBefore) this.events.push({ text: "Die Dunkelflaute ist vorbei: Wind und Sonne kommen zurück", pos: null });
     this.solve(dt);
     if (this.state !== "running") return;
     if (this.hourTotal >= this.nextSpawnAt && this.spawnPool.length > 0) this._spawnNext();
@@ -450,7 +525,7 @@ export class Sim {
 
   _updatePowerValues(): void {
     const h = this.hourOfDay();
-    const s = Sim.sunAt(h);
+    const s = this.sun();
     const w = this.wind();
     const g = this.growth();
     for (const n of this.nodes.values()) {
@@ -484,6 +559,9 @@ export class Sim {
         case K.NUCLEAR:
           n.available = Rules.nuclearWindow(this, n)[1];
           break;
+        case K.GAS:
+          n.available = Config.RATED[K.GAS];
+          break;
       }
     }
   }
@@ -491,11 +569,11 @@ export class Sim {
   /** The border points of Geo.IMPORTS that are not on the map yet (new game,
    * or a save from before imports existed). */
   addMissingImports(): void {
-    for (const imp of Geo.IMPORTS) {
+    for (const imp of this.activeBorders()) {
       if ([...this.nodes.values()].some((n) => n.kind === K.IMPORT && n.name === imp.name)) continue;
       const m = this._newNode(K.IMPORT, Geo.project(imp.lon, imp.lat), imp.name);
       m.labelSide = imp.label ?? "below";
-      m.stored = Config.IMPORT_DAY_GWH; // what is left of today's import
+      m.stored = this.importDayGwh(); // what is left of today's import
       m.exportLeft = this.exportDayGwh();
     }
   }
@@ -512,6 +590,7 @@ export class Sim {
     const green = new Map<number, number>();
     const storage = new Map<number, number>();
     const coal = new Map<number, number>();
+    const gas = new Map<number, number>();
     const imports = new Map<number, number>();
     const need = new Map<number, number>();
     const room = new Map<number, number>();
@@ -539,6 +618,9 @@ export class Sim {
         case K.COAL:
           coal.set(n.id, n.available);
           break;
+        case K.GAS:
+          gas.set(n.id, n.available);
+          break;
         case K.IMPORT:
           if (n.available > 0.0) imports.set(n.id, n.available);
           break;
@@ -559,6 +641,8 @@ export class Sim {
     // Imported power is green (wind and water); it never charges the storage.
     const importsBefore = new Map(imports);
     this.nowImport = FlowSolver.push(this.nodes, this.lines, imports, need, Source.GREEN);
+    // Gas before coal: it burns less CO₂ (play-test 4). Fossil, so it flows as coal does.
+    this.nowGas = gas.size > 0 ? FlowSolver.push(this.nodes, this.lines, gas, need, Source.COAL) : 0.0;
     this.nowCoal = FlowSolver.push(this.nodes, this.lines, coal, need, Source.COAL);
     FlowSolver.push(this.nodes, this.lines, green, room, Source.GREEN);
     // Must-run AKW power nobody needs charges the storage too (it cannot stop).
@@ -582,6 +666,7 @@ export class Sim {
     this.nowUnserved = 0.0;
     this.nowCurtailed = 0.0;
     this.nowCoalReserve = 0.0;
+    this.nowGasReserve = 0.0;
     for (const n of this.nodes.values()) {
       n.delivered = 0.0;
       n.produced = 0.0;
@@ -600,6 +685,10 @@ export class Sim {
       } else if (coal.has(n.id)) {
         n.produced = n.available - coal.get(n.id)!;
         this.nowCoalReserve += coal.get(n.id)!;
+      } else if (gas.has(n.id)) {
+        n.produced = n.available - gas.get(n.id)!;
+        this.nowCoalReserve += gas.get(n.id)!;
+        this.nowGasReserve += gas.get(n.id)!;
       } else if (n.kind === K.NUCLEAR) {
         n.curtailed = must.get(n.id) ?? 0.0; // must-run power that found no taker
         n.produced = (mustBefore.get(n.id) ?? 0.0) - n.curtailed + (flexBefore.get(n.id) ?? 0.0) - (flex.get(n.id) ?? 0.0);
@@ -636,8 +725,10 @@ export class Sim {
     this.totalUnserved += this.nowUnserved * dt;
     this.totalCurtailed += this.nowCurtailed * dt;
     this.totalExport += this.nowExport * dt;
-    this.co2Used += this.nowCoal * dt;
-    this.dayCo2 += this.nowCoal * dt;
+    this.totalGas += this.nowGas * dt;
+    const co2 = (this.nowCoal + this.nowGas * Config.GAS_CO2_PER_GWH) * dt;
+    this.co2Used += co2;
+    this.dayCo2 += co2;
 
     for (const n of this.nodes.values()) {
       if (!n.isConsumer()) continue;
@@ -721,7 +812,7 @@ export class Sim {
 
   /** The kind of power node `id` sends out (destinations uses the same rule). */
   static sourceOf(kind: number): number {
-    if (kind === K.COAL || kind === K.NUCLEAR) return Source.COAL;
+    if (kind === K.COAL || kind === K.NUCLEAR || kind === K.GAS) return Source.COAL;
     if (kind === K.BATTERY) return Source.STORAGE;
     return Source.GREEN;
   }
@@ -769,7 +860,7 @@ export class Sim {
   }
 
   static _feeds(kind: number): boolean {
-    return kind === K.WIND || kind === K.SOLAR || kind === K.COAL || kind === K.NUCLEAR || kind === K.IMPORT || kind === K.BATTERY;
+    return kind === K.WIND || kind === K.SOLAR || kind === K.COAL || kind === K.NUCLEAR || kind === K.GAS || kind === K.IMPORT || kind === K.BATTERY;
   }
 
   /** What the map lights up for a picked node: the partners (plants of a
@@ -809,7 +900,7 @@ export class Sim {
     const src = this.nodes.get(id)!;
     let source: number = Source.GREEN;
     let amount = src.produced;
-    if (src.kind === K.COAL || src.kind === K.NUCLEAR) {
+    if (src.kind === K.COAL || src.kind === K.NUCLEAR || src.kind === K.GAS) {
       source = Source.COAL;
     } else if (src.kind === K.IMPORT) {
       // green, amount = produced
@@ -888,13 +979,30 @@ export class Sim {
   }
 
   _endOfDay(finishedDay: number): void {
+    // Exporttag: count before the border points refill for the new day.
+    let sent = 0.0;
+    let limit = 0.0;
+    for (const n of this.nodes.values()) {
+      if (n.kind !== K.IMPORT) continue;
+      limit += this.exportDayGwh();
+      sent += maxf(0.0, this.exportDayGwh() - n.exportLeft);
+    }
+    if (!this.classicRules && limit > 0.0 && sent >= Config.EXPORT_DAY_SHARE * limit - 1e-6) {
+      this.exportDays += 1;
+      if (this.exportDays >= 1) this._unlock("export_1");
+      if (this.exportDays >= 3) this._unlock("export_3");
+      if (this.exportDays >= 5) this._unlock("export_5");
+    }
     for (const n of this.nodes.values()) {
       if (n.kind === K.IMPORT) {
-        n.stored = Config.IMPORT_DAY_GWH;
+        n.stored = this.importDayGwh();
         n.exportLeft = this.exportDayGwh();
       }
     }
     for (const e of Rules.dayEvents(this, finishedDay, this.nodes.values())) this.events.push(e);
+    if (this.lullFrom >= 0.0 && finishedDay + 1 === Config.LULL_DAY) {
+      this.events.push({ text: `Morgen ab ${Config.LULL_FROM_HOUR} Uhr Dunkelflaute: Speicher voll machen, Reserven bereithalten`, pos: null });
+    }
     this.ecoShare = this.dayGreenShare();
     this.ecoCo2 = this.dayCo2 / maxf(this.co2Budget / Config.DAYS_TO_WIN, 0.001);
     this.ecoTier = finishedDay >= Config.ECO_FROM_DAY ? Sim.ecoTierFor(this.ecoShare, this.ecoCo2) : EcoTier.NORMAL;
@@ -915,6 +1023,8 @@ export class Sim {
     }
     const pool: Upgrade[] = [];
     for (const u of Config.UPGRADES) {
+      // The Godot pool stays as it was, so its shuffle (golden traces) does too.
+      if (this.classicRules && (u.newRules ?? false)) continue;
       pool.push(u);
     }
     this._shuffle(pool);
@@ -968,7 +1078,7 @@ export class Sim {
     this.co2Budget += a.co2Budget ?? 0.0;
     // The Godot texts stay as they were under classic rules (golden traces).
     const tier = this.classicRules ? "" : ` ${Config.TIER_NAMES[a.tier]}`;
-    this.events.push({ text: `Erfolg: ${a.title}${tier} · ${a.reward}`, pos: null });
+    this.events.push({ text: `Erfolg: ${a.title}${tier} · ${a.reward}`, pos: null, achievement: id });
     return true;
   }
 
@@ -1033,8 +1143,9 @@ export class Sim {
     for (const key in give) this.inventory[key] = get(this.inventory, key) + give[key];
     this.solarMult += u.solarMult ?? 0.0;
     this.windMult += u.windMult ?? 0.0;
-    if (u.smallBonus !== undefined) {
-      this.smallBonus += u.smallBonus;
+    if (u.smallBonus !== undefined || u.bigBonus !== undefined) {
+      this.smallBonus += u.smallBonus ?? 0.0;
+      this.bigBonus += u.bigBonus ?? 0.0;
       for (const line of this.lines.values()) this._applyCapacity(line);
     }
     this.upgradeChoices = [];
@@ -1044,24 +1155,52 @@ export class Sim {
     this.solve(0.0);
   }
 
+  /** TRADE_SMALL_FOR_BIG small lines from the inventory for one HGÜ. One step,
+   * undoable like a build (the journal entry holds the token change); a
+   * refused trade changes nothing. */
+  tradeLines(): ActionResult {
+    const n = Config.TRADE_SMALL_FOR_BIG;
+    if (get(this.inventory, "line_small") < n) {
+      return { ok: false, reason: `Zum Tauschen braucht es ${n} kleine Trassen im Vorrat` };
+    }
+    const before = this._wallet();
+    this.inventory.line_small -= n;
+    this.inventory.line_big = get(this.inventory, "line_big") + 1;
+    const label = `${n} kleine Trassen gegen 1 HGÜ getauscht`;
+    this._record("trade_lines", label, before, {});
+    return { ok: true, reason: "", label };
+  }
+
   // --- Building: lines -------------------------------------------------------------
 
   static lineKey(size: number): string {
     return size === LineSize.SMALL ? "line_small" : "line_big";
   }
 
-  lineEfficiency(size: number, lengthPx: number): number {
+  /** Share of the capacity left after the loss over the length. viaHub: one end
+   * is an Umspannwerk, the loss is HUB_LOSS_FACTOR of the usual. */
+  lineEfficiency(size: number, lengthPx: number, viaHub = false): number {
     const km = lengthPx * Config.KM_PER_PX;
-    return clampf(1.0 - Config.LOSS_PER_KM[size] * km, Config.MIN_EFFICIENCY, 1.0);
+    const factor = viaHub && !this.classicRules ? Config.HUB_LOSS_FACTOR : 1.0;
+    // Play-test 4: a small line never drops below SMALL_LINE_MIN_GW of its 4.5.
+    const floor = size === LineSize.SMALL && !this.classicRules ? Config.SMALL_LINE_MIN_GW / Config.SMALL_LINE_CAPACITY : Config.MIN_EFFICIENCY;
+    return clampf(1.0 - Config.LOSS_PER_KM[size] * km * factor, floor, 1.0);
+  }
+
+  /** One end of the line a-b is an Umspannwerk. Preview and built line ask the
+   * same, so the number on the drag tag is the one the line gets. */
+  endsAtHub(a: number, b: number): boolean {
+    return this.nodes.get(a)?.kind === K.HUB || this.nodes.get(b)?.kind === K.HUB;
   }
 
   lineBaseCapacity(size: number): number {
-    return Config.LINE_CAPACITY[size] + (size === LineSize.SMALL ? this.smallBonus : 0.0);
+    const base = size === LineSize.SMALL && !this.classicRules ? Config.SMALL_LINE_CAPACITY : Config.LINE_CAPACITY[size];
+    return base + (size === LineSize.SMALL ? this.smallBonus : this.bigBonus);
   }
 
   _applyCapacity(line: PowerLine): void {
     line.baseCapacity = line.auto ? Config.LINE_CAPACITY[LineSize.BIG] : this.lineBaseCapacity(line.size);
-    line.capacity = line.baseCapacity * this.lineEfficiency(line.size, line.lengthPx);
+    line.capacity = line.baseCapacity * this.lineEfficiency(line.size, line.lengthPx, this.endsAtHub(line.a, line.b));
   }
 
   parallelCount(a: number, b: number): number {
@@ -1082,7 +1221,8 @@ export class Sim {
     const r = this.routeBetween(a, b);
     result.path = r.path;
     result.km = r.length * Config.KM_PER_PX;
-    result.efficiency = this.lineEfficiency(size, r.length);
+    result.viaHub = this.endsAtHub(a, b) && !this.classicRules;
+    result.efficiency = this.lineEfficiency(size, r.length, result.viaHub);
     result.capacity = this.lineBaseCapacity(size) * result.efficiency;
     if (r.blockedBy !== "") {
       result.reason = `${r.blockedBy} im Weg: über ein Umspannwerk umleiten`;
@@ -1217,12 +1357,14 @@ export class Sim {
     [K.BATTERY]: "battery",
     [K.HUB]: "hub",
     [K.COAL]: "coal",
+    [K.GAS]: "gas",
   };
 
-  nodeAt(p: Vec2, radius = 16.0): number {
+  nodeAt(p: Vec2, radius = 16.0, except = -1): number {
     let best = -1;
     let bestD = radius;
     for (const n of this.nodes.values()) {
+      if (n.id === except) continue;
       const d = n.pos.distanceTo(p);
       if (d <= bestD) {
         bestD = d;
@@ -1249,30 +1391,118 @@ export class Sim {
       result.splitsLine = split.line;
       result.splitSegment = split.segment;
     }
+    if (!this._siteFits(result, kind, p, -1)) return result;
+    return this._withToken(result, Sim.BUILD_KEYS[kind]);
+  }
+
+  /** The rules for a spot, shared by building and moving (`except`: the node
+   * that moves, which does not block its own way). Fills reason, or zone and
+   * factor; true when the spot is fine. */
+  _siteFits(result: PlacePreview, kind: number, p: Vec2, except: number): boolean {
     // Play-test 3: Speicher may go to sea too, next to the offshore wind.
     const offshore = (kind === K.WIND || kind === K.BATTERY) && Geo.inOffshoreZone(p);
     if (!Geo.isLand(p) && !offshore) {
       result.reason = Sim.notHereReason(kind, Geo.isSea(p));
-      return result;
+      return false;
     }
     const mountain = Geo.mountainAt(p);
     if (mountain !== "" && !Rules.placeAllowsMountain(this, kind)) {
       result.reason = `${mountain}: hier kann man nicht bauen`;
-      return result;
+      return false;
     }
     // A coal plant has a supply ring like a town, so it needs more room.
-    if (this.nodeAt(p, kind === K.COAL ? 34.0 : 20.0) !== -1) {
+    if (this.nodeAt(p, kind === K.COAL ? 34.0 : 20.0, except) !== -1) {
       result.reason = "Zu nah an einem anderen Punkt";
-      return result;
+      return false;
     }
-    const slots = this.zoneSlots(kind, p);
+    const slots = this.zoneSlots(kind, p, except);
     if (slots.name !== "" && slots.used >= Config.ZONE_SLOTS) {
       result.reason = `${slots.name} voll (${slots.used}/${Config.ZONE_SLOTS}): Park abreißen oder woanders bauen`;
-      return result;
+      return false;
     }
     result.zone = slots;
     result.factor = Geo.siteFactor(kind, p);
-    return this._withToken(result, Sim.BUILD_KEYS[kind]);
+    return true;
+  }
+
+  // --- Moving a built node (play-test 4) -----------------------------------------------
+  // "Das Bewegen von Bauwerken erlauben, ohne sie immer erst Löschen und dann
+  // neuplatzieren zu müssen." Its lines follow it; a line that no longer fits
+  // (mountain in the way, sea for a small line) goes back to the inventory.
+
+  /** Only what the player built: towns, imports and the old coal stay. */
+  canMoveNode(id: number): boolean {
+    const n = this.nodes.get(id);
+    return n !== undefined && n.built && n.kind in Sim.BUILD_KEYS;
+  }
+
+  /** What moving node `id` to p would do. Never changes state. */
+  movePreview(id: number, p: Vec2): MovePreview {
+    const result: MovePreview = { ok: false, reason: "", factor: 1.0, usesToken: false, pos: p, keep: [], drop: [] };
+    if (!this.canMoveNode(id)) {
+      result.reason = "Verschieben geht nur bei eigenen Bauwerken";
+      return result;
+    }
+    const n = this.nodes.get(id)!;
+    if (n.pos.distanceTo(p) < 4.0) {
+      result.reason = "Neuen Ort antippen";
+      return result;
+    }
+    if (!this._siteFits(result, n.kind, p, id)) return result;
+    for (const line of this.lines.values()) {
+      if (line.auto || (line.a !== id && line.b !== id)) continue;
+      const other = line.a === id ? line.b : line.a;
+      const avoid: Vec2[] = [];
+      for (const o of this.nodes.values()) {
+        if (o.id !== id && o.id !== other) avoid.push(o.pos);
+      }
+      // The path keeps its direction a -> b.
+      const r = line.a === id ? Geo.route(p, this.nodes.get(other)!.pos, avoid) : Geo.route(this.nodes.get(other)!.pos, p, avoid);
+      if (r.blockedBy !== "" || Rules.lineNeedsBig(this, r.path, line.size)) result.drop.push(line.id);
+      else result.keep.push({ id: line.id, path: r.path, length: r.length });
+    }
+    result.ok = true;
+    return result;
+  }
+
+  /** All checks are in movePreview; nothing below can fail, so the move is all
+   * or nothing. The old line objects stay untouched in the journal: undo puts
+   * exactly them back. */
+  moveNode(id: number, p: Vec2): MovePreview {
+    const pv = this.movePreview(id, p);
+    if (!pv.ok) return pv;
+    const n = this.nodes.get(id)!;
+    const before = this._wallet();
+    const from: MovedFrom = { pos: n.pos, siteFactor: n.siteFactor, capacity: n.capacity, stored: n.stored };
+    const oldLines: PowerLine[] = [];
+    for (const line of [...this.lines.values()]) {
+      if (line.a !== id && line.b !== id) continue;
+      oldLines.push(line);
+      this.lines.delete(line.id);
+    }
+    for (const lineId of pv.drop) {
+      const line = oldLines.find((l) => l.id === lineId)!;
+      if (line.refundToken) this.inventory[Sim.lineKey(line.size)] = get(this.inventory, Sim.lineKey(line.size)) + 1;
+    }
+    n.pos = pv.pos!;
+    n.siteFactor = pv.factor;
+    if (n.kind === K.BATTERY) {
+      n.capacity = Rules.batteryCapacityAt(this, n.pos);
+      n.stored = Math.min(n.stored, Rules.batteryCapacity(n));
+    }
+    for (const k of pv.keep) {
+      const old = oldLines.find((l) => l.id === k.id)!;
+      const line = Object.assign(new PowerLine(), old, { path: k.path, lengthPx: k.length, flowBySource: [...old.flowBySource] });
+      this._applyCapacity(line);
+      this.lines.set(line.id, line);
+    }
+    this._autoLink(n);
+    const got = this._checkBuildAchievements();
+    pv.label = `${n.name} verschieben`;
+    this._record("move_node", pv.label, before, { node: n, lines: oldLines, from, achieved: got });
+    this.solve(0.0);
+    pv.nodeId = id;
+    return pv;
   }
 
   place(kind: number, p: Vec2): PlacePreview {
@@ -1308,11 +1538,12 @@ export class Sim {
   }
 
   /** The good zone of this kind at p and how many of its slots are taken. */
-  zoneSlots(kind: number, p: Vec2): ZoneSlots {
+  zoneSlots(kind: number, p: Vec2, except = -1): ZoneSlots {
     for (const z of Geo.zones()) {
       if (z.kind !== kind || p.distanceTo(z.center) > z.radius) continue;
       let used = 0;
       for (const n of this.nodes.values()) {
+        if (n.id === except) continue;
         if (n.kind === kind && n.pos.distanceTo(z.center) <= z.radius) used += 1;
       }
       return { name: z.name, used };
@@ -1345,11 +1576,17 @@ export class Sim {
       const near = d <= Config.AUTO_LINK_PX;
       const hubReach = d <= Config.HUB_LINK_PX;
       if (kind === K.HUB) {
-        // The hub distributes: towns in reach, parks right next to it.
-        if ((o.isConsumer() && hubReach) || (Sim._isPark(o.kind) && near)) out.push(o.id);
+        // The hub distributes: towns in reach, parks (and since play-test 4 Speicher) right next to it.
+        const storage = o.kind === K.BATTERY && !this.classicRules;
+        if ((o.isConsumer() && hubReach) || ((Sim._isPark(o.kind) || storage) && near)) out.push(o.id);
       } else if (consumer) {
         if (o.kind === K.HUB && hubReach) out.push(o.id);
-      } else if (near && (Sim._isPark(o.kind) || (o.kind === K.BATTERY && Sim._isPark(kind)) || (o.kind === K.HUB && Sim._isPark(kind)))) {
+      } else if (
+        near &&
+        (Sim._isPark(o.kind) ||
+          (o.kind === K.BATTERY && Sim._isPark(kind)) ||
+          (o.kind === K.HUB && (Sim._isPark(kind) || (kind === K.BATTERY && !this.classicRules))))
+      ) {
         out.push(o.id);
       }
     }
@@ -1559,6 +1796,25 @@ export class Sim {
         this.nodes.set(e.node!.id, e.node!);
         for (const line of e.lines!) this._restoreLine(line);
         break;
+      case "move_node": {
+        const node = e.node!;
+        for (const id of e.achieved ?? []) {
+          const at = this.achieved.indexOf(id);
+          if (at !== -1) this.achieved.splice(at, 1);
+        }
+        for (const line of [...this.lines.values()]) {
+          if (line.a === node.id || line.b === node.id) this.lines.delete(line.id);
+        }
+        const f = e.from!;
+        node.pos = f.pos;
+        node.siteFactor = f.siteFactor;
+        node.capacity = f.capacity;
+        node.stored = Math.min(node.stored, Rules.batteryCapacity(node));
+        for (const line of e.lines!) this._restoreLine(line);
+        // A town that came up next to it meanwhile keeps its hub link.
+        this._autoLink(node);
+        break;
+      }
       case "buerger_pv":
         e.node!.rooftopPv -= Config.BUERGER_PV_RATED;
         break;
@@ -1608,6 +1864,15 @@ export class Sim {
           const other = line.a === e.node!.id ? line.b : line.a;
           if (!this.nodes.has(other)) return "Eine Verbindung gibt es nicht mehr";
         }
+        break;
+      case "move_node":
+        if (!this.nodes.has(e.node!.id)) return "Das gibt es nicht mehr";
+        for (const line of e.lines!) {
+          const other = line.a === e.node!.id ? line.b : line.a;
+          if (!this.nodes.has(other)) return "Eine Verbindung gibt es nicht mehr";
+        }
+        // A new town may have come up on the old spot meanwhile.
+        if (this.nodeAt(e.from!.pos, e.node!.kind === K.COAL ? 34.0 : 20.0, e.node!.id) !== -1) return "Der alte Platz ist inzwischen belegt";
         break;
     }
     return "";

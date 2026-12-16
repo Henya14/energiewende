@@ -1,6 +1,7 @@
 // Export: green power left after the storage goes to the border points.
 import { describe, expect, it } from "vitest";
 import * as Config from "../src/sim/config";
+import { Sim } from "../src/sim/sim";
 import { add, BIG, emptySim, K } from "./gd_helpers";
 
 /** A wind park at full wind, one border point, nothing else to feed. */
@@ -43,7 +44,9 @@ describe("export", () => {
     expect(b.exportLeft).toBe(0);
     expect(s.nowExport).toBe(0);
     s._endOfDay(1);
-    expect(b.exportLeft).toBe(Config.EXPORT_DAY_GWH);
+    // Germany shares the amount of two points among its four (play-test 4).
+    expect(b.exportLeft).toBe(s.exportDayGwh());
+    expect(s.exportDayGwh()).toBe(Config.EXPORT_DAY_GWH / 2);
   });
 
   it("the Godot rules export nothing (golden traces)", () => {
@@ -52,5 +55,36 @@ describe("export", () => {
     expect(s.nowExport).toBe(0);
     expect(s.totalExport).toBe(0);
     expect(w.curtailed).toBeCloseTo(4.0, 3);
+  });
+});
+
+describe("Germany: border points France and Benelux (play-test 4)", () => {
+  function borders(classic: boolean) {
+    const s = new Sim();
+    s.classicRules = classic;
+    s.start(Config.Mode.TOKENS, 3, "de");
+    return { s, points: [...s.nodes.values()].filter((n) => n.kind === K.IMPORT) };
+  }
+
+  it("four points, together as much per day as the two before: more ways, not more power", () => {
+    const { s, points } = borders(false);
+    expect(points.map((n) => n.name).sort()).toEqual(["Import Alpen", "Import Benelux", "Import Frankreich", "Import Skandinavien"]);
+    const total = points.reduce((a, n) => a + n.stored, 0);
+    expect(total).toBeCloseTo(2 * Config.IMPORT_DAY_GWH, 9);
+    expect(points.reduce((a, n) => a + n.exportLeft, 0)).toBeCloseTo(2 * Config.EXPORT_DAY_GWH, 9);
+    s._endOfDay(1);
+    expect(points.reduce((a, n) => a + n.stored, 0)).toBeCloseTo(2 * Config.IMPORT_DAY_GWH, 9);
+  });
+
+  it("the Godot rules keep the two old points with the full amount (golden traces)", () => {
+    const { points } = borders(true);
+    expect(points.map((n) => n.name).sort()).toEqual(["Import Alpen", "Import Skandinavien"]);
+    for (const n of points) expect(n.stored).toBe(Config.IMPORT_DAY_GWH);
+  });
+
+  it("other countries keep the full amount per point", () => {
+    const s = new Sim();
+    s.start(Config.Mode.TOKENS, 3, "at");
+    for (const n of s.nodes.values()) if (n.kind === K.IMPORT) expect(n.stored).toBe(Config.IMPORT_DAY_GWH);
   });
 });

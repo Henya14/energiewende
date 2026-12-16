@@ -3,6 +3,7 @@
 // The UI only reads this state and calls these methods; it never changes the
 // sim directly. Everything here runs without a browser, so it is tested in Node.
 import type { MapView } from "../map/map_view";
+import type { NewsEntry } from "./news";
 import type { Sim } from "../sim/sim";
 import type { Vec2 } from "../sim/vec2";
 import type { HighscoreEntry, RecordResult } from "./highscores";
@@ -10,13 +11,30 @@ import type { Score } from "./score";
 
 /** Tools in the order of Hud.TOOLS; the number keys 1-9 pick them, 0 = select. */
 export type Tool =
-  | "select" | "line_small" | "line_big" | "wind" | "solar" | "battery" | "hub" | "buerger_pv" | "coal" | "demolish";
+  | "select" | "line_small" | "line_big" | "wind" | "solar" | "battery" | "hub" | "buerger_pv" | "coal" | "gas" | "demolish";
 
 export interface Toast {
   id: number;
   text: string;
   danger: boolean;
   /** Real seconds since the toast came up (the UI fades it out). */
+  age: number;
+}
+
+/** Play-test 4: "Erfolge sollen mehr aufmerksam sein". A reached achievement
+ * comes up as a big medal over the map instead of a toast. */
+export interface Medal {
+  /** Counts up, so a new medal restarts the UI animation. */
+  key: number;
+  /** The achievement's id. */
+  id: string;
+  title: string;
+  /** 1 bronze, 2 silver, 3 gold. */
+  tier: number;
+  reward: string;
+  /** The badge family's icon (BadgeIcon). */
+  icon: string;
+  /** Real seconds since it came up. */
   age: number;
 }
 
@@ -34,6 +52,8 @@ export interface Info {
   title: string;
   body: string;
   mix: { parts: MixPart[]; total: number } | null;
+  /** A button on the card ("Verschieben", "Abbrechen"): game.infoAction(). */
+  action?: { label: string; tip: string };
 }
 
 /** What covers the map (hud.gd overlays and menu.gd screens). */
@@ -51,6 +71,8 @@ export type Overlay =
   | { kind: "achievements"; back: "start" | "menu" | "game" }
   | { kind: "highscores"; back: "start" | "menu" }
   | { kind: "credits"; back: "start" | "menu" | "game" }
+  /** "Was ist neu" after an update (news.ts). */
+  | { kind: "news"; back: "start" | "menu"; entries: readonly NewsEntry[] }
   | { kind: "feedback"; back: "start" | "menu" | "game" | "end" };
 
 export type FeedbackStatus =
@@ -75,7 +97,13 @@ export interface GameApi {
   /** Speed index into Config.SPEEDS; 0 = paused. */
   readonly speed: number;
   readonly toasts: readonly Toast[];
+  /** The medal on screen now, or null; more wait in line behind it. */
+  readonly medal: Medal | null;
+  /** Achievements reached since the player last looked at the list (menu badge). */
+  unseenAchievements(): number;
   readonly info: Info;
+  /** The node being moved (its new spot is the next tap on the map), or -1. */
+  readonly moving: number;
   readonly overlay: Overlay;
   readonly statsOpen: boolean;
   readonly statsTab: number;
@@ -107,6 +135,10 @@ export interface GameApi {
   togglePause(): void;
   undo(): void;
   undoLabel(): string;
+  /** The info card's button: start moving the picked node, or stop moving. */
+  infoAction(): void;
+  /** 3 small lines from the inventory for 1 HGÜ (play-test 4). */
+  tradeLines(): void;
   chooseUpgrade(index: number, supplyIndex: number): void;
   confirm(yes: boolean): void;
   toggleNumbers(): void;

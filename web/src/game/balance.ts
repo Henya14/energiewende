@@ -33,6 +33,7 @@ export const HELP_LINES: readonly string[] = [
   "Ziel ist, dass links nichts Rotes fehlt.",
 ];
 
+export const TIP_GAS = "Gaskraftwerke (Flüssiggas): springen an, wenn Ökostrom, Speicher und Import nicht reichen, vor der Kohle. Halb so viel CO₂ wie Kohle.";
 export const TIP_NUCLEAR = "Atomkraft: CO₂-frei, aber kein Ökostrom. Ein AKW ändert seine Leistung nur langsam (15 % pro Stunde) und läuft auch, wenn Wind und Sonne reichen.";
 export const TIP_GREEN = "Ökostrom: Strom aus Wind und Sonne, der gerade\nbei Städten und Industrie ankommt.";
 export const TIP_WIND = "Wind: Ökostrom aus Windparks, der gerade\nbei Städten und Industrie ankommt.";
@@ -69,6 +70,9 @@ export interface BalanceValues {
   missing: number;
   demand: number;
   coalReserve: number;
+  /** Gas power now, and the gas part of coalReserve (play-test 4). */
+  gas: number;
+  gasReserve: number;
   curtailed: number;
 }
 
@@ -85,6 +89,8 @@ export function balanceValues(sim: Sim): BalanceValues {
     missing: sim.nowUnserved,
     demand: sim.nowDemand,
     coalReserve: sim.nowCoalReserve,
+    gas: sim.nowGas,
+    gasReserve: sim.nowGasReserve,
     curtailed: sim.nowCurtailed,
   };
 }
@@ -146,6 +152,7 @@ export function parts(v: BalanceValues): BarPart[] {
     p(v.imported, Config.C_IMPORT, TIP_IMPORT),
     p(v.storage, Config.C_STORAGE, TIP_STORAGE),
     p(v.nuclear, Config.C_NUCLEAR, TIP_NUCLEAR),
+    p(v.gas, Config.C_GAS, TIP_GAS),
     p(v.coal, Config.C_COAL, TIP_COAL),
     p(v.missing, Config.C_DANGER, TIP_MISSING),
     p(v.coalReserve, C_RESERVE, TIP_RESERVE),
@@ -174,9 +181,10 @@ export function legend(v: BalanceValues): LegendEntry[] {
   if (v.imported > 0.05) out.push({ long: "Import", short: "Import", value: v.imported, color: Config.C_IMPORT, tip: TIP_IMPORT, unused: false });
   if (v.storage > 0.05) out.push({ long: "Speicher", short: "Speicher", value: v.storage, color: Config.C_STORAGE, tip: TIP_STORAGE, unused: false });
   if (v.nuclear > 0.05) out.push({ long: "Atomkraft", short: "Atom", value: v.nuclear, color: Config.C_NUCLEAR, tip: TIP_NUCLEAR, unused: false });
+  if (v.gas > 0.05) out.push({ long: "Gas", short: "Gas", value: v.gas, color: Config.C_GAS, tip: TIP_GAS, unused: false });
   out.push({ long: "Kohle", short: "Kohle", value: v.coal, color: Config.C_COAL, tip: TIP_COAL, unused: false });
   if (v.missing > 0.05) out.push({ long: "fehlt", short: "fehlt", value: v.missing, color: Config.C_DANGER, tip: TIP_MISSING, unused: false });
-  if (v.coalReserve > 0.05) out.push({ long: "Kohle-Reserve", short: "Reserve", value: v.coalReserve, color: C_RESERVE, tip: TIP_RESERVE, unused: true });
+  if (v.coalReserve > 0.05) out.push({ long: v.gasReserve > 0.05 ? "Reserve" : "Kohle-Reserve", short: "Reserve", value: v.coalReserve, color: C_RESERVE, tip: TIP_RESERVE, unused: true });
   if (v.curtailed > 0.05) out.push({ long: "abgeregelter Ökostrom", short: "abgeregelt", value: v.curtailed, color: C_CURTAILED, tip: TIP_CURTAILED, unused: true });
   return out;
 }

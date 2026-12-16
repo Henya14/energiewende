@@ -6,6 +6,7 @@ import * as Geo from "../src/sim/geo";
 import * as Rules from "../src/sim/rules";
 import { Sim } from "../src/sim/sim";
 import { centroid } from "../src/map/geometry";
+import { Vec2 } from "../src/sim/vec2";
 import { add, BIG, SMALL, K } from "./gd_helpers";
 
 afterAll(() => Geo.setCountry("de"));
@@ -28,6 +29,56 @@ describe("Österreich: Pumpspeicher", () => {
     expect(pv.ok, pv.reason).toBe(true);
     const n = [...s.nodes.values()].find((x) => x.kind === K.BATTERY)!;
     expect(Rules.batteryCapacity(n)).toBe(Config.BATTERY_CAPACITY * 3);
+  });
+
+  /** First land point straight below (dy > 0) or above the mountain, `gap` px outside it. */
+  function outside(m: Geo.Mountain, from: Vec2, dy: number, gap = 6): Vec2 {
+    let p = from;
+    while (Geo.mountainAt(p) === m.name) p = p.add(new Vec2(0, dy));
+    return p.add(new Vec2(0, dy * gap));
+  }
+
+  // Play-test 4 (bug): a Pumpspeicher in the mountains could not be connected,
+  // every line was refused because it touched the mountain it starts in.
+  it("a Pumpspeicher connects down into the valley, from every mountain", () => {
+    for (const m of Geo.mountains()) {
+      const s = game("at");
+      const c = centroid(m.poly);
+      const pv = s.place(K.BATTERY, c);
+      expect(pv.ok, `${m.name}: ${pv.reason}`).toBe(true);
+      for (const dy of [1, -1]) {
+        const v = outside(m, c, dy);
+        if (!Geo.isLand(v) || Geo.mountainAt(v) !== "") continue;
+        const hub = s._newNode(K.HUB, v, "Tal");
+        const r = s.linePreview(pv.nodeId!, hub.id, SMALL);
+        expect(r.reason, `${m.name} ${dy > 0 ? "south" : "north"}`).toBe("");
+        expect(r.ok).toBe(true);
+        s.nodes.delete(hub.id);
+      }
+    }
+  });
+
+  it("leaving its own mountain is all: no line across it or through another one", () => {
+    const s = game("at");
+    const [tauern, oetztal] = [Geo.mountains().find((m) => m.name === "Hohe Tauern")!, Geo.mountains().find((m) => m.name === "Ötztaler Alpen")!];
+    const c = centroid(tauern.poly);
+    const pv = s.place(K.BATTERY, c);
+    expect(pv.ok, pv.reason).toBe(true);
+    // Two hubs on both sides of the Tauern: the valley line between them stays closed.
+    const south = s._newNode(K.HUB, outside(tauern, c, 1), "Süd");
+    const north = s._newNode(K.HUB, outside(tauern, c, -1), "Nord");
+    expect(s.linePreview(south.id, north.id, SMALL).reason).toContain("Hohe Tauern");
+    // A path that leaves the Tauern and then runs through another mountain, or
+    // back across the Tauern, stays blocked.
+    const oc = centroid(oetztal.poly);
+    expect(Geo.routeBlockedBy([c, oc, outside(oetztal, oc, 1)])).toBe("Ötztaler Alpen");
+    expect(Geo.routeBlockedBy([c, south.pos, north.pos])).toBe("Hohe Tauern");
+    expect(Geo.routeBlockedBy([c, south.pos])).toBe("");
+    // Two Speicher deep in the same mountain: the line would run along the ridge.
+    const ends = tauern.poly.reduce((a, b) => (b.x < a.x ? b : a));
+    const far = s.place(K.BATTERY, ends.add(new Vec2(14, 0)).lerp(c, 0.2));
+    expect(far.ok, far.reason).toBe(true);
+    expect(s.linePreview(pv.nodeId!, far.nodeId!, SMALL).reason).toContain("Hohe Tauern");
   });
 
   it("Germany keeps its mountains closed", () => {

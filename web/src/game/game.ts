@@ -18,12 +18,13 @@ import { Sim } from "../sim/sim";
 import type { Vec2 } from "../sim/vec2";
 import { PLACE_KINDS, simHoursForFrame } from "../map/demo";
 import type { MapView } from "../map/map_view";
-import type { FeedbackStatus, GameApi, GameDeps, Info, MixPart, Overlay, SaveResult, Settings, Toast, Tool } from "./api";
+import type { FeedbackStatus, GameApi, GameDeps, Info, Medal, MixPart, Overlay, SaveResult, Settings, Toast, Tool } from "./api";
 import { FeedbackSender, blocker } from "./feedback";
 import { TOOLS, toolHelp } from "./hud_text";
 import { Selection } from "./selection";
 import { shortPlaces } from "../map/shortage";
 import { SAVE_KEY, loadContinuable, loadSettings, saveSettings, writeText } from "./storage";
+import { takeUnseenNews } from "./news";
 import { entryFor, loadHighscores, recordHighscore, type HighscoreEntry, type RecordResult } from "./highscores";
 import { score, type Score } from "./score";
 import * as Geo from "../sim/geo";
@@ -38,6 +39,8 @@ export const TOAST_HOLD_SECONDS = 3.2;
 export const TOAST_FADE_SECONDS = 0.6;
 /** At most this many toasts at once; a new one pushes out the oldest. */
 export const MAX_TOASTS = 3;
+/** A medal (reached achievement) stays this long, real seconds; the UI fades it in its last half second. */
+export const MEDAL_SECONDS = 5.0;
 /** BroadcastChannel name for the save ownership between tabs. */
 export const SAVE_CHANNEL = "energiewende.save";
 
@@ -54,7 +57,7 @@ export const C_FREE = "#e2d3b0";
 
 /** Overlays that belong to the menu (menu.gd is_open): they pause the game and
  * take only Esc from the keyboard. */
-const MENU_KINDS: ReadonlySet<Overlay["kind"]> = new Set(["start", "menu", "achievements", "credits", "feedback", "highscores"]);
+const MENU_KINDS: ReadonlySet<Overlay["kind"]> = new Set(["start", "menu", "achievements", "credits", "feedback", "highscores", "news"]);
 
 type Back = "start" | "menu" | "game" | "end";
 
@@ -111,7 +114,14 @@ export class Game implements GameApi {
   /** Index into Config.SPEEDS (0 = pause). */
   speed = 0;
   toasts: Toast[] = [];
+  /** Waiting medals, the first one is on screen. */
+  medals: Medal[] = [];
+  private _nextMedalKey = 1;
+  /** Achievement ids reached since the list was last opened. */
+  private _unseen: string[] = [];
   info: Info = { title: "", body: "", mix: null };
+  /** Play-test 4: the node to move; the next tap on the map is its new spot. */
+  moving = -1;
   overlay: Overlay = { kind: "none" };
   statsOpen = false;
   statsTab = 0;
@@ -165,6 +175,9 @@ export class Game implements GameApi {
     }
     this.settings = loadSettings(this.deps.storage);
     this._openStart();
+    // After an update, players who played before see what is new, once.
+    const news = takeUnseenNews(this.deps.storage);
+    if (news.length > 0) this.overlay = { kind: "news", back: "start", entries: news };
   }
 
   get feedback(): FeedbackStatus {
@@ -232,6 +245,8 @@ export class Game implements GameApi {
     Geo.setCountry(s.country);
     this.sim = s;
     this.view.sim = s;
+    this.medals = [];
+    this._unseen = [];
     this.overlay = { kind: "none" };
     this._menuPaused = false;
     this._reopenStateOverlay();
@@ -305,6 +320,9 @@ export class Game implements GameApi {
       case "feedback":
         this.fb.reset();
         break;
+      case "achievements":
+        this._unseen = []; // looked at: the menu badge goes
+        break;
     }
     if (this.sim !== null) this._pauseForMenu();
     this.overlay = o;
@@ -334,6 +352,7 @@ export class Game implements GameApi {
       case "credits":
       case "achievements":
       case "highscores":
+      case "news":
         this._goBack(o.back);
         return;
       case "menu":
@@ -371,6 +390,7 @@ export class Game implements GameApi {
   tick(dtSeconds: number): void {
     const dt = Math.max(0, dtSeconds);
     this._ageToasts(dt);
+    this._ageMedals(dt);
     const sim = this.sim;
     if (sim === null) {
       this._changed();
@@ -382,7 +402,8 @@ export class Game implements GameApi {
       sim.advance(simHoursForFrame(dt, Config.SPEEDS[this.speed]));
     }
     for (const e of sim.events) {
-      this.toast(e.text);
+      if (e.achievement !== undefined) this._addMedal(e.achievement);
+      else this.toast(e.text);
       if (e.pos !== null) this.view.addPulse(e.pos);
     }
     sim.events.length = 0;
@@ -446,6 +467,41 @@ export class Game implements GameApi {
     this._changed();
   }
 
+  get medal(): Medal | null {
+    return this.medals.length > 0 ? this.medals[0] : null;
+  }
+
+  unseenAchievements(): number {
+    const sim = this.sim;
+    if (sim === null) return 0;
+    return this._unseen.filter((id) => sim.achieved.includes(id)).length;
+  }
+
+  private _addMedal(id: string): void {
+    const a = Sim.achievement(id);
+    if (a === null) return;
+    const family = Config.ACHIEVEMENT_FAMILIES.find((f) => f.id === a.family);
+    this.medals.push({ key: this._nextMedalKey++, id, title: a.title, tier: a.tier, reward: a.reward, icon: family?.icon ?? "eco", age: 0 });
+    if (!this._unseen.includes(id)) this._unseen.push(id);
+    this._changed();
+  }
+
+  /** The first medal ages; one whose achievement was taken back (undo) goes at once. */
+  private _ageMedals(dt: number): void {
+    if (this.medals.length === 0) return;
+    const sim = this.sim;
+    const before = this.medals.length;
+    this.medals = this.medals.filter((m) => sim !== null && sim.achieved.includes(m.id));
+    // Behind an open sheet (the evening card comes with the green-day medal) it
+    // waits, so it is seen once the sheet is gone.
+    if (this.medals.length > 0 && this.overlay.kind === "none") {
+      this.medals[0].age += dt;
+      if (this.medals[0].age >= MEDAL_SECONDS) this.medals = this.medals.slice(1);
+    }
+    // Only a change of the line re-renders; the fade is a CSS animation.
+    if (this.medals.length !== before) this._changed();
+  }
+
   private _ageToasts(dt: number): void {
     if (this.toasts.length === 0) return;
     for (const t of this.toasts) t.age += dt;
@@ -468,6 +524,8 @@ export class Game implements GameApi {
   private _onToolSelected(t: Tool): void {
     this.tool = this.selection.chooseTool(t);
     this._cancelDrag();
+    this.moving = -1;
+    this.view.placeExcept = -1;
     // main.gd:189-191 sets these from the requested tool; with the same tool
     // again (back to select) the zones stayed lit. Here: from the active tool.
     this.view.placeKind = PLACE_KINDS[this.tool] ?? -1;
@@ -487,10 +545,49 @@ export class Game implements GameApi {
     this.selectSpeed(this.speed > 0 ? 0 : this._speedBeforePause);
   }
 
+  tradeLines(): void {
+    if (this._blocked()) return;
+    const sim = this.sim;
+    if (sim === null || sim.state !== "running" || this.pendingCoal !== -1) return;
+    const r = sim.tradeLines();
+    this.toast(r.ok ? r.label! : r.reason, !r.ok);
+    this._changed();
+  }
+
+  infoAction(): void {
+    if (this._blocked()) return;
+    const sim = this.sim;
+    if (sim === null || sim.state !== "running" || this.pendingCoal !== -1) return;
+    if (this.moving !== -1) {
+      this._endMove();
+    } else if (sim.canMoveNode(this.selection.node)) {
+      this._cancelDrag();
+      const kind = sim.nodes.get(this.selection.node)!.kind;
+      this.moving = this.selection.node;
+      this.view.placeKind = kind;
+      this.view.placeExcept = this.moving;
+      this.view.placePreview = {};
+      this.view.showZoneKind = kind === K.WIND || kind === K.SOLAR ? kind : -1;
+      this.toast("Tippe auf den neuen Ort");
+    }
+    this._updateInfo();
+    this._changed();
+  }
+
+  /** Back to plain selecting; the moved (or not moved) node stays picked. */
+  private _endMove(): void {
+    this.moving = -1;
+    this.view.placeKind = PLACE_KINDS[this.tool] ?? -1;
+    this.view.placeExcept = -1;
+    this.view.placePreview = {};
+    this.view.showZoneKind = this.tool === "wind" ? K.WIND : this.tool === "solar" ? K.SOLAR : -1;
+  }
+
   undo(): void {
     if (this._blocked()) return;
     const sim = this.sim;
     if (sim === null || sim.state !== "running" || this.pendingCoal !== -1) return;
+    if (this.moving !== -1) this._endMove();
     this._cancelDrag();
     const r = sim.undo();
     this.toast(r.ok ? "Zurückgenommen: " + r.label : r.reason, !r.ok);
@@ -689,7 +786,9 @@ export class Game implements GameApi {
       this._onLeftDown(p);
     } else if (button === 2) {
       this._cancelDrag();
-      this._demolishAt(p);
+      // Right click while moving: cancel, never demolish by surprise.
+      if (this.moving !== -1) this._endMove();
+      else this._demolishAt(p);
     }
     this._updateInfo();
     this._changed();
@@ -716,8 +815,8 @@ export class Game implements GameApi {
     if (this._blocked() || this.sim === null) return false;
     if (key === " " || key === "Spacebar") {
       this.togglePause();
-    } else if (key.length === 1 && key >= "1" && key <= "9") {
-      this.selectTool(TOOLS[Number(key)].id);
+    } else if (key.length === 1 && ((key >= "1" && key <= "9") || key === "g" || key === "G")) {
+      this.selectTool(TOOLS.find((t) => t.shortcut === key.toUpperCase())!.id);
     } else if (key === "0") {
       this.selectTool("select");
     } else if (key === "z" || key === "Z") {
@@ -727,7 +826,9 @@ export class Game implements GameApi {
     } else if (key === "Tab") {
       this.toggleNumbers();
     } else if (key === "Escape") {
-      if (this.dragFrom !== -1) {
+      if (this.moving !== -1) {
+        this._endMove();
+      } else if (this.dragFrom !== -1) {
         this._cancelDrag();
       } else {
         this.selection.escape();
@@ -765,7 +866,10 @@ export class Game implements GameApi {
       if (n !== -1 && n !== this.dragFrom) view.dragPreview = sim.linePreview(this.dragFrom, n, this._lineSize());
       else view.dragPreview = { reason: "Ziel wählen", ok: false };
     }
-    if (this.tool in PLACE_KINDS) {
+    if (this.moving !== -1) {
+      view.placePos = pos;
+      view.placePreview = sim.movePreview(this.moving, pos);
+    } else if (this.tool in PLACE_KINDS) {
       view.placePos = pos;
       view.placePreview = sim.placePreview(PLACE_KINDS[this.tool], pos);
     }
@@ -775,6 +879,18 @@ export class Game implements GameApi {
     const sim = this.sim!;
     const view = this.view;
     const n = view.nodeAt(pos);
+    if (this.moving !== -1) {
+      const r = sim.moveNode(this.moving, pos);
+      if (!r.ok) {
+        this.toast(r.reason, true);
+        view.placePreview = sim.movePreview(this.moving, pos);
+        return;
+      }
+      const back = r.drop.length;
+      this.toast(back === 0 ? `${r.label}: Trassen gehen mit` : `${r.label}: ${back === 1 ? "1 Trasse passt" : `${back} Trassen passen`} nicht mehr, zurück im Vorrat`, back > 0);
+      this._endMove();
+      return;
+    }
     switch (this.tool) {
       case "select":
         this.selection.click(n, n === -1 ? view.lineAt(pos) : -1);
@@ -799,7 +915,8 @@ export class Game implements GameApi {
       case "solar":
       case "battery":
       case "hub":
-      case "coal": {
+      case "coal":
+      case "gas": {
         const r = sim.place(PLACE_KINDS[this.tool], pos);
         if (!r.ok) this.toast(r.reason, true);
         view.placePreview = sim.placePreview(PLACE_KINDS[this.tool], pos);
@@ -917,6 +1034,9 @@ export class Game implements GameApi {
         body = `Zuverlässig, aber jede GWh verbraucht CO₂-Budget. Läuft nur, wenn Ökostrom nicht reicht.\n\nLiefert ${f1(n.produced)} von ${f1(n.available)} GW`;
         body += n.built ? "\n\nSelbst gebaut. Rechtsklick: abreißen (ohne Strukturhilfe)" : "\n\nRechtsklick: abschalten (Strukturhilfe)";
         break;
+      case K.GAS:
+        body = `Flüssiggas (LNG): springt an, sobald Wind, Sonne, Speicher und Import nicht reichen, vor der Kohle. Halb so viel CO₂ wie Kohle, aber kein Ökostrom.\n\nLiefert ${f1(n.produced)} von ${f1(n.available)} GW`;
+        break;
       case K.NUCLEAR: {
         const off = n.offDay > 0 && sim.day() === n.offDay;
         body = `CO₂-frei, aber kein Ökostrom. Ändert die Leistung nur um ${roundi(Rules.NUCLEAR_RAMP * 100)} % pro Stunde: der Mindestteil läuft vor Wind und Sonne, auch wenn ihn keiner braucht.\n\nLiefert ${f1(n.produced)} GW, läuft auf ${roundi(n.level * 100)} %`;
@@ -937,7 +1057,7 @@ export class Game implements GameApi {
         break;
       }
       case K.IMPORT:
-        body = `Ökostrom aus den Nachbarländern (Wind und Wasser). Liefert bis ${f1(Config.RATED[K.IMPORT])} GW, Tag und Nacht, aber nur ${formatFixed(Config.IMPORT_DAY_GWH, 0)} GWh pro Tag. Läuft nach Wind, Sonne und Speicher, vor der Kohle.\n\nGerade: ${f1(n.produced)} GW\nHeute noch: ${formatFixed(n.stored, 0)} GWh (um Mitternacht wieder voll)`;
+        body = `Ökostrom aus den Nachbarländern (Wind und Wasser). Liefert bis ${f1(Config.RATED[K.IMPORT])} GW, Tag und Nacht, aber nur ${formatFixed(sim.importDayGwh(), 1).replace(".0", "")} GWh pro Tag. Läuft nach Wind, Sonne und Speicher, vor der Kohle.\n\nGerade: ${f1(n.produced)} GW\nHeute noch: ${formatFixed(n.stored, 0)} GWh (um Mitternacht wieder voll)`;
         if (!sim.classicRules) body += `\n\nExport: Ökostrom, den keiner braucht, geht hierher statt abgeregelt zu werden (bis ${formatFixed(sim.exportDayGwh(), 0)} GWh pro Tag, gibt Punkte am Ende).\nGerade: ${f1(n.exported)} GW, heute noch ${formatFixed(n.exportLeft, 0)} GWh`;
         body += "\n\nBraucht eine Trasse zu deinem Netz.";
         break;
@@ -945,14 +1065,23 @@ export class Game implements GameApi {
         body = "Verteilt kostenlos: Städte in der Nähe und Parks direkt daneben hängen ohne eigene Trasse daran. Auch neue Gebiete, die hier auftauchen.\n\nAußerdem Knotenpunkt für Abzweige und Umwege um Gebirge.";
         break;
     }
-    if (n.kind === K.WIND || n.kind === K.SOLAR || n.kind === K.COAL || n.kind === K.NUCLEAR || n.kind === K.BATTERY || n.kind === K.IMPORT) {
+    if (this.moving === n.id) {
+      return {
+        title: `${n.name} verschieben`,
+        body: "Tippe auf den neuen Ort. Die Trassen gehen mit; passt eine dort nicht mehr (Gebirge, Wasser), kommt sie zurück in den Vorrat.\n\nEsc oder Rechtsklick: abbrechen. Danach mit Z zurücknehmen.",
+        mix: null,
+        action: { label: "Abbrechen", tip: "Bleibt, wo es ist" },
+      };
+    }
+    const action = sim.canMoveNode(n.id) ? { label: "Verschieben", tip: "An einen anderen Ort, die Trassen gehen mit" } : undefined;
+    if (n.kind === K.WIND || n.kind === K.SOLAR || n.kind === K.COAL || n.kind === K.NUCLEAR || n.kind === K.GAS || n.kind === K.BATTERY || n.kind === K.IMPORT) {
       const dest = sim.destinations(n.id);
       if (dest.length > 0) {
         body += "\n\nWohin der Strom geht (leuchtet auf der Karte):";
         for (const d of dest.slice(0, 5)) body += `\n· ${this._where(sim.nodes.get(d[0])!)}: ${f1(d[1])} GW`;
       }
     }
-    return { title, body, mix };
+    return { title, body, mix, action };
   }
 
   /** The power mix of a place as parts of its demand (they add up to 100 %). */
@@ -1009,7 +1138,8 @@ export class Game implements GameApi {
     if (flow < 0.05) body = `Gerade fließt kein Strom.\nZwischen ${this._where(from)} und ${this._where(to)}`;
     else body = `Von: ${this._where(from)}\nNach: ${this._where(to)}\nFließt gerade: ${f1(flow)} von ${f1(l.capacity)} GW möglich`;
     body += `\nAuslastung: ${roundi(l.loadRatio() * 100)} %`;
-    body += `\nLänge: ${roundi(km)} km (−${roundi((1.0 - l.capacity / l.baseCapacity) * 100)} % Verlust)`;
+    const halved = sim.endsAtHub(l.a, l.b) && !sim.classicRules ? ", halbiert durch Umspannwerk" : "";
+    body += `\nLänge: ${roundi(km)} km (−${roundi((1.0 - l.capacity / l.baseCapacity) * 100)} % Verlust${halved})`;
     if (l.loadRatio() >= 0.97) body += "\n\nEngpass! Eine zweite Trasse oder eine große Trasse hilft.";
     if (flow >= 0.05) {
       body += "\n\nWas die Trasse transportiert:";

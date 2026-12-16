@@ -73,6 +73,13 @@ import { isShort } from "./shortage";
 import { EASE_SECONDS, gameDaylight, rotorSpeed } from "./weather";
 import * as Rules from "../sim/rules";
 
+/** Play-test 4 "Energy Vibe": the lit supply ring and its spark. */
+const C_ENERGY = "#21c45d";
+const C_SPARK = "#ffd21f";
+/** The glow of green and storage power on the lines. */
+const C_GLOW_GREEN = "#3cff7a";
+const C_GLOW_BLUE = "#5cc8ff";
+
 /** Night tint over the board at full night (pieces and labels stay untinted). */
 export const NIGHT_TINT = 0.36;
 /** Wind park rotors: radians per second at an average breeze. */
@@ -80,7 +87,8 @@ export const ROTOR_SPEED = 4.5;
 export const STREAKS = 16;
 /** Glass bead picture: made for this radius, with room for the shadow. */
 export const BEAD_R = 4.0;
-export const BEAD_PAD = 3.0;
+/** Room around the bead in its sprite: the glow of the energy beads. */
+export const BEAD_PAD = 5.0;
 
 const C_NIGHT = rgba(0.09, 0.12, 0.25);
 const SHADOW = rgba(0.08, 0.05, 0.03, 0.3);
@@ -221,7 +229,9 @@ export class MapView implements LayoutState {
   dragPreview: DragPreview = {};
   placeKind = -1;
   placePos: Vec2 = Vec2.ZERO;
-  placePreview: PlacePreviewLike = {};
+  placePreview: PlacePreviewLike & { keep?: { path: Vec2[] }[]; drop?: number[] } = {};
+  /** The node being moved: no dashed link to itself, its lines drawn to the new spot. */
+  placeExcept = -1;
   showZoneKind = -1;
   /** Line whose numbers are shown because the mouse is over it. */
   infoLine = -1;
@@ -719,9 +729,10 @@ export class MapView implements LayoutState {
     const r = l.size === LineSize.BIG ? 4.0 : 3.4;
     const half = (BEAD_R + BEAD_PAD) * (r / BEAD_R);
     const sprites = [this._beadSprites.get(Config.C_GREEN)!, this._beadSprites.get(Config.C_STORAGE)!, this._beadSprites.get(Config.C_COAL)!];
-    for (const b of beads) {
-      // _point_along
-      let rest = dir > 0 ? b.d : total - b.d;
+    const trail = [C_GLOW_GREEN, C_GLOW_BLUE, Config.C_COAL];
+    // _point_along: travel distance d (from the line's sending end) to a map point.
+    const at = (d: number): [number, number] => {
+      let rest = dir > 0 ? d : total - d;
       let i = 0;
       for (; i < lens.length; i++) {
         if (rest <= lens[i] || i === lens.length - 1) break;
@@ -730,9 +741,23 @@ export class MapView implements LayoutState {
       const t = clampf(rest / Math.max(lens[i], 0.001), 0.0, 1.0);
       const a = path[i];
       const bb = path[i + 1];
-      const x = a.x + (bb.x - a.x) * t;
-      const y = a.y + (bb.y - a.y) * t;
-      c.drawImage(sprites[b.color], x - half, y - half, half * 2, half * 2);
+      return [a.x + (bb.x - a.x) * t, a.y + (bb.y - a.y) * t];
+    };
+    for (const b of beads) {
+      const [x, y] = at(b.d);
+      // Play-test 4 "Energy Vibe": green and storage power pull a short comet
+      // tail and pulse a little; coal power stays a plain dull bead.
+      if (b.color !== 2) {
+        for (let k = 1; k <= 5; k++) {
+          const back = b.d - k * r * 0.85;
+          if (back < 0) break;
+          const [tx, ty] = at(back);
+          circle(c, tx, ty, r * (0.95 - k * 0.15), withAlpha(trail[b.color], 0.62 - k * 0.11));
+        }
+      }
+      const pulse = b.color === 2 ? 1.0 : 1.0 + 0.12 * Math.sin(this.time * 9.0 + b.id * 1.7);
+      const h = half * pulse;
+      c.drawImage(sprites[b.color], x - h, y - h, h * 2, h * 2);
     }
   }
 
@@ -749,10 +774,21 @@ export class MapView implements LayoutState {
       const g = context2d(cv);
       g.setTransform(q, 0, 0, q, 0, 0);
       const m = units / 2;
-      circle(g, m + 1, m + 1.5, BEAD_R, rgba(0.08, 0.05, 0.03, 0.35));
-      circle(g, m, m, BEAD_R, col);
-      circle(g, m - BEAD_R * 0.2, m - BEAD_R * 0.25, BEAD_R * 0.6, lightened(col, 0.25));
-      circle(g, m - BEAD_R * 0.35, m - BEAD_R * 0.4, BEAD_R * 0.3, rgba(1, 1, 1, 0.85));
+      if (col === Config.C_COAL) {
+        // Fossil power: the old wooden bead, no glow.
+        circle(g, m + 1, m + 1.5, BEAD_R, rgba(0.08, 0.05, 0.03, 0.35));
+        circle(g, m, m, BEAD_R, col);
+        circle(g, m - BEAD_R * 0.2, m - BEAD_R * 0.25, BEAD_R * 0.6, lightened(col, 0.25));
+        circle(g, m - BEAD_R * 0.35, m - BEAD_R * 0.4, BEAD_R * 0.3, rgba(1, 1, 1, 0.85));
+      } else {
+        // An energy orb: a soft glow (rings fading out), a bright body and a
+        // white-hot core. Rings instead of a gradient: drawn once per scale.
+        const glow = col === Config.C_GREEN ? C_GLOW_GREEN : C_GLOW_BLUE;
+        for (let k = 5; k >= 1; k--) circle(g, m, m, BEAD_R + k * 0.95, withAlpha(glow, 0.07 + (5 - k) * 0.025));
+        circle(g, m, m, BEAD_R, lightened(col, 0.15));
+        circle(g, m, m, BEAD_R * 0.72, glow);
+        circle(g, m, m, BEAD_R * 0.42, "#f4fff6");
+      }
       this._beadSprites.set(col, cv);
     }
   }
@@ -830,7 +866,7 @@ export class MapView implements LayoutState {
     if (n.isConsumer()) {
       this._pips(c, n, n.servedRatio(), false);
       this._timer(c, n);
-    } else if (n.kind === K.COAL || n.kind === K.NUCLEAR) {
+    } else if (n.kind === K.COAL || n.kind === K.NUCLEAR || n.kind === K.GAS) {
       this._pips(c, n, n.available > 0.0 ? clampf(n.produced / n.available, 0.0, 1.0) : 0.0, true);
     }
   }
@@ -858,6 +894,17 @@ export class MapView implements LayoutState {
         fillRect(c, cx - s, cy - s * 0.1, s * 1.3, s * 0.9, "#a98d72");
         fillRect(c, cx + s * 0.45, cy - s, s * 0.45, s * 1.8, "#a98d72");
         // Smoke: _drawAnimated.
+        break;
+      }
+      case K.GAS: {
+        // LNG: a round tank and a blue flame that burns as much as it runs.
+        this._piece(c, "disc", p.x, p.y - 2, r, col[0], col[1]);
+        const s = r * 0.55;
+        const cy = p.y - 2;
+        const run = n.available > 0.0 ? clampf(n.produced / n.available, 0.0, 1.0) : 0.0;
+        const h = s * (0.8 + 0.5 * run);
+        polygon(c, [new Vec2(0, -h * 1.25), new Vec2(s * 0.62, -h * 0.1), new Vec2(s * 0.5, s * 0.55), new Vec2(0, s * 0.8), new Vec2(-s * 0.5, s * 0.55), new Vec2(-s * 0.62, -h * 0.1)], Config.C_GAS, p.x, cy);
+        polygon(c, [new Vec2(0, -h * 0.45), new Vec2(s * 0.28, s * 0.15), new Vec2(0, s * 0.55), new Vec2(-s * 0.28, s * 0.15)], "#bfe1ff", p.x, cy);
         break;
       }
       case K.NUCLEAR: {
@@ -929,6 +976,11 @@ export class MapView implements LayoutState {
   }
 
   /** Supply as a printed ring of pips: lit = share delivered (or plant output). */
+  /** The supply ring. Play-test 4 (Henrik): round green dots looked like
+   * pills ("nicht Energy Vibe"). Now a segmented charge ring like a battery
+   * meter that glows where it is lit, with a small bolt at the top; a spark
+   * runs along the lit part (_spark, every frame). Plants (coal, gas, AKW)
+   * keep a dull ring without glow: fossil power has no vibe. */
   private _pips(c: Ctx, n: PowerNode, share: number, coal: boolean): void {
     const px = n.pos.x;
     const py = n.pos.y + 2;
@@ -938,19 +990,61 @@ export class MapView implements LayoutState {
     arc(c, px, py, haloRadius(n), 0, TAU, rgba(0.48, 0.35, 0.23, 0.3), 1.0);
     const count = coal ? 12 : 14;
     const lit = roundi(share * count);
-    const on = coal ? Config.C_COAL : ok ? Config.C_GREEN : Config.C_AMBER;
-    const off = coal ? "#c4a98a" : ok ? "#9cc6a8" : Config.C_DANGER;
-    const pr = coal ? 2.4 : 2.7;
+    const on = coal ? Config.C_COAL : ok ? C_ENERGY : Config.C_AMBER;
+    const off = coal ? "#d8c6b0" : ok ? "#cfe8d6" : "#f0c4bd";
+    // Leave the top free for the bolt (consumers); segments with small gaps.
+    const top = coal ? 0.0 : 0.5;
+    const span = TAU - top;
+    const seg = span / count;
+    const gap = seg * 0.22;
+    const w = coal ? 3.2 : 4.0;
     for (let k = 0; k < count; k++) {
-      const a = -PI / 2 + ((k + 0.5) / count) * TAU;
+      const a0 = -PI / 2 + top / 2 + k * seg + gap / 2;
+      const a1 = a0 + seg - gap;
+      if (k < lit) {
+        if (!coal) {
+          // Glow: a wide soft stroke under the bright one.
+          arc(c, px, py, R, a0, a1, withAlpha(on, 0.28), w + 4.0);
+        }
+        arc(c, px, py, R, a0, a1, on, w);
+        if (!coal) arc(c, px, py, R + w * 0.18, a0 + gap * 0.2, a1 - gap * 0.2, withAlpha("#ffffff", 0.45), 1.0);
+      } else {
+        arc(c, px, py, R, a0, a1, off, w - 1.2);
+      }
+    }
+    if (!coal && ok && lit === count) arc(c, px, py, R + w * 0.5 + 2.0, 0, TAU, withAlpha(C_ENERGY, 0.18), 3.0);
+    // The bolt sits on the rim, above the piece.
+    if (!coal) this._bolt(c, px, py - haloRadius(n) + 1.0, ok && lit === count ? C_SPARK : lit > 0 ? Config.C_AMBER : "#b9ab95");
+  }
+
+  /** A small lightning bolt centred at (x, y). */
+  private _bolt(c: Ctx, x: number, y: number, color: string): void {
+    const s = 5.4;
+    const pts = [new Vec2(0.35 * s, -1.0 * s), new Vec2(-0.55 * s, 0.15 * s), new Vec2(-0.02 * s, 0.15 * s), new Vec2(-0.35 * s, 1.0 * s), new Vec2(0.55 * s, -0.2 * s), new Vec2(0.02 * s, -0.2 * s)];
+    polygon(c, pts.map((q) => q.add(new Vec2(0.6, 0.8))), withAlpha(Config.C_INK, 0.35), x, y);
+    polygon(c, pts, color, x, y);
+  }
+
+  /** Every frame: a spark running round the lit part of a town's ring, faster
+   * the more power arrives. */
+  private _spark(c: Ctx, n: PowerNode): void {
+    const share = n.servedRatio();
+    if (n.demand <= 0.05 || share <= 0.02) return;
+    const R = ringRadius(n);
+    const px = n.pos.x;
+    const py = n.pos.y + 2;
+    const top = 0.5;
+    const reach = (TAU - top) * clampf(share, 0.0, 1.0);
+    const t = fposmod(this.time * (0.35 + 0.25 * share) + n.id * 0.37, 1.0);
+    for (let i = 0; i < 4; i++) {
+      const tt = t - i * 0.035;
+      if (tt < 0) continue;
+      const a = -PI / 2 + top / 2 + reach * tt;
       const qx = px + Math.cos(a) * R;
       const qy = py + Math.sin(a) * R;
-      if (k < lit) {
-        circle(c, qx, qy, pr, on);
-      } else {
-        circle(c, qx, qy, pr, Config.C_LAND);
-        arc(c, qx, qy, pr - 0.4, 0, TAU, off, 1.3);
-      }
+      const fade = 1.0 - i / 4.0;
+      if (i === 0) circle(c, qx, qy, 4.6, withAlpha(C_SPARK, 0.35));
+      circle(c, qx, qy, 2.3 * fade + 0.6, withAlpha(i === 0 ? "#fffbe0" : C_SPARK, 0.95 * fade));
     }
   }
 
@@ -970,6 +1064,7 @@ export class MapView implements LayoutState {
   /** Rotors, smoke, glints, highlights, previews. */
   private _drawAnimated(c: Ctx, sim: Sim): void {
     for (const n of sim.nodes.values()) {
+      if (n.isConsumer()) this._spark(c, n);
       switch (n.kind) {
         case K.WIND: {
           const r = nodeRadius(n);
@@ -1083,6 +1178,7 @@ export class MapView implements LayoutState {
     if (kind === Config.Kind.SOLAR) return Config.C_SOLAR;
     if (kind === Config.Kind.COAL) return Config.C_COAL;
     if (kind === Config.Kind.NUCLEAR) return Config.C_NUCLEAR;
+    if (kind === Config.Kind.GAS) return Config.C_GAS;
     if (kind === Config.Kind.BATTERY) return Config.C_STORAGE;
     if (kind === Config.Kind.IMPORT) return Config.C_IMPORT;
     return Config.C_AMBER;
@@ -1115,7 +1211,8 @@ export class MapView implements LayoutState {
       const at = pv.pos ?? this.placePos;
       circle(c, at.x, at.y, 12, withAlpha(ok2 ? Config.C_INK : Config.C_DANGER, 0.25));
       if (ok2) {
-        for (const id of sim.autoLinkPartners(this.placeKind, at)) {
+        for (const k of pv.keep ?? []) polyline(c, k.path, withAlpha(Config.C_STICK[1], 0.7), 5.0);
+        for (const id of sim.autoLinkPartners(this.placeKind, at, this.placeExcept)) {
           const q = sim.nodes.get(id)!.pos;
           dashedLine(c, at.x, at.y, q.x, q.y, Config.C_INK_SOFT, 2.0, 4.0);
         }
@@ -1131,6 +1228,8 @@ export class MapView implements LayoutState {
         text2 = Config.KIND_NAMES[this.placeKind];
       }
       if (pv.splitsLine !== undefined) text2 += " · Wird in die Trasse eingefügt";
+      const back = pv.drop?.length ?? 0;
+      if (back > 0) text2 += ` · ${back === 1 ? "1 Trasse" : `${back} Trassen`} zurück in den Vorrat`;
       if (!ok2) text2 = pv.reason ?? "";
       this._drawTag(c, this.placePos.x + 16, this.placePos.y - 12, text2, ok2);
     }
@@ -1142,7 +1241,7 @@ export class MapView implements LayoutState {
     const cap = p.capacity ?? 0.0;
     let t = `${roundi(p.km ?? 0.0)} km · ${formatFixed(cap, 1)} GW nutzbar`;
     const loss = 1.0 - (p.efficiency ?? 1.0);
-    if (loss > 0.01) t += ` (−${roundi(loss * 100)} % Verlust)`;
+    if (loss > 0.01) t += ` (−${roundi(loss * 100)} % Verlust${p.viaHub ? ", halbiert" : ""})`;
     if (reason === "Ziel wählen") t = "Ziehen bis zu einem Punkt";
     return t;
   }

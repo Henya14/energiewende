@@ -34,6 +34,8 @@ export const SFX_DB: Readonly<Record<string, number>> = {
 export const WARN_PRESSURE = 0.35;
 export const WARN_REARM = 0.1;
 export const WARN_COOLDOWN = 12.0;
+/** The chime for a reached achievement: a major third up (2^(4/12)). */
+export const ACHIEVEMENT_PITCH = 1.26;
 /** Volume of a player that is "off" (Godot's -80 dB start value). */
 export const SILENT_DB = -80.0;
 
@@ -79,6 +81,8 @@ export class SoundDirector {
   unlocked = false;
   /** Last effect asked for (also when muted or locked), for the tests. */
   lastEffect = "";
+  /** Pitch of the last effect (tests). */
+  lastPitch = 1.0;
 
   /** Fixes the time of day for the music (the lab); null: the game's hour. */
   moodOverride: Mood | null = null;
@@ -108,6 +112,7 @@ export class SoundDirector {
   private lines = 0;
   private big = 0;
   private state = "";
+  private achieved = 0;
   private warned = new Set<number>();
 
   constructor(
@@ -181,11 +186,12 @@ export class SoundDirector {
     this.notes = [];
   }
 
-  play(effect: EffectName): void {
+  play(effect: EffectName, pitch?: number): void {
     this.lastEffect = effect;
+    this.lastPitch = pitch ?? 1.0;
     if (!(this.enabled && this.unlocked)) return;
-    const pitch = effect === "place" || effect === "line" || effect === "demolish" ? 0.96 + this.random() * 0.08 : 1.0;
-    this.out.effect(effect, SFX_DB[effect] ?? -12.0, pitch);
+    const p = pitch ?? (effect === "place" || effect === "line" || effect === "demolish" ? 0.96 + this.random() * 0.08 : 1.0);
+    this.out.effect(effect, SFX_DB[effect] ?? -12.0, p);
   }
 
   // --- Watching the sim ---------------------------------------------------
@@ -209,7 +215,10 @@ export class SoundDirector {
       else if (lines > this.lines || (lines === this.lines && big > this.big)) this.play("line");
       else if (built < this.built || lines < this.lines) this.play("demolish");
       if (sim.state !== this.state && (sim.state === "upgrade" || sim.state === "won")) this.play("chime");
+      // Play-test 4: a reached achievement is heard too, a major third above the day-end chime.
+      else if (sim.achieved.length > this.achieved) this.play("chime", ACHIEVEMENT_PITCH);
     }
+    this.achieved = sim.achieved.length;
     this.seen = sim;
     this.built = built;
     this.lines = lines;

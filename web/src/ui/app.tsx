@@ -14,7 +14,7 @@ import { useLayout } from "./layout";
 import { LeftPanel } from "./left_panel";
 import { Overlays } from "./overlays";
 import { InfoSheet, StatsSheet, StatusBlock, StatusStrip, ToolBar } from "./phone";
-import { InfoCard, StatsPanel, Toasts, TopButtons } from "./right_column";
+import { InfoCard, MedalBanner, StatsPanel, Toasts, TopButtons } from "./right_column";
 
 export interface AppProps {
   game: GameApi;
@@ -35,7 +35,7 @@ export function App({ game, refresh, fullscreen, helpOpen = false }: AppProps) {
   const desktop = layout === "desktop";
   const portrait = layout === "portrait";
   const landscape = layout === "landscape";
-  const bar = <BalanceBar sim={game.sim} helpOpen={help} setHelpOpen={setHelp} compact={!desktop} onShow={() => game.showShortage()} />;
+  const bar = <BalanceBar sim={game.sim} helpOpen={help} setHelpOpen={setHelp} compact={!desktop} withStats={desktop} onShow={() => game.showShortage()} />;
   return (
     <div class={`ew-root ${layout}`}>
       <aside class="ew-left">{desktop ? <LeftPanel game={game} /> : portrait ? <StatusStrip game={game} /> : <ToolBar game={game} rail />}</aside>
@@ -43,6 +43,7 @@ export function App({ game, refresh, fullscreen, helpOpen = false }: AppProps) {
         {landscape ? null : bar}
         <div class="ew-stage">
           <canvas aria-label="Karte" />
+          <MedalBanner medal={game.medal} />
           {portrait && <Toasts toasts={game.toasts} latestOnly />}
           {portrait && <InfoSheet game={game} />}
         </div>
@@ -51,12 +52,12 @@ export function App({ game, refresh, fullscreen, helpOpen = false }: AppProps) {
         {desktop && <TopButtons game={game} fullscreen={fullscreen} />}
         {desktop && game.statsOpen && game.sim !== null && <StatsPanel game={game} refresh={refresh} />}
         {desktop && <Toasts toasts={game.toasts} />}
-        {desktop && <InfoCard info={game.info} />}
+        {desktop && <InfoCard info={game.info} onAction={() => game.infoAction()} />}
         {landscape && <StatusBlock game={game} />}
         {landscape && bar}
         {landscape && (
           <div class="ph-info">
-            <InfoCard info={game.info} width={COLUMN_TEXT_W} />
+            <InfoCard info={game.info} width={COLUMN_TEXT_W} onAction={() => game.infoAction()} />
           </div>
         )}
         {landscape && <Toasts toasts={game.toasts} latestOnly />}
