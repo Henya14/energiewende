@@ -1,0 +1,150 @@
+/* The sound lab (sounds.html): the game's colours and fonts, a plain list. */
+:root {
+  --paper: #f1e5cb;
+  --card: #fff8e6;
+  --ink: #3a2e22;
+  --ink-soft: #7a6a55;
+  --outline: rgba(122, 89, 59, 0.45);
+  --green: #3f9e5e;
+  --amber: #e08a1e;
+}
+* {
+  box-sizing: border-box;
+}
+body {
+  margin: 0;
+  background: var(--paper);
+  color: var(--ink);
+  font-family: "Nunito", system-ui, sans-serif;
+  font-size: 15px;
+}
+#lab {
+  max-width: 760px;
+  margin: 0 auto;
+  padding: 20px 16px 120px;
+}
+h1 {
+  font-family: "Fraunces", Georgia, serif;
+  font-size: 30px;
+  margin: 4px 0 6px;
+}
+h2 {
+  font-family: "Fraunces", Georgia, serif;
+  font-size: 19px;
+  margin: 0 0 8px;
+}
+.intro {
+  color: var(--ink-soft);
+  margin: 0 0 18px;
+  line-height: 1.45;
+}
+.row {
+  background: var(--card);
+  border: 1px solid var(--outline);
+  border-radius: 12px;
+  padding: 14px;
+  margin-bottom: 12px;
+}
+.variants {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(160px, 1fr));
+  gap: 8px;
+}
+.v {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  border: 1.5px solid var(--outline);
+  border-radius: 10px;
+  padding: 8px;
+  background: #fffdf5;
+}
+.v.picked {
+  border-color: var(--green);
+  background: rgba(76, 160, 90, 0.12);
+}
+.v .name {
+  font-weight: 700;
+  min-height: 2.6em;
+}
+.v .name b {
+  display: inline-block;
+  min-width: 1.4em;
+}
+.v button {
+  font: inherit;
+  font-weight: 700;
+  border-radius: 8px;
+  border: 1px solid var(--outline);
+  background: var(--card);
+  color: var(--ink);
+  padding: 7px 8px;
+  cursor: pointer;
+  min-height: 40px;
+}
+.v button.play.on {
+  background: var(--amber);
+  border-color: var(--amber);
+  color: #fff;
+}
+.v button.pick {
+  font-weight: 600;
+  color: var(--ink-soft);
+}
+.v.picked button.pick {
+  background: var(--green);
+  border-color: var(--green);
+  color: #fff;
+}
+.bar {
+  position: fixed;
+  left: 0;
+  right: 0;
+  bottom: 0;
+  background: var(--card);
+  border-top: 1px solid var(--outline);
+  padding: 10px 16px calc(10px + env(safe-area-inset-bottom));
+}
+.bar .inner {
+  max-width: 760px;
+  margin: 0 auto;
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px 12px;
+  align-items: center;
+}
+.bar .summary {
+  flex: 1 1 260px;
+  font-weight: 700;
+}
+.bar a,
+.bar button {
+  font: inherit;
+  font-weight: 700;
+  border-radius: 8px;
+  border: 1px solid var(--outline);
+  background: #fffdf5;
+  color: var(--ink);
+  padding: 8px 12px;
+  text-decoration: none;
+  cursor: pointer;
+}
+.bar a.go {
+  background: var(--ink);
+  color: var(--card);
+  border-color: var(--ink);
+}
+.note {
+  color: var(--ink-soft);
+  font-size: 13px;
+}
+.std {
+  display: inline-block;
+  font-size: 11px;
+  font-weight: 800;
+  color: #fff;
+  background: var(--ink-soft);
+  border-radius: 999px;
+  padding: 1px 7px;
+  vertical-align: 2px;
+}

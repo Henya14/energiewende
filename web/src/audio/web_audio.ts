@@ -8,6 +8,7 @@
 // a muted game does no audio work at all.
 import { type EffectName, SILENT_DB, type SoundOutput } from "./director";
 import { type Sound, type SoundName, make } from "./synth";
+import { DEFAULT_CHOICE, type Music, type SoundChoice, effectVariant, musicVariant } from "./variants";
 
 /** Godot has four effect players; a fifth effect stops the oldest. */
 const MAX_EFFECTS = 4;
@@ -31,7 +32,14 @@ export class WebAudioOutput implements SoundOutput {
   private effects: AudioBufferSourceNode[] = [];
   private pads: (Voice | null)[] = new Array<Voice | null>(PAD_VOICES).fill(null);
   private windVoice: Voice | null = null;
+  private loopVoice: Voice | null = null;
   private lastWind = [NaN, NaN];
+  /** Variant buffers, by "name:variant" (the pick can change between plays). */
+  private variantBuffers = new Map<string, AudioBuffer>();
+  private music: { key: string; m: Music; pad: AudioBuffer | null; loop: AudioBuffer | null } | null = null;
+
+  /** `choice` reads the picked sound variants (sounds.html), live. */
+  constructor(private readonly choice: () => SoundChoice = () => DEFAULT_CHOICE) {}
 
   /** The AudioContext, made on demand (must first be called in a user gesture). */
   context(): AudioContext | null {
@@ -86,9 +94,45 @@ export class WebAudioOutput implements SoundOutput {
     return b;
   }
 
+  private toBuffer(s: Sound): AudioBuffer {
+    const b = this.ctx!.createBuffer(1, s.samples.length, s.rate);
+    b.getChannelData(0).set(s.samples);
+    return b;
+  }
+
+  /** The effect in the picked variant (A: the sound as it was). */
+  private effectBuffer(name: EffectName): AudioBuffer | null {
+    if (this.ctx === null) return null;
+    const key = this.choice()[name];
+    if (key === "A") return this.buffer(name);
+    const id = `${name}:${key}`;
+    let b = this.variantBuffers.get(id);
+    if (b === undefined) {
+      b = this.toBuffer(effectVariant(name, key));
+      this.variantBuffers.set(id, b);
+    }
+    return b;
+  }
+
+  /** The picked music, built once per pick. */
+  private currentMusic(): { m: Music; pad: AudioBuffer | null; loop: AudioBuffer | null } | null {
+    if (this.ctx === null) return null;
+    const key = this.choice().music;
+    if (this.music === null || this.music.key !== key) {
+      const m = musicVariant(key);
+      this.music = {
+        key,
+        m,
+        pad: m.kind === "chords" ? (key === "A" ? this.buffer("pad") : this.toBuffer(m.pad)) : null,
+        loop: m.kind === "loop" ? this.toBuffer(m.sound) : null,
+      };
+    }
+    return this.music;
+  }
+
   effect(name: EffectName, db: number, pitch: number): void {
     const ctx = this.ctx;
-    const buf = this.buffer(name);
+    const buf = this.effectBuffer(name);
     if (ctx === null || buf === null || this.master === null) return;
     if (this.effects.length >= MAX_EFFECTS) this.effects.shift()!.stop();
     const src = ctx.createBufferSource();
@@ -115,7 +159,17 @@ export class WebAudioOutput implements SoundOutput {
       this.windVoice?.src.stop();
       this.windVoice = this.voice(buf, 0, SILENT_DB, 1.0);
       this.lastWind = [NaN, NaN];
+      // Music C is one long loop instead of the director's chords.
+      this.loopVoice?.src.stop();
+      this.loopVoice = null;
+      const music = this.currentMusic();
+      if (music !== null && music.m.kind === "loop" && music.loop !== null) {
+        this.loopVoice = this.voice(music.loop, 0, -60.0, 1.0);
+        this.loopVoice.gain.gain.exponentialRampToValueAtTime(dbToGain(music.m.db), ctx.currentTime + 4.0);
+      }
     } else {
+      this.loopVoice?.src.stop();
+      this.loopVoice = null;
       for (let i = 0; i < PAD_VOICES; i++) {
         this.pads[i]?.src.stop();
         this.pads[i] = null;
@@ -128,8 +182,11 @@ export class WebAudioOutput implements SoundOutput {
 
   chord(index: number, voices: readonly { semis: number; db: number; offset: number }[]): void {
     const ctx = this.ctx;
-    const buf = this.buffer("pad");
-    if (ctx === null || buf === null) return;
+    const music = this.currentMusic();
+    // Music C (loop) and D (none) have no chords; the director still counts them.
+    if (ctx === null || music === null || music.m.kind !== "chords" || music.pad === null) return;
+    const buf = music.pad;
+    const dbOffset = music.m.dbOffset;
     const now = ctx.currentTime;
     const half = (index % 2) * 4;
     for (let i = 0; i < PAD_VOICES; i++) {
@@ -139,7 +196,7 @@ export class WebAudioOutput implements SoundOutput {
         const v = voices[i - half];
         // Godot tweens volume_db linearly: an exponential gain ramp is the same.
         const voice = this.voice(buf, v.offset, -60.0, Math.pow(2.0, v.semis / 12.0));
-        voice.gain.gain.exponentialRampToValueAtTime(dbToGain(v.db), now + 4.0);
+        voice.gain.gain.exponentialRampToValueAtTime(dbToGain(v.db + dbOffset), now + 4.0);
         this.pads[i] = voice;
       } else if (old !== null) {
         old.gain.gain.cancelScheduledValues(now);
@@ -179,7 +236,7 @@ export class WebAudioOutput implements SoundOutput {
 }
 
 /** Stereo reverb tail: decaying noise, darker as it fades (damping). */
-function impulse(ctx: BaseAudioContext, seconds: number, damping: number): AudioBuffer {
+export function impulse(ctx: BaseAudioContext, seconds: number, damping: number): AudioBuffer {
   const n = Math.max(1, Math.round(seconds * ctx.sampleRate));
   const b = ctx.createBuffer(2, n, ctx.sampleRate);
   for (let ch = 0; ch < 2; ch++) {
