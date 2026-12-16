@@ -90,3 +90,69 @@ describe("6 · coal phase-out you can see", () => {
     expect(s.coalShutdowns).toBe(0);
   });
 });
+
+describe("2 · evening cards with a catch (deals)", () => {
+  /** Runs a day to its evening (new rules) and returns the sim. */
+  function evening(seed: number): Sim {
+    const s = sim("de", seed);
+    s._endOfDay(1);
+    expect(s.state).toBe("upgrade");
+    return s;
+  }
+
+  it("every evening offers at least one deal, and its price is on the card data", () => {
+    for (let seed = 1; seed <= 12; seed++) {
+      const s = evening(seed);
+      const deals = s.upgradeChoices.filter((u) => u.deal === true);
+      expect(deals.length, `seed ${seed}`).toBeGreaterThanOrEqual(1);
+      for (const d of deals) expect(d.catchText).toBeTruthy();
+    }
+  });
+
+  it("a deal the stock cannot pay is never offered", () => {
+    for (let seed = 1; seed <= 12; seed++) {
+      const s = sim("de", seed);
+      s.inventory.wind = 0;
+      s.inventory.line_small = 0;
+      s._endOfDay(1);
+      expect(s.upgradeChoices.some((u) => u.id === "deal_lease" || u.id === "deal_offshore"), `seed ${seed}`).toBe(false);
+    }
+  });
+
+  it("choosing a deal gives, takes its price and cuts the CO₂ budget once", () => {
+    const s = evening(3);
+    const coal = Config.UPGRADES.find((u) => u.id === "deal_coal")!;
+    s.upgradeChoices = [coal];
+    const budget = s.co2Budget;
+    const coalTokens = s.inventory.coal ?? 0;
+    s.chooseUpgrade(0, 0);
+    expect(s.inventory.coal).toBe(coalTokens + 1);
+    expect(s.co2Budget).toBeCloseTo(budget * 0.9, 6);
+    expect(s.events[s.events.length - 1].text).toContain("Haken: CO₂-Budget −10 %");
+    // A second pick on the gone card changes nothing.
+    s.chooseUpgrade(0, 0);
+    expect(s.co2Budget).toBeCloseTo(budget * 0.9, 6);
+  });
+
+  it("a deal with a token price takes exactly that price", () => {
+    const s = evening(3);
+    s.inventory.wind = 2;
+    const lease = Config.UPGRADES.find((u) => u.id === "deal_lease")!;
+    s.upgradeChoices = [lease];
+    const battery = s.inventory.battery ?? 0;
+    const supWind = s.supplyChoices[0].give.wind ?? 0;
+    const supBattery = s.supplyChoices[0].give.battery ?? 0;
+    s.chooseUpgrade(0, 0);
+    expect(s.inventory.wind).toBe(2 + supWind - 1);
+    expect(s.inventory.battery).toBe(battery + supBattery + 3);
+  });
+
+  it("the Godot rules never offer a deal (golden traces)", () => {
+    for (let seed = 1; seed <= 6; seed++) {
+      const s = sim("de", seed);
+      s.classicRules = true;
+      s._endOfDay(1);
+      expect(s.upgradeChoices.some((u) => u.deal === true)).toBe(false);
+    }
+  });
+});

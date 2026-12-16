@@ -1040,6 +1040,14 @@ h4 {
   font-size: 17px;
   line-height: 1.15;
 }
+/* Roadmap 2: the price of a deal card. */
+.pick-catch {
+  margin-top: auto;
+  padding-top: 6px;
+  font-size: 12px;
+  font-weight: 800;
+  color: #b8452e;
+}
 .pick-text {
   display: flex;
   gap: 6px;

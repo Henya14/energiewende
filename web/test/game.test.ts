@@ -335,15 +335,16 @@ describe("game flow (main.gd, menu.gd)", () => {
     g.chooseUpgrade(0, 0);
     expect(s.state).toBe("running");
     expect(g.overlay.kind).toBe("none");
-    for (const key of new Set([...Object.keys(up.give ?? {}), ...Object.keys(sup.give)])) {
-      expect(s.inventory[key], key).toBe((inv[key] ?? 0) + (up.give?.[key] ?? 0) + (sup.give[key] ?? 0));
+    // A deal (roadmap 2) also takes its price from the stock.
+    for (const key of new Set([...Object.keys(up.give ?? {}), ...Object.keys(sup.give), ...Object.keys(up.take ?? {})])) {
+      expect(s.inventory[key], key).toBe((inv[key] ?? 0) + (up.give?.[key] ?? 0) + (sup.give[key] ?? 0) - (up.take?.[key] ?? 0));
     }
     // A second click on the gone card picks nothing more.
     const after = { ...s.inventory };
     g.chooseUpgrade(0, 0);
     expect(s.inventory).toEqual(after);
     g.tick(0.1);
-    expect(g.toasts.some((t) => t.text === `${sup.title} und ${up.title}`)).toBe(true);
+    expect(g.toasts.some((t) => t.text.startsWith(`${sup.title} und ${up.title}`))).toBe(true);
     expect(g.speed).toBe(2);
   });
 

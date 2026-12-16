@@ -1073,7 +1073,14 @@ export class Sim {
       pool.push(u);
     }
     this._shuffle(pool);
-    this.upgradeChoices = pool.slice(0, Config.ECO_CHOICES[this.ecoTier]);
+    // Deals only when the stock can pay them (the classic pool has none, so its
+    // slice is the Godot one). Roadmap 2: at least one deal every evening.
+    const offer = pool.filter((u) => u.deal !== true || this.canPayDeal(u)).slice(0, Config.ECO_CHOICES[this.ecoTier]);
+    if (!this.classicRules && offer.length > 0 && !offer.some((u) => u.deal === true)) {
+      const deal = pool.find((u) => u.deal === true && this.canPayDeal(u));
+      if (deal !== undefined) offer[offer.length - 1] = deal;
+    }
+    this.upgradeChoices = offer;
     this.supplyChoices = [];
     for (const item of Config.DAILY_SUPPLY) {
       if (this.ecoTier !== EcoTier.HIGH) {
@@ -1186,6 +1193,11 @@ export class Sim {
     for (const key in sup.give) this.inventory[key] = get(this.inventory, key) + sup.give[key];
     const give = u.give ?? {};
     for (const key in give) this.inventory[key] = get(this.inventory, key) + give[key];
+    // A deal's price: it was payable when offered, and nothing can be built
+    // while the evening card is open, so the stock still has it.
+    const take = u.take ?? {};
+    for (const key in take) this.inventory[key] = maxi(0, get(this.inventory, key) - take[key]);
+    if (u.co2BudgetCut !== undefined) this.co2Budget *= 1.0 - u.co2BudgetCut;
     this.solarMult += u.solarMult ?? 0.0;
     this.windMult += u.windMult ?? 0.0;
     if (u.smallBonus !== undefined || u.bigBonus !== undefined) {
@@ -1196,8 +1208,16 @@ export class Sim {
     this.upgradeChoices = [];
     this.supplyChoices = [];
     this.state = "running";
-    this.events.push({ text: L(`${sup.title} und ${u.title}`, `${sup.title} and ${u.title}`), pos: null });
+    const price = u.catchText === undefined ? "" : ` · ${L("Haken", "Catch")}: ${u.catchText}`;
+    this.events.push({ text: L(`${sup.title} und ${u.title}${price}`, `${sup.title} and ${u.title}${price}`), pos: null });
     this.solve(0.0);
+  }
+
+  /** Roadmap 2: a deal is offered only when the stock holds its price. */
+  canPayDeal(u: Upgrade): boolean {
+    const take = u.take ?? {};
+    for (const key in take) if (get(this.inventory, key) < take[key]) return false;
+    return true;
   }
 
   /** TRADE_SMALL_FOR_BIG small lines from the inventory for one HGÜ. One step,

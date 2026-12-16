@@ -48,7 +48,7 @@ export function cardTextWidth(width: number, n: number, gap = 12): number {
 }
 
 /** A big clickable card: title, text, optional icon (hud.gd _card). */
-function Pick(props: { title: string; text: string; onClick: () => void; on?: boolean; icon?: string; minHeight?: number; textWidth?: number }) {
+function Pick(props: { title: string; text: string; catchText?: string; onClick: () => void; on?: boolean; icon?: string; minHeight?: number; textWidth?: number }) {
   const tw = props.textWidth ?? 0;
   const ts = tw > 0 ? titleSize(props.title, tw) : 17;
   const ds = tw > 0 ? textSize(props.text, props.icon ? tw - 38 : tw) : 12;
@@ -61,6 +61,11 @@ function Pick(props: { title: string; text: string; onClick: () => void; on?: bo
         <span>{props.text}</span>
         {props.icon && <CardIcon icon={props.icon} />}
       </span>
+      {props.catchText !== undefined && (
+        <span class="pick-catch">
+          {L("Haken", "Catch")}: {props.catchText}
+        </span>
+      )}
     </button>
   );
 }
@@ -246,7 +251,7 @@ function UpgradeSheet({ game, finishedDay }: { game: GameApi; finishedDay: numbe
           <div class="section-head">{heads[section]}</div>
           <div class="ov-row picks">
             {items.map((it, i) => (
-              <Pick key={it.id} title={it.title} text={it.text} icon={CARD_ICONS[it.id]} on={picked[section] === i} minHeight={section === 0 ? 96 : 132}
+              <Pick key={it.id} title={it.title} text={it.text} catchText={"catchText" in it ? it.catchText : undefined} icon={CARD_ICONS[it.id]} on={picked[section] === i} minHeight={section === 0 ? 96 : 132}
                 textWidth={cardTextWidth(w, items.length)}
                 onClick={() => setPicked(section === 0 ? [i, picked[1]] : [picked[0], i])} />
             ))}

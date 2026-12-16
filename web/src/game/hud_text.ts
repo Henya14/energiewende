@@ -40,6 +40,7 @@ export const CARD_ICONS: Readonly<Record<string, string>> = {
   s_lines: "line", big_line: "big_line", cables: "cable",
   s_battery: "battery", battery: "battery", hubs: "hub",
   buerger_pv: "roof", grant: "coin", gas: "gas",
+  deal_coal: "coal", deal_modules: "solar", deal_offshore: "wind", deal_lease: "battery", deal_gas: "gas", deal_permit: "big_line",
 };
 
 /** Largest font size from base down to minSize at which every word fits width.

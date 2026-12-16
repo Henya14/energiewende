@@ -333,6 +333,15 @@ export interface Upgrade {
   bigBonus?: number;
   /** Not in the Godot game: left out of the pool under classic rules (golden traces). */
   newRules?: boolean;
+  /** Roadmap 2, "Abendkarten mit Haken": a deal is stronger than a plain card
+   * but has a catch. Every evening offers at least one (new rules only). */
+  deal?: boolean;
+  /** The catch, as shown on the card ("CO₂-Budget −10 %"). */
+  catchText?: string;
+  /** Tokens it costs; the deal is only offered when the stock has them. */
+  take?: Inventory;
+  /** Share of the CO₂ budget it costs (0.1 = the budget shrinks by 10 %). */
+  co2BudgetCut?: number;
 }
 
 /** Three of these are offered each day. */
@@ -349,6 +358,14 @@ export const UPGRADES: readonly Upgrade[] = [
   // Play-test 4: "Verbesserung von HGÜ-Trassen ermöglichen".
   { id: "gas", title: L("+1 Gaskraftwerk", "+1 gas plant"), text: L("Flüssiggas (LNG): springt sofort an, halb so viel CO₂ wie Kohle. Für die Dunkelflaute.", "Liquefied gas (LNG): starts at once, half the CO₂ of coal. For the dark lull."), give: { gas: 1 }, newRules: true },
   { id: "superconductor", title: L("Supraleiter", "Superconductors"), text: L("HGÜ-Trassen +3 GW Kapazität.", "HVDC lines +3 GW capacity."), bigBonus: 3.0, newRules: true },
+  // Roadmap 2: deals. The simulation showed the evening pick moved the score by
+  // only ±3 points; a strong card with a real price makes the pick matter.
+  { id: "deal_coal", title: L("Kohle-Deal", "Coal deal"), text: L("+1 Kohlekraftwerk und +3 kleine Trassen.", "+1 coal plant and +3 small lines."), catchText: L("CO₂-Budget −10 %", "CO₂ budget −10 %"), give: { coal: 1, line_small: 3 }, co2BudgetCut: 0.1, deal: true, newRules: true },
+  { id: "deal_modules", title: L("Billig-Module", "Cheap modules"), text: L("+4 Solarparks auf einmal.", "+4 solar farms at once."), catchText: L("Alle Solarparks −10 %", "All solar farms −10 %"), give: { solar: 4 }, solarMult: -0.1, deal: true, newRules: true },
+  { id: "deal_offshore", title: L("Offshore-Paket", "Offshore package"), text: L("+3 Windparks und +1 HGÜ-Trasse.", "+3 wind farms and +1 HVDC line."), catchText: L("Kostet 2 kleine Trassen", "Costs 2 small lines"), give: { wind: 3, line_big: 1 }, take: { line_small: 2 }, deal: true, newRules: true },
+  { id: "deal_lease", title: L("Speicher-Leasing", "Storage lease"), text: L("+3 Speicher.", "+3 storage."), catchText: L("Kostet 1 Windpark", "Costs 1 wind farm"), give: { battery: 3 }, take: { wind: 1 }, deal: true, newRules: true },
+  { id: "deal_gas", title: L("Gas-Vertrag", "Gas contract"), text: L("+2 Gaskraftwerke.", "+2 gas plants."), catchText: L("CO₂-Budget −8 %", "CO₂ budget −8 %"), give: { gas: 2 }, co2BudgetCut: 0.08, deal: true, newRules: true },
+  { id: "deal_permit", title: L("Eilgenehmigung Netz", "Fast-track grid"), text: L("+2 HGÜ-Trassen und +2 Umspannwerke.", "+2 HVDC lines and +2 substations."), catchText: L("Alle Windparks −10 % (Auflagen)", "All wind farms −10 % (conditions)"), give: { line_big: 2, hub: 2 }, windMult: -0.1, deal: true, newRules: true },
 ];
 
 // --- Colors: flat map (game look) + wooden board-game pieces (style 6a) ----
