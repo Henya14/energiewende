@@ -140,6 +140,10 @@ export interface GameApi {
   /** 3 small lines from the inventory for 1 HGÜ (play-test 4). */
   tradeLines(): void;
   chooseUpgrade(index: number, supplyIndex: number): void;
+  /** The evening card folded away to look at the map (Henrik: "Wie sieht
+   * meine Karte aus? Was will ich jetzt haben?"). Only while it is up. */
+  readonly peeking: boolean;
+  peek(on: boolean): void;
   confirm(yes: boolean): void;
   toggleNumbers(): void;
   setStatsOpen(open: boolean): void;

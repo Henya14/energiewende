@@ -79,6 +79,7 @@ const C_SPARK = "#ffd21f";
 /** The glow of green and storage power on the lines. */
 const C_GLOW_GREEN = "#3cff7a";
 const C_GLOW_BLUE = "#5cc8ff";
+const C_GLOW_EMBER = "#ff8a3d";
 
 /** Night tint over the board at full night (pieces and labels stay untinted). */
 export const NIGHT_TINT = 0.36;
@@ -729,7 +730,7 @@ export class MapView implements LayoutState {
     const r = l.size === LineSize.BIG ? 4.0 : 3.4;
     const half = (BEAD_R + BEAD_PAD) * (r / BEAD_R);
     const sprites = [this._beadSprites.get(Config.C_GREEN)!, this._beadSprites.get(Config.C_STORAGE)!, this._beadSprites.get(Config.C_COAL)!];
-    const trail = [C_GLOW_GREEN, C_GLOW_BLUE, Config.C_COAL];
+    const trail = [C_GLOW_GREEN, C_GLOW_BLUE, C_GLOW_EMBER];
     // _point_along: travel distance d (from the line's sending end) to a map point.
     const at = (d: number): [number, number] => {
       let rest = dir > 0 ? d : total - d;
@@ -745,9 +746,9 @@ export class MapView implements LayoutState {
     };
     for (const b of beads) {
       const [x, y] = at(b.d);
-      // Play-test 4 "Energy Vibe": green and storage power pull a short comet
-      // tail and pulse a little; coal power stays a plain dull bead.
-      if (b.color !== 2) {
+      // Play-test 4 "Energy Vibe" for every bead: a short comet tail and a
+      // little pulse. Coal power glows as an orange ember, not green.
+      {
         for (let k = 1; k <= 5; k++) {
           const back = b.d - k * r * 0.85;
           if (back < 0) break;
@@ -755,7 +756,7 @@ export class MapView implements LayoutState {
           circle(c, tx, ty, r * (0.95 - k * 0.15), withAlpha(trail[b.color], 0.62 - k * 0.11));
         }
       }
-      const pulse = b.color === 2 ? 1.0 : 1.0 + 0.12 * Math.sin(this.time * 9.0 + b.id * 1.7);
+      const pulse = 1.0 + 0.12 * Math.sin(this.time * 9.0 + b.id * 1.7);
       const h = half * pulse;
       c.drawImage(sprites[b.color], x - h, y - h, h * 2, h * 2);
     }
@@ -774,20 +775,16 @@ export class MapView implements LayoutState {
       const g = context2d(cv);
       g.setTransform(q, 0, 0, q, 0, 0);
       const m = units / 2;
-      if (col === Config.C_COAL) {
-        // Fossil power: the old wooden bead, no glow.
-        circle(g, m + 1, m + 1.5, BEAD_R, rgba(0.08, 0.05, 0.03, 0.35));
-        circle(g, m, m, BEAD_R, col);
-        circle(g, m - BEAD_R * 0.2, m - BEAD_R * 0.25, BEAD_R * 0.6, lightened(col, 0.25));
-        circle(g, m - BEAD_R * 0.35, m - BEAD_R * 0.4, BEAD_R * 0.3, rgba(1, 1, 1, 0.85));
-      } else {
+      {
         // An energy orb: a soft glow (rings fading out), a bright body and a
-        // white-hot core. Rings instead of a gradient: drawn once per scale.
-        const glow = col === Config.C_GREEN ? C_GLOW_GREEN : C_GLOW_BLUE;
+        // hot core. Rings instead of a gradient: drawn once per scale.
+        // Coal: a glowing ember (dark body, orange glow, yellow core).
+        const coal = col === Config.C_COAL;
+        const glow = col === Config.C_GREEN ? C_GLOW_GREEN : col === Config.C_STORAGE ? C_GLOW_BLUE : C_GLOW_EMBER;
         for (let k = 5; k >= 1; k--) circle(g, m, m, BEAD_R + k * 0.95, withAlpha(glow, 0.07 + (5 - k) * 0.025));
-        circle(g, m, m, BEAD_R, lightened(col, 0.15));
+        circle(g, m, m, BEAD_R, coal ? col : lightened(col, 0.15));
         circle(g, m, m, BEAD_R * 0.72, glow);
-        circle(g, m, m, BEAD_R * 0.42, "#f4fff6");
+        circle(g, m, m, BEAD_R * 0.42, coal ? "#ffe2a8" : "#f4fff6");
       }
       this._beadSprites.set(col, cv);
     }
@@ -980,7 +977,7 @@ export class MapView implements LayoutState {
    * pills ("nicht Energy Vibe"). Now a segmented charge ring like a battery
    * meter that glows where it is lit, with a small bolt at the top; a spark
    * runs along the lit part (_spark, every frame). Plants (coal, gas, AKW)
-   * keep a dull ring without glow: fossil power has no vibe. */
+   * get a quieter ring with an orange ember glow and no bolt. */
   private _pips(c: Ctx, n: PowerNode, share: number, coal: boolean): void {
     const px = n.pos.x;
     const py = n.pos.y + 2;
@@ -1002,10 +999,8 @@ export class MapView implements LayoutState {
       const a0 = -PI / 2 + top / 2 + k * seg + gap / 2;
       const a1 = a0 + seg - gap;
       if (k < lit) {
-        if (!coal) {
-          // Glow: a wide soft stroke under the bright one.
-          arc(c, px, py, R, a0, a1, withAlpha(on, 0.28), w + 4.0);
-        }
+        // Glow: a wide soft stroke under the bright one (plants: an ember glow).
+        arc(c, px, py, R, a0, a1, coal ? withAlpha(C_GLOW_EMBER, 0.3) : withAlpha(on, 0.28), w + 4.0);
         arc(c, px, py, R, a0, a1, on, w);
         if (!coal) arc(c, px, py, R + w * 0.18, a0 + gap * 0.2, a1 - gap * 0.2, withAlpha("#ffffff", 0.45), 1.0);
       } else {
@@ -1028,23 +1023,34 @@ export class MapView implements LayoutState {
   /** Every frame: a spark running round the lit part of a town's ring, faster
    * the more power arrives. */
   private _spark(c: Ctx, n: PowerNode): void {
-    const share = n.servedRatio();
+    const share = clampf(n.servedRatio(), 0.0, 1.0);
     if (n.demand <= 0.05 || share <= 0.02) return;
     const R = ringRadius(n);
     const px = n.pos.x;
     const py = n.pos.y + 2;
     const top = 0.5;
-    const reach = (TAU - top) * clampf(share, 0.0, 1.0);
     const t = fposmod(this.time * (0.35 + 0.25 * share) + n.id * 0.37, 1.0);
+    // Henrik: "the little ball jumps when it gets to the lightning icon".
+    // Fully served: one closed loop round the whole ring, under the bolt
+    // too, so the spark never jumps. Short: it runs over the lit part only
+    // and fades out at its end and in at its start instead of popping back.
+    const full = share >= 0.999;
+    const from = full ? -PI / 2 : -PI / 2 + top / 2;
+    const reach = full ? TAU : (TAU - top) * share;
+    const ends = full ? 1.0 : smoothstep(0.0, 0.08, t) * (1.0 - smoothstep(0.88, 1.0, t));
     for (let i = 0; i < 4; i++) {
-      const tt = t - i * 0.035;
-      if (tt < 0) continue;
-      const a = -PI / 2 + top / 2 + reach * tt;
+      let tt = t - i * 0.035;
+      if (tt < 0) {
+        if (!full) continue;
+        tt += 1.0; // the tail wraps round the loop with the head
+      }
+      const a = from + reach * tt;
       const qx = px + Math.cos(a) * R;
       const qy = py + Math.sin(a) * R;
-      const fade = 1.0 - i / 4.0;
-      if (i === 0) circle(c, qx, qy, 4.6, withAlpha(C_SPARK, 0.35));
-      circle(c, qx, qy, 2.3 * fade + 0.6, withAlpha(i === 0 ? "#fffbe0" : C_SPARK, 0.95 * fade));
+      const fade = (1.0 - i / 4.0) * ends;
+      if (fade <= 0.01) continue;
+      if (i === 0) circle(c, qx, qy, 4.6, withAlpha(C_SPARK, 0.35 * ends));
+      circle(c, qx, qy, 2.3 * (1.0 - i / 4.0) + 0.6, withAlpha(i === 0 ? "#fffbe0" : C_SPARK, 0.95 * fade));
     }
   }
 

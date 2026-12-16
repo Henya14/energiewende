@@ -103,7 +103,8 @@ function StartSheet({ game, o, phone }: { game: GameApi; o: Extract<Overlay, { k
             <button key={c.id} class={c.id === picked ? "country-card last" : "country-card"} onClick={() => game.startGame(Config.Mode.TOKENS, undefined, c.id)}>
               <span class="country-top">
                 <strong>{c.name}</strong>
-                <span class="country-best">{best !== undefined ? `Bestwert ${best.score}` : "neu"}</span>
+                {/* Nothing before a first record: a "neu" here was mistaken for "Was ist neu". */}
+                {best !== undefined && <span class="country-best">Bestwert {best.score}</span>}
               </span>
               <span class="country-rule">{c.ruleTitle}</span>
               <span class="country-blurb">{c.blurb}</span>
@@ -122,7 +123,7 @@ function StartSheet({ game, o, phone }: { game: GameApi; o: Extract<Overlay, { k
           Bestenliste
         </button>
         <button class="btn big" onClick={() => game.showOverlay({ kind: "news", back: "start", entries: NEWS.slice(0, 1) })}>
-          Neu
+          Was ist neu?
         </button>
         <button class="btn big" onClick={() => game.showOverlay({ kind: "credits", back: "start" })}>
           Credits
@@ -194,8 +195,19 @@ function storageBlocked(game: GameApi): boolean {
 
 function UpgradeSheet({ game, finishedDay }: { game: GameApi; finishedDay: number }) {
   const sim = game.sim;
+  // Kept while the card is folded away: the picks survive a look at the map.
   const [picked, setPicked] = useState<[number, number]>([-1, -1]); // [supply, upgrade]
   if (sim === null) return null;
+  if (game.peeking) {
+    return (
+      <div class="peek-bar" role="region" aria-label="Abendkarte eingeklappt">
+        <span>Tag {finishedDay} geschafft · Karte ansehen, dann wählen</span>
+        <button class="btn big on" onClick={() => game.peek(false)}>
+          Upgrades zeigen
+        </button>
+      </div>
+    );
+  }
   const w = 720;
   const heads = upgradeHeads(finishedDay, sim.ecoTier);
   const sections = [sim.supplyChoices, sim.upgradeChoices];
@@ -216,9 +228,14 @@ function UpgradeSheet({ game, finishedDay }: { game: GameApi; finishedDay: numbe
           </div>
         </div>
       ))}
-      <button class="btn big" disabled={picked[0] === -1 || picked[1] === -1} onClick={() => game.chooseUpgrade(picked[1], picked[0])}>
-        Weiter
-      </button>
+      <div class="ov-row">
+        <button class="btn big" onClick={() => game.peek(true)} data-tip="Die Karte zeigen, ohne zu wählen. Danach holt „Upgrades zeigen“ (oder Esc) diese Karte zurück.">
+          Karte ansehen
+        </button>
+        <button class="btn big" disabled={picked[0] === -1 || picked[1] === -1} onClick={() => game.chooseUpgrade(picked[1], picked[0])}>
+          Weiter
+        </button>
+      </div>
     </Sheet>
   );
 }
