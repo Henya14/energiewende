@@ -3,13 +3,17 @@
 // one plays like a careful player, so the scores of the countries can be
 // compared (test/balance_report.ts, test/roadmap_r9.test.ts). Each game hour:
 //   1. connect places without a line, the short way first,
-//   2. a place that goes short: try a few fixes (upgrade a full line, one more
-//      line, a gas plant or a Speicher next to it) on a copy of the game and
-//      keep the one that helps most over the next hours,
-//   3. wind and sun in the best free zone close to the towns, Speicher next to
-//      the parks (so they charge without a line) and gas near the big towns,
-//   4. in the morning shut down an old coal plant when a copy of the game shows
-//      the next 30 hours stay safe without it,
+//   2. every 3 hours (and whenever a place is short) look 14 hours ahead on a
+//      copy of the game, through the Dunkelflaute when it is near; if a place
+//      would go short, try fixes there (upgrade a full line, one more line, a
+//      gas plant or a Speicher next to it, if needed freeing a border line) and
+//      keep the one that helps most for the tokens it costs,
+//   3. wind and sun in the best free zone close to the towns (two lines stay
+//      in stock for new towns), Speicher next to the parks (so they charge
+//      without a line), gas only for a fix or the Dunkelflaute,
+//   4. twice a day shut down an old coal plant when a copy of the game shows
+//      the next 30 hours stay safe without it; before the Dunkelflaute only an
+//      idle one (the game's evening hint) and only with firm power to spare,
 //   5. in the evening a card that fits the map: storage and gas before the
 //      Dunkelflaute, wind where there is good wind, a deal only when its catch
 //      does not hurt (never the CO₂ deals).
@@ -170,22 +174,11 @@ interface Outlook {
 }
 
 /** Plays `hours` on a copy without building; evenings take the first cards. */
-export const DEBUG = { on: false };
 const OUTLOOK_STEP = Config.TICK_HOURS * 16;
-export const stats = { outlooks: 0, ms: 0 };
-function outlook(s: Sim, hours: number, act?: Action): Outlook | null {
-  stats.outlooks += 1;
-  const t0 = performance.now();
-  try {
-    return _outlook(s, hours, act);
-  } finally {
-    stats.ms += performance.now() - t0;
-  }
-}
 /** What a token is worth when a fix uses it, in GWh of missing power. */
 const TOKEN_COST: Readonly<Record<string, number>> = { line_small: 1.0, line_big: 2.5, gas: 2.0, battery: 2.0, coal: 4.0, wind: 3.0, solar: 3.0, hub: 0.5 };
 
-function _outlook(s: Sim, hours: number, act?: Action): Outlook | null {
+function outlook(s: Sim, hours: number, act?: Action): Outlook | null {
   const c = copy(s);
   if (act !== undefined && !act(c)) return null;
   let spent = 0.0;
@@ -490,7 +483,6 @@ export function tryShutdown(s: Sim): void {
   for (const n of old) {
     if (!afterLull && firmGw(s) - (n.rated > 0.0 ? n.rated : Config.RATED[K.COAL]) < 1.1 * peakGw(s)) continue;
     const without = outlook(s, hours, (c) => c.shutdownCoal(n.id));
-    if (DEBUG.on) console.log("shutdown?", s.day(), n.name, n.lastDayShare.toFixed(2), JSON.stringify({ ...base, full: 0 }), JSON.stringify(without && { ...without, full: 0 }));
     if (without === null || without.lost) continue;
     if (without.unserved > base.unserved + 0.5 || without.pressure > Math.max(0.4, base.pressure + 0.1)) continue;
     s.shutdownCoal(n.id);
@@ -615,7 +607,7 @@ export function playSmart(country: string, seed: number): SmartResult {
   const s = new Sim();
   s.start(Config.Mode.TOKENS, seed, country);
   let hour = -1;
-  let morning = -1;
+  let shutdownSlot = -1;
   while (s.state === "running" || s.state === "upgrade") {
     if (s.state === "upgrade") {
       chooseEvening(s);
@@ -627,8 +619,8 @@ export function playSmart(country: string, seed: number): SmartResult {
       smartHour(s);
       // Twice a day: in the morning and after the evening peak.
       const slot = s.day() * 2 + (s.hourOfDay() >= 20 ? 1 : 0);
-      if (s.day() >= 2 && s.hourOfDay() >= 9 && slot !== morning) {
-        morning = slot;
+      if (s.day() >= 2 && s.hourOfDay() >= 9 && slot !== shutdownSlot) {
+        shutdownSlot = slot;
         tryShutdown(s);
       }
     }
