@@ -44,7 +44,9 @@ export function App({ game, refresh, fullscreen, helpOpen = false }: AppProps) {
         <div class="ew-stage">
           <canvas aria-label="Karte" />
           <MedalBanner medal={game.medal} />
-          {portrait && <Toasts toasts={game.toasts} latestOnly />}
+          {game.moving !== -1 && <MoveBanner game={game} touch={!desktop} />}
+          {/* While moving, the banner takes the toast's place at the top. */}
+          {portrait && game.moving === -1 && <Toasts toasts={game.toasts} latestOnly />}
           {portrait && <InfoSheet game={game} />}
         </div>
       </main>
@@ -65,6 +67,26 @@ export function App({ game, refresh, fullscreen, helpOpen = false }: AppProps) {
       </aside>
       {!desktop && game.statsOpen && game.sim !== null && <StatsSheet game={game} refresh={refresh} />}
       <Overlays game={game} phone={!desktop} fullscreen={fullscreen} />
+    </div>
+  );
+}
+
+/** While a piece is being moved: what to do now, in words (Henrik: moving
+ * by the card's button alone was hard to understand). */
+function MoveBanner({ game, touch }: { game: GameApi; touch: boolean }) {
+  const name = game.movingName;
+  return (
+    <div class="move-banner" role="status">
+      <span>
+        {game.moveDrag
+          ? `${name}: zum neuen Platz ziehen, dort loslassen`
+          : `${name} verschieben: ${touch ? "tippe" : "klicke"} auf den neuen Platz`}
+      </span>
+      {!game.moveDrag && (
+        <button class="btn" onClick={() => game.cancelMove()}>
+          Abbrechen
+        </button>
+      )}
     </div>
   );
 }

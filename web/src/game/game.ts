@@ -579,22 +579,76 @@ export class Game implements GameApi {
     if (this.moving !== -1) {
       this._endMove();
     } else if (sim.canMoveNode(this.selection.node)) {
-      this._cancelDrag();
-      const kind = sim.nodes.get(this.selection.node)!.kind;
-      this.moving = this.selection.node;
-      this.view.placeKind = kind;
-      this.view.placeExcept = this.moving;
-      this.view.placePreview = {};
-      this.view.showZoneKind = kind === K.WIND || kind === K.SOLAR ? kind : -1;
-      this.toast("Tippe auf den neuen Ort");
+      this._beginMove(this.selection.node); // the banner over the map says what to do
     }
     this._updateInfo();
     this._changed();
   }
 
+  moveDrag = false;
+
+  get movingName(): string {
+    const n = this.moving === -1 || this.sim === null ? undefined : this.sim.nodes.get(this.moving);
+    return n === undefined ? "" : Config.KIND_NAMES[n.kind];
+  }
+
+  canDragMove(p: Vec2): boolean {
+    const sim = this.sim;
+    if (this._blocked() || sim === null || sim.state !== "running" || this.pendingCoal !== -1) return false;
+    if (this.tool !== "select" || this.moving !== -1) return false;
+    const n = this.view.nodeAt(p);
+    return n !== -1 && sim.canMoveNode(n);
+  }
+
+  /** Henrik: the button alone was hard to understand. Grab the piece and drag
+   * it: the same move as the card's button, ended by letting go. */
+  startDragMove(p: Vec2): void {
+    if (!this.canDragMove(p)) return;
+    const n = this.view.nodeAt(p);
+    this.selection.click(n, -1);
+    this._beginMove(n);
+    this.moveDrag = true;
+    this._onMove(p);
+    this._updateInfo();
+    this._changed();
+  }
+
+  cancelMove(): void {
+    if (this.moving === -1) return;
+    this._endMove();
+    this._updateInfo();
+    this._changed();
+  }
+
+  private _beginMove(id: number): void {
+    this._cancelDrag();
+    const kind = this.sim!.nodes.get(id)!.kind;
+    this.moving = id;
+    this.view.placeKind = kind;
+    this.view.placeExcept = id;
+    this.view.placePreview = {};
+    this.view.showZoneKind = kind === K.WIND || kind === K.SOLAR ? kind : -1;
+  }
+
+  /** Moves the piece to `pos` and says what happened; false if it cannot go there. */
+  private _moveTo(pos: Vec2): boolean {
+    const sim = this.sim!;
+    const r = sim.moveNode(this.moving, pos);
+    if (!r.ok) {
+      this.toast(r.reason, true);
+      this.view.placePreview = sim.movePreview(this.moving, pos);
+      return false;
+    }
+    const back = r.drop.length;
+    this.toast(back === 0 ? `${r.label}: Trassen gehen mit` : `${r.label}: ${back === 1 ? "1 Trasse passt" : `${back} Trassen passen`} nicht mehr, zurück im Vorrat`, back > 0);
+    this._endMove();
+    return true;
+  }
+
   /** Back to plain selecting; the moved (or not moved) node stays picked. */
   private _endMove(): void {
     this.moving = -1;
+    this.moveDrag = false;
     this.view.placeKind = PLACE_KINDS[this.tool] ?? -1;
     this.view.placeExcept = -1;
     this.view.placePreview = {};
@@ -899,15 +953,7 @@ export class Game implements GameApi {
     const view = this.view;
     const n = view.nodeAt(pos);
     if (this.moving !== -1) {
-      const r = sim.moveNode(this.moving, pos);
-      if (!r.ok) {
-        this.toast(r.reason, true);
-        view.placePreview = sim.movePreview(this.moving, pos);
-        return;
-      }
-      const back = r.drop.length;
-      this.toast(back === 0 ? `${r.label}: Trassen gehen mit` : `${r.label}: ${back === 1 ? "1 Trasse passt" : `${back} Trassen passen`} nicht mehr, zurück im Vorrat`, back > 0);
-      this._endMove();
+      if (!this.moveDrag) this._moveTo(pos);
       return;
     }
     switch (this.tool) {
@@ -954,6 +1000,13 @@ export class Game implements GameApi {
   }
 
   private _onLeftUp(pos: Vec2): void {
+    if (this.moving !== -1 && this.moveDrag) {
+      // Let go: moved there; let go on (or next to) the old place: nothing happens.
+      const n = this.sim!.nodes.get(this.moving)!;
+      if (pos.distanceTo(n.pos) < 8.0) this._endMove();
+      else if (!this._moveTo(pos)) this._endMove();
+      return;
+    }
     if (this.dragFrom === -1) return;
     const target = this.view.nodeAt(pos);
     if (target !== -1 && target !== this.dragFrom) {
@@ -1087,12 +1140,12 @@ export class Game implements GameApi {
     if (this.moving === n.id) {
       return {
         title: `${n.name} verschieben`,
-        body: "Tippe auf den neuen Ort. Die Trassen gehen mit; passt eine dort nicht mehr (Gebirge, Wasser), kommt sie zurück in den Vorrat.\n\nEsc oder Rechtsklick: abbrechen. Danach mit Z zurücknehmen.",
+        body: `${this.moveDrag ? "Zum neuen Ort ziehen und loslassen." : "Tippe auf den neuen Ort."} Die Trassen gehen mit; passt eine dort nicht mehr (Gebirge, Wasser), kommt sie zurück in den Vorrat.\n\nEsc oder Rechtsklick: abbrechen. Danach mit Z zurücknehmen.`,
         mix: null,
         action: { label: "Abbrechen", tip: "Bleibt, wo es ist" },
       };
     }
-    const action = sim.canMoveNode(n.id) ? { label: "Verschieben", tip: "An einen anderen Ort, die Trassen gehen mit" } : undefined;
+    const action = sim.canMoveNode(n.id) ? { label: "Verschieben", tip: "An einen anderen Ort, die Trassen gehen mit. Schneller: das Bauwerk auf der Karte anfassen und ziehen." } : undefined;
     if (n.kind === K.WIND || n.kind === K.SOLAR || n.kind === K.COAL || n.kind === K.NUCLEAR || n.kind === K.GAS || n.kind === K.BATTERY || n.kind === K.IMPORT) {
       const dest = sim.destinations(n.id);
       if (dest.length > 0) {

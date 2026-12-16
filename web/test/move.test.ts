@@ -207,3 +207,64 @@ describe("the move button", () => {
     expect(g.toasts[g.toasts.length - 1].text).toContain("verschieben");
   });
 });
+
+describe("moving by dragging the piece (Henrik: the button alone was hard to understand)", () => {
+  function setup() {
+    const g = new Game(new MapView(), { storage: new FakeStorage(), channel: null, fetch: (() => Promise.reject(new Error("offline"))) as never, feedbackUrl: "", random: seeded(7) });
+    g.startGame(Config.Mode.TOKENS, 5);
+    const s = g.sim!;
+    s.inventory.solar = 5;
+    const park = s.nodes.get(s.place(K.SOLAR, at(0, 0)).nodeId!)!;
+    return { g, s, park };
+  }
+
+  it("grab, drag, let go: moved, nothing used up, the banner text says to let go", () => {
+    const { g, s, park } = setup();
+    const solar = s.inventory.solar;
+    expect(g.canDragMove(park.pos)).toBe(true);
+    g.startDragMove(park.pos);
+    expect(g.moving).toBe(park.id);
+    expect(g.moveDrag).toBe(true);
+    expect(g.movingName).toBe("Solarpark");
+    expect(g.info.body).toContain("loslassen");
+    g.pointerMove(at(40, 30));
+    g.pointerUp(at(40, 30), 0);
+    expect(g.moving).toBe(-1);
+    expect(g.moveDrag).toBe(false);
+    expect(park.pos.distanceTo(at(40, 30))).toBeLessThan(0.01);
+    expect(s.inventory.solar).toBe(solar);
+  });
+
+  it("let go on the old place, or a cancel: nothing moves", () => {
+    const { g, park } = setup();
+    const old = park.pos;
+    g.startDragMove(park.pos);
+    g.pointerUp(old.add(new Vec2(3, 0)), 0);
+    expect(g.moving).toBe(-1);
+    expect(park.pos.distanceTo(old)).toBeLessThan(0.01);
+    g.startDragMove(park.pos);
+    g.pointerMove(at(40, 30));
+    g.cancelMove();
+    expect(g.moving).toBe(-1);
+    expect(park.pos.distanceTo(old)).toBeLessThan(0.01);
+  });
+
+  it("let go where it cannot stand: it stays, the reason is shown, the move ends", () => {
+    const { g, s, park } = setup();
+    const old = park.pos;
+    const town = [...s.nodes.values()].find((n) => n.isConsumer())!;
+    g.startDragMove(park.pos);
+    g.pointerUp(town.pos, 0); // on top of a town
+    expect(g.moving).toBe(-1);
+    expect(park.pos.distanceTo(old)).toBeLessThan(0.01);
+    expect(g.toasts[g.toasts.length - 1].danger).toBe(true);
+  });
+
+  it("only built pieces with the select tool: towns and other tools do not grab", () => {
+    const { g, s, park } = setup();
+    const town = [...s.nodes.values()].find((n) => n.isConsumer())!;
+    expect(g.canDragMove(town.pos)).toBe(false);
+    g.selectTool("line_small");
+    expect(g.canDragMove(park.pos)).toBe(false);
+  });
+});

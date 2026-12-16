@@ -13,6 +13,8 @@
 //  - with a line tool only a drag that starts on a place draws a line,
 //    elsewhere it pans (a finger has no middle button);
 //  - the hit radius grows by about a fingertip (touchPadFor).
+// With the select tool a drag that starts on a built piece moves it
+// (GameApi.canDragMove): the game gets the moves and the release.
 import type { GameApi, Tool } from "../game/api";
 import type { Camera } from "../map/camera";
 import { Vec2 } from "../sim/vec2";
@@ -73,7 +75,7 @@ function pressRing(): { charge(x: number, y: number): void; fire(): void; stop()
   };
 }
 
-type Mode = "none" | "pending" | "pan" | "line" | "pinch";
+type Mode = "none" | "pending" | "pan" | "line" | "pinch" | "grab" | "move";
 
 export interface CanvasInputDeps {
   canvas: HTMLCanvasElement;
@@ -109,6 +111,7 @@ export function setupCanvasInput({ canvas, camera, game }: CanvasInputDeps): () 
   /** Ends a line drag without building: released on its own start. */
   const abortLine = (): void => {
     if (mode === "line") game.pointerUp(design(downAt), 0);
+    if (mode === "move") game.cancelMove(); // a second finger or a lost pointer: no move
   };
 
   const onDown = (e: PointerEvent): void => {
@@ -137,7 +140,9 @@ export function setupCanvasInput({ canvas, camera, game }: CanvasInputDeps): () 
     } else if (e.button === 0) {
       // A finger has no middle button: with a line tool, a drag from an
       // empty spot pans.
-      if (drawsLines(game.tool) && (!touch || game.view.nodeAt(design(p)) !== -1)) {
+      if (game.canDragMove(design(p))) {
+        mode = "grab"; // a click if it stays put, a move once it travels
+      } else if (drawsLines(game.tool) && (!touch || game.view.nodeAt(design(p)) !== -1)) {
         mode = "line";
         game.pointerMove(design(p));
         game.pointerDown(design(p), 0);
@@ -155,7 +160,7 @@ export function setupCanvasInput({ canvas, camera, game }: CanvasInputDeps): () 
   /** The finger stayed put: the game's right click where it went down. */
   const longPress = (id: number): void => {
     pressTimer = 0;
-    if (pointers.size !== 1 || !pointers.has(id) || (mode !== "pending" && mode !== "line")) return ring.stop();
+    if (pointers.size !== 1 || !pointers.has(id) || (mode !== "pending" && mode !== "line" && mode !== "grab")) return ring.stop();
     abortLine();
     mode = "none";
     ring.fire();
@@ -194,8 +199,18 @@ export function setupCanvasInput({ canvas, camera, game }: CanvasInputDeps): () 
         return;
       }
       case "line":
+      case "move":
         game.pointerMove(design(p));
         return;
+      case "grab": {
+        const slop = e.pointerType === "touch" ? DRAG_SLOP_TOUCH : DRAG_SLOP_MOUSE;
+        if (Math.hypot(p.x - downAt.x, p.y - downAt.y) > slop) {
+          mode = "move";
+          game.startDragMove(design(downAt));
+          game.pointerMove(design(p));
+        }
+        return;
+      }
     }
   };
 
@@ -211,12 +226,12 @@ export function setupCanvasInput({ canvas, camera, game }: CanvasInputDeps): () 
       }
       return;
     }
-    if (mode === "pending" && e.button === 0) {
+    if ((mode === "pending" || mode === "grab") && e.button === 0) {
       // A click: hover first (a finger has no hover), then the press.
       game.pointerMove(design(p));
       game.pointerDown(design(p), 0);
       game.pointerUp(design(p), 0);
-    } else if (mode === "line") {
+    } else if (mode === "line" || mode === "move") {
       game.pointerMove(design(p));
       game.pointerUp(design(p), 0);
     } else if (mode === "pan" && e.pointerType === "mouse") {

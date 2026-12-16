@@ -33,7 +33,7 @@ export const NEWS: readonly NewsEntry[] = [
       { title: "Gaskraftwerk", text: "Flüssiggas (LNG), 3 GW: springt vor der Kohle ein und hat halb so viel CO₂. Jedes Land startet mit einem. Taste G." },
       { title: "Dunkelflaute an Tag 5", text: "36 Stunden kaum Wind und Sonne, vorher angekündigt. Speicher und Reserven einplanen." },
       { title: "Kleine Trassen tragen mehr", text: "Eine kleine Trasse reicht für jede kleine Stadt. Zwei kleine lassen sich gegen eine HGÜ tauschen." },
-      { title: "Bauwerke verschieben", text: "In der Info-Karte auf „Verschieben“, dann auf den neuen Platz tippen." },
+      { title: "Bauwerke verschieben", text: "Ein eigenes Bauwerk anfassen und an den neuen Platz ziehen. Oder in der Info-Karte auf „Verschieben“ und dann auf den neuen Platz tippen." },
       { title: "Umspannwerk", text: "Halbiert den Verlust auf langen Trassen und bindet Speicher daneben an." },
       { title: "Exportweltmeister", text: "Neuer Erfolg: Liefere an einem Tag die Hälfte des Export-Limits ins Ausland. Bronze für 1 Exporttag, Silber für 3, Gold für 5." },
       { title: "Härtere Bewertung", text: "Die volle Punktzahl gibt es nur noch für eine richtig gute Woche. Jeder Teil zeigt, wo die vollen Punkte anfangen." },

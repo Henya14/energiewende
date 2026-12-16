@@ -129,7 +129,7 @@ export interface ToolHelp {
 export function toolHelp(tool: string): ToolHelp {
   switch (tool) {
     case "select":
-      return { title: "Auswählen", text: "Klicke auf ein Gebiet, ein Kraftwerk oder eine Trasse, um Details zu sehen. Ein Klick ins Leere hebt die Auswahl auf.\n\nZum Bauen links ein Werkzeug wählen (1–9). Nochmal klicken oder Esc: zurück zum Auswählen." };
+      return { title: "Auswählen", text: "Klicke auf ein Gebiet, ein Kraftwerk oder eine Trasse, um Details zu sehen. Ein Klick ins Leere hebt die Auswahl auf.\n\nVerschieben: ein eigenes Bauwerk anfassen und an den neuen Platz ziehen.\n\nZum Bauen links ein Werkzeug wählen (1–9). Nochmal klicken oder Esc: zurück zum Auswählen." };
     case "line_small":
       return { title: "Kleine Trasse", text: "Von einem Punkt zum anderen ziehen. Günstig, aber wenig Kapazität und mehr Verlust auf langen Strecken. Bis zu 3 Trassen nebeneinander." };
     case "line_big":
