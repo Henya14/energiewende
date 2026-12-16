@@ -82,9 +82,10 @@ describe("Germany: border points France and Benelux (play-test 4)", () => {
     for (const n of points) expect(n.stored).toBe(Config.IMPORT_DAY_GWH);
   });
 
-  it("other countries keep the full amount per point", () => {
+  // r9: Österreich, Dänemark and Großbritannien share too now (country balance); France does not.
+  it("a country without sharing keeps the full amount per point", () => {
     const s = new Sim();
-    s.start(Config.Mode.TOKENS, 3, "at");
+    s.start(Config.Mode.TOKENS, 3, "fr");
     for (const n of s.nodes.values()) if (n.kind === K.IMPORT) expect(n.stored).toBe(Config.IMPORT_DAY_GWH);
   });
 });

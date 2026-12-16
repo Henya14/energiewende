@@ -4,6 +4,7 @@ import { afterAll, describe, expect, it } from "vitest";
 import * as Config from "../src/sim/config";
 import * as Geo from "../src/sim/geo";
 import * as Rules from "../src/sim/rules";
+import { countryById } from "../src/sim/countries";
 import { Sim } from "../src/sim/sim";
 import { centroid } from "../src/map/geometry";
 import { Vec2 } from "../src/sim/vec2";
@@ -202,7 +203,10 @@ describe("Großbritannien: Tea Time", () => {
 describe("Polen: Kohleausstieg", () => {
   it("less CO₂ budget, double Strukturhilfe", () => {
     const s = game("pl");
-    expect(s.co2Budget).toBeCloseTo(Config.CO2_BUDGET_GWH * Rules.COAL_EXIT_BUDGET, 6);
+    // The rule takes 30 % off Poland's own budget (r9: the country balance sets that base).
+    const base = countryById("pl")?.balance?.co2Budget ?? Config.CO2_BUDGET_GWH;
+    expect(s.co2Budget).toBeCloseTo(base * Rules.COAL_EXIT_BUDGET, 6);
+    expect(s.co2Budget).toBeLessThan(base);
     const coal = [...s.nodes.values()].find((n) => n.kind === K.COAL && !n.built)!;
     const before = { ...s.inventory };
     expect(s.shutdownCoal(coal.id)).toBe(true);
