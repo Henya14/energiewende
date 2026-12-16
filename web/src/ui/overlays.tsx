@@ -4,7 +4,7 @@
 // comes next (GameApi.overlay).
 import { L, lang, switchLang } from "../i18n";
 import { DayReviewCard } from "./day_review";
-import type { ComponentChildren } from "preact";
+import { Fragment, type ComponentChildren } from "preact";
 import { useEffect, useRef, useState } from "preact/hooks";
 import * as Config from "../sim/config";
 import type { FeedbackStatus, GameApi, Overlay } from "../game/api";
@@ -550,25 +550,65 @@ function AchievementsSheet({ game }: { game: GameApi }) {
 }
 
 function NewsSheet({ game, entries }: { game: GameApi; entries: readonly NewsEntry[] }) {
+  // A long release note scrolls inside the card: the title stays on top and
+  // "Los geht's" stays reachable at the bottom (Henrik, 2026-12-16). A fade
+  // and "mehr" at the bottom edge say there is more below.
+  const [more, setMore] = useState(false);
+  const list = useRef<HTMLDivElement>(null);
+  const check = () => {
+    const el = list.current;
+    if (el !== null) setMore(el.scrollHeight - el.scrollTop - el.clientHeight > 4);
+  };
+  useEffect(() => {
+    check();
+    window.addEventListener("resize", check);
+    return () => window.removeEventListener("resize", check);
+  }, [entries]);
+  const headline = entries.find((e) => e.headline !== undefined)?.headline;
   return (
-    <Sheet title={L("Was ist neu", "What's new")} width={520}>
-      {entries.map((e) => (
-        <div key={e.id} class="news-entry">
-          <div class="section-head">{e.date.toUpperCase()}</div>
-          {e.items.map((it) => (
-            <div key={it.title} class="news-item">
-              <strong>{it.title}</strong>
-              <span>{it.text}</span>
-            </div>
-          ))}
+    <div class="ov" role="dialog" aria-modal="true" aria-label={L("Was ist neu", "What's new")}>
+      <div class="ov-center">
+        <div class="ov-card news-card" style={{ width: "560px" }}>
+          <h1>
+            {L("Was ist neu", "What's new")}
+            {headline !== undefined && <span class="news-headline">{headline}</span>}
+          </h1>
+          <div class={more ? "news-list more" : "news-list"} ref={list} onScroll={check} tabIndex={0}>
+            {entries.map((e) => {
+              let group: string | undefined;
+              return (
+                <div key={e.id} class="news-entry">
+                  <div class="section-head news-date">{e.date.toUpperCase()}</div>
+                  {e.items.map((it) => {
+                    const head = it.group !== undefined && it.group !== group ? it.group : null;
+                    group = it.group;
+                    return (
+                      <Fragment key={it.title}>
+                        {head !== null && <div class="news-group">{head}</div>}
+                        <div class="news-item">
+                          <strong>{it.title}</strong>
+                          <span>{it.text}</span>
+                        </div>
+                      </Fragment>
+                    );
+                  })}
+                </div>
+              );
+            })}
+          </div>
+          {more && (
+            <button class="news-more" onClick={() => list.current?.scrollBy({ top: list.current.clientHeight * 0.8, behavior: "smooth" })}>
+              {L("mehr ▾", "more ▾")}
+            </button>
+          )}
+          <div class="ov-row">
+            <button class="btn big on" onClick={() => game.escape()}>
+              {L("Los geht's", "Let's go")}
+            </button>
+          </div>
         </div>
-      ))}
-      <div class="ov-row">
-        <button class="btn big on" onClick={() => game.escape()}>
-          {L("Los geht's", "Let's go")}
-        </button>
       </div>
-    </Sheet>
+    </div>
   );
 }
 

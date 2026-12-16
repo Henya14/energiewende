@@ -2204,3 +2204,64 @@ h4 {
 .camp-step .camp-arrow {
   font-weight: 400;
 }
+
+/* "Was ist neu" as a big release (Henrik, 2026-12-16): the list scrolls inside
+   the card, title on top and the button at the bottom always in view. */
+.news-card {
+  max-height: calc(100dvh - 32px);
+  min-height: 0;
+}
+.news-card h1 {
+  display: flex;
+  align-items: baseline;
+  flex-wrap: wrap;
+  gap: 4px 12px;
+}
+.news-headline {
+  font-family: var(--body, inherit);
+  font-size: 13px;
+  font-weight: 800;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+  color: #fff;
+  background: var(--green, #3f9e5e);
+  border-radius: 999px;
+  padding: 3px 10px;
+  transform: translateY(-3px);
+}
+.news-list {
+  flex: 1 1 auto;
+  min-height: 0;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  margin: 0 -10px;
+  padding: 0 10px;
+  scrollbar-width: thin;
+}
+.news-list:focus-visible {
+  outline: 2px solid var(--card-edge);
+  border-radius: 8px;
+}
+.news-list.more {
+  mask-image: linear-gradient(to bottom, #000 calc(100% - 46px), transparent);
+  -webkit-mask-image: linear-gradient(to bottom, #000 calc(100% - 46px), transparent);
+}
+.news-group {
+  margin: 12px 0 2px;
+  font-size: 12px;
+  font-weight: 800;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+  color: var(--green, #3f9e5e);
+}
+.news-more {
+  align-self: center;
+  margin-top: -10px;
+  border: 0;
+  background: none;
+  color: var(--ink-soft);
+  font: inherit;
+  font-size: 12.5px;
+  font-weight: 800;
+  cursor: pointer;
+}
