@@ -8,6 +8,10 @@ import { Sim } from "../src/sim/sim";
 import { Vec2 } from "../src/sim/vec2";
 import { balanceValues, legend, parts } from "../src/game/balance";
 import { TOOLS, toolHelp } from "../src/game/hud_text";
+import { h2Tip, showH2 } from "../src/ui/left_panel";
+import { Game } from "../src/game/game";
+import { MapView } from "../src/map/map_view";
+import { FakeStorage, seeded } from "./fakes";
 import { add, BIG, emptySim, K } from "./gd_helpers";
 
 /** A wind park at `wind` GW with nobody to feed; optionally an Elektrolyseur
@@ -177,11 +181,30 @@ describe("Elektrolyseur in the game", () => {
     expect(s.inventory.electrolyser).toBe(before + 1);
   });
 
+  it("the left panel shows the H₂ meter once there is an Elektrolyseur", () => {
+    const s = new Sim();
+    s.start(Config.Mode.TOKENS, 2, "de");
+    expect(showH2(s)).toBe(true);
+    s.inventory.electrolyser = 0;
+    expect(showH2(s)).toBe(false);
+    s.h2Stored = 1.0;
+    expect(showH2(s)).toBe(true);
+    expect(h2Tip(12.4)).toContain("12 von 60 GWh");
+    s.classicRules = true;
+    expect(showH2(s)).toBe(false);
+  });
+
   it("has a tool with a key and a German explanation", () => {
     const t = TOOLS.find((x) => x.id === "electrolyser")!;
     expect(t.key).toBe("electrolyser");
     expect(t.shortcut).toBe("E");
     expect(toolHelp("electrolyser").text).toContain("Wasserstoff");
+    const g = new Game(new MapView(), { storage: new FakeStorage(), channel: null, fetch: (() => Promise.reject(new Error("offline"))) as never, feedbackUrl: "", random: seeded(7) });
+    g.startGame(Config.Mode.TOKENS, 5);
+    g.key("e");
+    expect(g.tool).toBe("electrolyser");
+    g.key("g");
+    expect(g.tool).toBe("gas");
   });
 });
 
