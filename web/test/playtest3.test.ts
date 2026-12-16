@@ -12,8 +12,8 @@ import { badgeFamilies } from "../src/game/achievements";
 import { FakeStorage, seeded } from "./fakes";
 import { add, check, emptySim, K, SMALL } from "./gd_helpers";
 
-function entry(id: string, points: number, at = 1000): HighscoreEntry {
-  return { id, score: points, at, mode: Config.Mode.TOKENS, won: true, day: 7 };
+function entry(id: string, points: number, at = 1000, country = "de"): HighscoreEntry {
+  return { id, score: points, at, mode: Config.Mode.TOKENS, won: true, day: 7, country };
 }
 
 describe("placing outside Germany", () => {

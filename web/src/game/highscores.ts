@@ -1,5 +1,5 @@
-// Local highscores: the best ten games in this browser (Henrik's pick,
-// 2026-12-16: no server, no names).
+// Local highscores: the best ten games per country in this browser (Henrik's
+// picks, 2026-12-16: no server, no names, one list per country).
 //
 // Failure paths & concurrency:
 // - The list is ONE localStorage value; one setItem replaces it whole or
@@ -30,12 +30,15 @@ export interface HighscoreEntry {
   won: boolean;
   /** Day reached (1..7). */
   day: number;
+  /** Country id; entries from before the countries are Germany's. */
+  country: string;
 }
 
 export interface RecordResult {
-  /** 1-based place in the list, or 0 when it did not make the top ten. */
+  /** 1-based place in this country's list, or 0 when it did not make the top ten. */
   rank: number;
   saved: boolean;
+  /** This country's list after the record, best first. */
   list: HighscoreEntry[];
 }
 
@@ -48,7 +51,8 @@ function valid(e: unknown): e is HighscoreEntry {
     typeof d.at === "number" && Number.isFinite(d.at) &&
     (d.mode === Config.Mode.TOKENS || d.mode === Config.Mode.MONEY) &&
     typeof d.won === "boolean" &&
-    Number.isInteger(d.day) && (d.day as number) >= 1 && (d.day as number) <= Config.DAYS_TO_WIN
+    Number.isInteger(d.day) && (d.day as number) >= 1 && (d.day as number) <= Config.DAYS_TO_WIN &&
+    (d.country === undefined || (typeof d.country === "string" && /^[a-z]{2}$/.test(d.country)))
   );
 }
 
@@ -57,7 +61,14 @@ function sorted(list: HighscoreEntry[]): HighscoreEntry[] {
   return [...list].sort((a, b) => b.score - a.score || a.at - b.at);
 }
 
-export function loadHighscores(storage: StorageLike | null): HighscoreEntry[] {
+/** One list per country and mode; only token games are shown (mode B is gone,
+ * its entries stay stored but hidden). */
+function sameList(e: HighscoreEntry, country: string, mode: number): boolean {
+  return e.country === country && e.mode === mode;
+}
+
+/** Every valid stored entry (all countries, both modes), duplicates dropped. */
+export function loadAllHighscores(storage: StorageLike | null): HighscoreEntry[] {
   const text = readText(storage, HIGHSCORE_KEY);
   if (text === null) return [];
   let data: unknown;
@@ -72,26 +83,38 @@ export function loadHighscores(storage: StorageLike | null): HighscoreEntry[] {
   for (const e of data) {
     if (!valid(e) || seen.has(e.id)) continue;
     seen.add(e.id);
-    out.push({ id: e.id, score: e.score, at: e.at, mode: e.mode, won: e.won, day: e.day });
+    out.push({ id: e.id, score: e.score, at: e.at, mode: e.mode, won: e.won, day: e.day, country: e.country ?? "de" });
   }
-  return sorted(out).slice(0, MAX_ENTRIES);
+  return out;
 }
 
-/** Adds the game and writes the list in one step. A known id is not added again. */
+/** The best ten token games of a country, best first. */
+export function loadHighscores(storage: StorageLike | null, country = "de"): HighscoreEntry[] {
+  return sorted(loadAllHighscores(storage).filter((e) => sameList(e, country, Config.Mode.TOKENS))).slice(0, MAX_ENTRIES);
+}
+
+/** Adds the game to its country's list and writes all lists in one step.
+ * A known id is not added again; other countries' entries are kept as they are. */
 export function recordHighscore(storage: StorageLike | null, entry: HighscoreEntry): RecordResult {
   // Read right before the write, in the same synchronous step: a list another
   // tab wrote since this game started is kept.
-  const before = loadHighscores(storage);
-  const known = before.findIndex((e) => e.id === entry.id);
-  if (known !== -1) return { rank: known + 1, saved: true, list: before };
-  const list = sorted([...before, entry]).slice(0, MAX_ENTRIES);
+  const all = loadAllHighscores(storage);
+  const mine = (l: HighscoreEntry[]): HighscoreEntry[] => sorted(l.filter((e) => sameList(e, entry.country, entry.mode))).slice(0, MAX_ENTRIES);
+  const before = mine(all);
+  const known = all.find((e) => e.id === entry.id);
+  if (known !== undefined) {
+    const at = before.findIndex((e) => e.id === entry.id);
+    return { rank: at + 1, saved: true, list: before };
+  }
+  const list = mine([...all, entry]);
   const rank = list.findIndex((e) => e.id === entry.id) + 1;
-  // Not in the top ten: nothing to write, the stored list stays as it is.
+  // Not in the top ten: nothing to write, the stored lists stay as they are.
   if (rank === 0) return { rank: 0, saved: true, list: before };
-  if (!writeText(storage, HIGHSCORE_KEY, JSON.stringify(list))) return { rank: 0, saved: false, list: before };
+  const others = all.filter((e) => !sameList(e, entry.country, entry.mode));
+  if (!writeText(storage, HIGHSCORE_KEY, JSON.stringify([...others, ...list]))) return { rank: 0, saved: false, list: before };
   return { rank, saved: true, list };
 }
 
-export function entryFor(id: string, s: Score, at: number, mode: number, won: boolean, day: number): HighscoreEntry {
-  return { id, score: s.total, at, mode, won, day: Math.max(1, Math.min(day, Config.DAYS_TO_WIN)) };
+export function entryFor(id: string, s: Score, at: number, mode: number, won: boolean, day: number, country = "de"): HighscoreEntry {
+  return { id, score: s.total, at, mode, won, day: Math.max(1, Math.min(day, Config.DAYS_TO_WIN)), country };
 }

@@ -6,10 +6,12 @@
 import { fromJson, toJson } from "../sim/save";
 import type { Sim } from "../sim/sim";
 import type { GameDeps, Settings } from "./api";
+import * as Config from "../sim/config";
+import { countryById } from "../sim/countries";
 
 export const SAVE_KEY = "energiewende.save.v2";
 export const SETTINGS_KEY = "energiewende.settings.v2";
-export const DEFAULT_SETTINGS: Readonly<Settings> = { sound: true };
+export const DEFAULT_SETTINGS: Readonly<Settings> = { sound: true, country: "de" };
 
 export type StorageLike = NonNullable<GameDeps["storage"]>;
 
@@ -47,7 +49,8 @@ export function loadGame(storage: StorageLike | null): Sim | null {
 /** A saved game worth continuing: still running or at the evening pick. */
 export function loadContinuable(storage: StorageLike | null): Sim | null {
   const s = loadGame(storage);
-  return s !== null && (s.state === "running" || s.state === "upgrade") ? s : null;
+  // Mode B (budget) is gone: its saves are not continued.
+  return s !== null && s.mode === Config.Mode.TOKENS && (s.state === "running" || s.state === "upgrade") ? s : null;
 }
 
 /** Settings, each value falling back to its default when missing or of the wrong type. */
@@ -64,6 +67,7 @@ export function loadSettings(storage: StorageLike | null): Settings {
   if (data !== null && typeof data === "object" && !Array.isArray(data)) {
     const d = data as Record<string, unknown>;
     if (typeof d.sound === typeof out.sound) out.sound = d.sound as boolean;
+    if (typeof d.country === "string" && countryById(d.country) !== null) out.country = d.country;
   }
   return out;
 }

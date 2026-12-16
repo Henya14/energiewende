@@ -65,6 +65,9 @@ export function payload(id: string, category: string, text: string, sim: Sim | n
   if (sim !== null) {
     p.day = Math.min(sim.day(), Config.DAYS_TO_WIN);
     p.mode = sim.mode === Config.Mode.TOKENS ? "A" : "B";
+    // The server checks `mode`, so the country rides on the version text
+    // (no server change): "0.9.3 at".
+    if (sim.country !== "de") p.version = `${Config.GAME_VERSION} ${sim.country}`;
   }
   return p;
 }

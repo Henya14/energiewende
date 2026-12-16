@@ -27,6 +27,7 @@ import { SAVE_KEY, loadContinuable, loadSettings, saveSettings, writeText } from
 import { entryFor, loadHighscores, recordHighscore, type HighscoreEntry, type RecordResult } from "./highscores";
 import { score, type Score } from "./score";
 import * as Geo from "../sim/geo";
+import { countryById } from "../sim/countries";
 
 /** Real seconds between autosaves while a game is open (menu.gd). Play-test 2:
  * after a hang the reload lost too much. An unchanged game is not written again. */
@@ -70,8 +71,8 @@ export function actionSignature(sim: Sim): string {
 
 /** "Gespeichert: Tag 3 von 7 · Modus A" on the start screen (menu.gd _describe). */
 export function describeSave(s: Sim): string {
-  const mode = s.mode === Config.Mode.TOKENS ? "Modus A" : "Modus B";
-  return `Gespeichert: Tag ${Math.min(s.day(), Config.DAYS_TO_WIN)} von ${Config.DAYS_TO_WIN} · ${mode}`;
+  const name = countryById(s.country)?.name ?? s.country;
+  return `Gespeichert: Tag ${Math.min(s.day(), Config.DAYS_TO_WIN)} von ${Config.DAYS_TO_WIN} · ${name}`;
 }
 
 /** The numbers on the end screen (main.gd _stats_text). */
@@ -197,9 +198,15 @@ export class Game implements GameApi {
 
   // --- Game flow --------------------------------------------------------------------
 
-  startGame(mode: number, seed?: number): void {
+  startGame(mode: number, seed?: number, country?: string): void {
+    const c = country ?? this.settings.country;
+    if (country !== undefined && country !== this.settings.country && countryById(country) !== null) {
+      // Remember the pick for the next visit; a refused write only loses that.
+      this.settings = { ...this.settings, country };
+      saveSettings(this.deps.storage, this.settings);
+    }
     const s = new Sim();
-    s.start(mode, seed ?? Math.floor(this.deps.random() * 2147483647));
+    s.start(mode, seed ?? Math.floor(this.deps.random() * 2147483647), c);
     this._useSim(s, START_MESSAGE);
     this._claimSave();
     this._changed();
@@ -415,15 +422,15 @@ export class Game implements GameApi {
     if (done !== undefined) return done;
     const s = score(sim);
     const id = Array.from({ length: 4 }, () => Math.floor(this.deps.random() * 0x10000).toString(16).padStart(4, "0")).join("");
-    const entry = entryFor(id, s, this.deps.now(), sim.mode, sim.state === "won", sim.day());
+    const entry = entryFor(id, s, this.deps.now(), sim.mode, sim.state === "won", sim.day(), sim.country);
     const out = { score: s, record: recordHighscore(this.deps.storage, entry) };
     this._recorded.set(sim, out);
     return out;
   }
 
   /** The local highscores, best first (menu and start screen). */
-  highscores(): HighscoreEntry[] {
-    return loadHighscores(this.deps.storage);
+  highscores(country?: string): HighscoreEntry[] {
+    return loadHighscores(this.deps.storage, country ?? this.sim?.country ?? this.settings.country);
   }
 
   private _setSpeed(i: number): void {

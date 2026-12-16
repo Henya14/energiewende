@@ -61,6 +61,8 @@ export type FeedbackStatus =
 
 export interface Settings {
   sound: boolean;
+  /** Country picked last on the start screen (countries/index.ts). */
+  country: string;
 }
 
 /** Result of writing the save (localStorage can be full or blocked). */
@@ -90,7 +92,8 @@ export interface GameApi {
   tick(dtSeconds: number): void;
 
   // Game flow
-  startGame(mode: number, seed?: number): void;
+  /** A new game; `country` defaults to the one picked last (settings.country). */
+  startGame(mode: number, seed?: number, country?: string): void;
   continueGame(): boolean;
   openMenu(): void;
   /** Esc / back inside overlays (menu.gd escape). */
@@ -136,7 +139,7 @@ export interface GameApi {
   /** The mouse is over a statistics row: light that node or line up on the map (-1, -1 = none). */
   statsHover?(nodeId: number, lineId: number): void;
   /** The local highscores, best first (game/highscores.ts). */
-  highscores?(): HighscoreEntry[];
+  highscores?(country?: string): HighscoreEntry[];
   /** Closes the BroadcastChannel and drops the subscribers (page unload, tests). */
   dispose?(): void;
 }

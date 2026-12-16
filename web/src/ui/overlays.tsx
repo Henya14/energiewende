@@ -13,6 +13,7 @@ import { CARD_ICONS, ecoSummary, ecoSummaryColor, fitFontSize, upgradeHeads } fr
 import { BadgeIcon, CardIcon } from "./card_icon";
 import { measureText } from "./measure";
 import { badgeFamilies } from "../game/achievements";
+import { COUNTRIES, countryById } from "../sim/countries";
 
 /** Overlay card: dim layer, centred card with heading and body (hud.gd _open_overlay). */
 function Sheet(props: { title: string; body?: string; width: number; children?: ComponentChildren }) {
@@ -81,23 +82,33 @@ function SoundButton({ game }: { game: GameApi }) {
 // --- Start: mode choice ---------------------------------------------------------------
 
 function StartSheet({ game, o, phone }: { game: GameApi; o: Extract<Overlay, { kind: "start" }>; phone: boolean }) {
-  const w = 640;
-  const tw = cardTextWidth(w, 2, 14);
+  const w = 680;
   const inGame = game.sim !== null && (game.sim.state === "running" || game.sim.state === "upgrade");
+  const picked = game.settings.country;
   return (
     <Sheet
-      title="Energiewende: Prototyp"
+      title="Energiewende"
       width={w}
       body={
-        "Versorge Deutschland eine Woche lang mit Strom. Neue Städte und Industrie tauchen auf, " +
-        "Trassen haben begrenzte Kapazität. Kohle ist zuverlässig, verbraucht aber das CO₂-Budget. " +
-        "Wind weht vor allem im Norden, die Sonne scheint vor allem im Süden – und nachts gar nicht.\n\n" +
-        "Wähle, wie das Bauen bezahlt wird:"
+        "Versorge ein Land eine Woche lang mit Strom. Neue Städte und Industrie tauchen auf, " +
+        "Trassen haben begrenzte Kapazität, Kohle verbraucht das CO₂-Budget. Jedes Land hat seine eigene Regel.\n\n" +
+        "Wähle ein Land:"
       }>
       {o.canContinue && <Pick title="Weiterspielen" text={o.saveText} onClick={() => game.continueGame()} minHeight={62} />}
-      <div class="ov-row picks" style={{ gap: "14px" }}>
-        <Pick title="A: Trassen-Kontingent" text="Wie bei Metro-Spielen: Du hast einen Vorrat an Trassen und Kraftwerken. Nach jedem Tag wählst du Nachschub." onClick={() => game.startGame(Config.Mode.TOKENS)} minHeight={140} textWidth={tw} />
-        <Pick title="B: Budget in Mio €" text="Städte zahlen für Strom, Kohle kostet Brennstoff. Du kaufst Trassen (nach Länge) und Kraftwerke selbst." onClick={() => game.startGame(Config.Mode.MONEY)} minHeight={140} textWidth={tw} />
+      <div class="country-grid">
+        {COUNTRIES.map((c) => {
+          const best = game.highscores?.(c.id)[0];
+          return (
+            <button key={c.id} class={c.id === picked ? "country-card last" : "country-card"} onClick={() => game.startGame(Config.Mode.TOKENS, undefined, c.id)}>
+              <span class="country-top">
+                <strong>{c.name}</strong>
+                <span class="country-best">{best !== undefined ? `Bestwert ${best.score}` : "neu"}</span>
+              </span>
+              <span class="country-rule">{c.ruleTitle}</span>
+              <span class="country-blurb">{c.blurb}</span>
+            </button>
+          );
+        })}
       </div>
       <p class="ov-small">
         {phone
@@ -143,14 +154,14 @@ function MenuSheet({ game, phone, fullscreen }: { game: GameApi; phone: boolean;
   const [saved, setSaved] = useState<ReturnType<GameApi["saveNow"]> | null>(null);
   const sim = game.sim;
   return (
-    <Sheet title="Energiewende" body={sim !== null ? "Das Spiel ist pausiert." : "Versorge Deutschland eine Woche lang mit Strom."} width={440}>
+    <Sheet title="Energiewende" body={sim !== null ? "Das Spiel ist pausiert." : "Versorge ein Land eine Woche lang mit Strom."} width={440}>
       {sim !== null && <Pick title="Weiterspielen" text="Zurück zum Spiel" onClick={() => game.resume()} minHeight={62} />}
       {sim !== null && <Pick title={saveTitle(saved)} text="Sichert den Spielstand (auch automatisch alle 2 s)" onClick={() => setSaved(game.saveNow())} minHeight={62} />}
       {sim !== null && (
         <Pick title="Erfolge" text={`${sim.achieved.length} von ${Config.ACHIEVEMENTS.length} erreicht`} onClick={() => game.showOverlay({ kind: "achievements", back: "menu" })} minHeight={62} />
       )}
       <Pick title="Bestenliste" text="Deine besten Spiele mit Punkten" onClick={() => game.showOverlay({ kind: "highscores", back: "menu" })} minHeight={62} />
-      <Pick title="Neues Spiel" text="Modus A (Trassen-Kontingent) oder B (Budget) wählen" onClick={() => game.showOverlay({ kind: "start", canContinue: false, saveText: "" })} minHeight={62} />
+      <Pick title="Neues Spiel" text="Land wählen und neu anfangen" onClick={() => game.showOverlay({ kind: "start", canContinue: false, saveText: "" })} minHeight={62} />
       <Pick title="Credits" text="Schriften, Klänge, Bibliotheken" onClick={() => game.showOverlay({ kind: "credits", back: "menu" })} minHeight={62} />
       {phone && <Pick title="Feedback" text="Fehler, Ideen, Balancing an das Team schicken" onClick={() => game.showOverlay({ kind: "feedback", back: "menu" })} minHeight={62} />}
       {phone && fullscreen ? (
@@ -234,7 +245,7 @@ function HighscoreTable({ list, mark }: { list: readonly HighscoreEntry[]; mark?
           <span class="hs-rank">{i + 1}.</span>
           <span class="hs-score">{e.score}</span>
           <span class="hs-meta">
-            {e.won ? "Woche geschafft" : `bis Tag ${e.day}`} · {e.mode === Config.Mode.TOKENS ? "Modus A" : "Modus B"} ·{" "}
+            {e.won ? "Woche geschafft" : `bis Tag ${e.day}`} ·{" "}
             {new Date(e.at).toLocaleDateString("de-DE", { day: "2-digit", month: "2-digit" })}
           </span>
         </li>
@@ -276,13 +287,13 @@ function ScoreBox({ o }: { o: Extract<Overlay, { kind: "end" }> }) {
 
 function EndSheet({ game, o }: { game: GameApi; o: Extract<Overlay, { kind: "end" }> }) {
   return (
-    <Sheet title={o.won ? "Woche geschafft!" : "Spiel vorbei"} body={`${o.reason}\n\n${o.stats}`} width={520}>
+    <Sheet title={`${o.won ? "Woche geschafft!" : "Spiel vorbei"} · ${countryById(game.sim?.country ?? "de")?.name ?? ""}`} body={`${o.reason}\n\n${o.stats}`} width={520}>
       <ScoreBox o={o} />
       {/* Top three only: with five rows the sheet was taller than a 720 px laptop screen. */}
       {o.record.list.length > 1 && <HighscoreTable list={o.record.list.slice(0, 3)} mark={o.record.rank > 0 ? o.record.list[o.record.rank - 1].id : undefined} />}
       <div class="ov-row picks">
-        <Pick title="Nochmal: A" text="Trassen-Kontingent" onClick={() => game.startGame(Config.Mode.TOKENS)} minHeight={64} />
-        <Pick title="Nochmal: B" text="Budget in Mio €" onClick={() => game.startGame(Config.Mode.MONEY)} minHeight={64} />
+        <Pick title="Nochmal" text={countryById(game.sim?.country ?? "de")?.name ?? ""} onClick={() => game.startGame(Config.Mode.TOKENS, undefined, game.sim?.country)} minHeight={64} />
+        <Pick title="Anderes Land" text="Zur Länderauswahl" onClick={() => game.showOverlay({ kind: "start", canContinue: false, saveText: "" })} minHeight={64} />
       </div>
       <Pick title="Wie war's?" text="Feedback an das Team schicken" onClick={() => game.showOverlay({ kind: "feedback", back: "end" })} minHeight={56} />
     </Sheet>
@@ -292,9 +303,17 @@ function EndSheet({ game, o }: { game: GameApi; o: Extract<Overlay, { kind: "end
 // --- Achievements, credits ---------------------------------------------------------------
 
 function HighscoresSheet({ game }: { game: GameApi }) {
-  const list = game.highscores?.() ?? [];
+  const [country, setCountry] = useState(game.sim?.country ?? game.settings.country);
+  const list = game.highscores?.(country) ?? [];
   return (
-    <Sheet title="Bestenliste" body="Deine besten 10 Spiele in diesem Browser, 0 bis 100 Punkte: Ökostrom-Anteil, übriges CO₂-Budget, Versorgung und ob die Woche geschafft ist." width={480}>
+    <Sheet title="Bestenliste" body="Deine besten 10 Spiele pro Land in diesem Browser, 0 bis 100 Punkte." width={520}>
+      <div class="hs-tabs" role="tablist">
+        {COUNTRIES.map((c) => (
+          <button key={c.id} role="tab" aria-selected={c.id === country} class={c.id === country ? "btn hs-tab on" : "btn hs-tab"} onClick={() => setCountry(c.id)}>
+            {c.name}
+          </button>
+        ))}
+      </div>
       <HighscoreTable list={list} />
       <BackButton onClick={() => game.escape()} />
     </Sheet>
