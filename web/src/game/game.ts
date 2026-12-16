@@ -1048,7 +1048,7 @@ export class Game implements GameApi {
         break;
       }
       case K.IMPORT:
-        body = `Ökostrom aus den Nachbarländern (Wind und Wasser). Liefert bis ${f1(Config.RATED[K.IMPORT])} GW, Tag und Nacht, aber nur ${formatFixed(Config.IMPORT_DAY_GWH, 0)} GWh pro Tag. Läuft nach Wind, Sonne und Speicher, vor der Kohle.\n\nGerade: ${f1(n.produced)} GW\nHeute noch: ${formatFixed(n.stored, 0)} GWh (um Mitternacht wieder voll)`;
+        body = `Ökostrom aus den Nachbarländern (Wind und Wasser). Liefert bis ${f1(Config.RATED[K.IMPORT])} GW, Tag und Nacht, aber nur ${formatFixed(sim.importDayGwh(), 1).replace(".0", "")} GWh pro Tag. Läuft nach Wind, Sonne und Speicher, vor der Kohle.\n\nGerade: ${f1(n.produced)} GW\nHeute noch: ${formatFixed(n.stored, 0)} GWh (um Mitternacht wieder voll)`;
         if (!sim.classicRules) body += `\n\nExport: Ökostrom, den keiner braucht, geht hierher statt abgeregelt zu werden (bis ${formatFixed(sim.exportDayGwh(), 0)} GWh pro Tag, gibt Punkte am Ende).\nGerade: ${f1(n.exported)} GW, heute noch ${formatFixed(n.exportLeft, 0)} GWh`;
         body += "\n\nBraucht eine Trasse zu deinem Netz.";
         break;

@@ -337,7 +337,24 @@ export class Sim {
 
   /** GWh a border point takes abroad per day (country balance). */
   exportDayGwh(): number {
-    return countryById(this.country)?.balance?.exportDayGwh ?? Config.EXPORT_DAY_GWH;
+    return (countryById(this.country)?.balance?.exportDayGwh ?? Config.EXPORT_DAY_GWH) * this._borderShare();
+  }
+
+  /** GWh one border point brings per day. */
+  importDayGwh(): number {
+    return Config.IMPORT_DAY_GWH * this._borderShare();
+  }
+
+  /** The border points of this game: the Godot rules know the old ones only. */
+  activeBorders(): readonly Geo.ImportPoint[] {
+    return Geo.IMPORTS.filter((b) => !b.newRules || !this.classicRules);
+  }
+
+  /** Play-test 4: a country with more border points shares the daily amount
+   * of `sharedDayPoints` points among all of them. */
+  _borderShare(): number {
+    const shared = countryById(this.country)?.balance?.sharedDayPoints;
+    return shared === undefined ? 1.0 : shared / this.activeBorders().length;
   }
 
   /** Tiers stay in order (the learning curve). Inside a tier the next place is
@@ -515,11 +532,11 @@ export class Sim {
   /** The border points of Geo.IMPORTS that are not on the map yet (new game,
    * or a save from before imports existed). */
   addMissingImports(): void {
-    for (const imp of Geo.IMPORTS) {
+    for (const imp of this.activeBorders()) {
       if ([...this.nodes.values()].some((n) => n.kind === K.IMPORT && n.name === imp.name)) continue;
       const m = this._newNode(K.IMPORT, Geo.project(imp.lon, imp.lat), imp.name);
       m.labelSide = imp.label ?? "below";
-      m.stored = Config.IMPORT_DAY_GWH; // what is left of today's import
+      m.stored = this.importDayGwh(); // what is left of today's import
       m.exportLeft = this.exportDayGwh();
     }
   }
@@ -914,7 +931,7 @@ export class Sim {
   _endOfDay(finishedDay: number): void {
     for (const n of this.nodes.values()) {
       if (n.kind === K.IMPORT) {
-        n.stored = Config.IMPORT_DAY_GWH;
+        n.stored = this.importDayGwh();
         n.exportLeft = this.exportDayGwh();
       }
     }
