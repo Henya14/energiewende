@@ -148,3 +148,66 @@ h2 {
   padding: 1px 7px;
   vertical-align: 2px;
 }
+/* The endless music player at the top. */
+.player .controls {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  align-items: center;
+  margin: 10px 0;
+}
+.player button {
+  font: inherit;
+  font-weight: 700;
+  border-radius: 8px;
+  border: 1px solid var(--outline);
+  background: #fffdf5;
+  color: var(--ink);
+  padding: 8px 12px;
+  min-height: 40px;
+  cursor: pointer;
+}
+.player button:disabled {
+  opacity: 0.5;
+  cursor: default;
+}
+.player button.big {
+  background: var(--green);
+  border-color: var(--green);
+  color: #fff;
+}
+.player button.on {
+  background: var(--amber);
+  border-color: var(--amber);
+  color: #fff;
+}
+.player .moods {
+  display: flex;
+  gap: 4px;
+  margin-left: auto;
+}
+.player .status {
+  font-weight: 700;
+  margin: 4px 0 10px;
+  min-height: 1.4em;
+}
+.player .pieces {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(160px, 1fr));
+  gap: 6px;
+}
+.player .pieces button {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 2px;
+  text-align: left;
+}
+.player .pieces button span {
+  font-size: 12px;
+  font-weight: 600;
+  color: var(--ink-soft);
+}
+.player .pieces button.on span {
+  color: #fff;
+}
