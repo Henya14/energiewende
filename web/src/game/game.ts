@@ -32,7 +32,7 @@ import { score, type Score } from "./score";
 import * as Geo from "../sim/geo";
 import { countryById } from "../sim/countries";
 import * as Rules from "../sim/rules";
-import { incidentNote } from "../sim/incidents";
+import { activeOn, incidentNote } from "../sim/incidents";
 import * as Blackout from "../sim/blackout";
 import { COUNTRY_EN, L, placeName } from "../i18n";
 import { kindName, shownNodeName } from "./stats";
@@ -93,6 +93,8 @@ export function statsText(sim: Sim): string {
   const co2 = roundi(sim.co2Share() * 100);
   const curtailed = roundi(sim.totalCurtailed);
   const unserved = roundi(sim.totalUnserved);
+  // Roadmap r4: switched off by Lastabwurf counts as not delivered in the score.
+  const shed = roundi(sim.totalShed);
   const done = sim.achieved.length;
   const all = Config.ACHIEVEMENTS.length;
   return L(
