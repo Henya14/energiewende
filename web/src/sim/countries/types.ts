@@ -67,5 +67,12 @@ export interface Country {
   /** Base yield by latitude between southLat and northLat. */
   climate: { northLat: number; southLat: number; windSouth: number; windNorth: number; sunSouth: number; sunNorth: number };
   /** Balance per country; missing values use Config. */
-  balance?: { co2Budget?: number; importDayGwh?: number; exportDayGwh?: number; exportPrice?: number; coalShutdownFactor?: number };
+  balance?: {
+    /** GWh for the week (the special rule may scale it). */
+    co2Budget?: number;
+    /** GWh a border point takes abroad per day. */
+    exportDayGwh?: number;
+    /** Added to Config.START_INVENTORY_TOKENS (e.g. more HGÜ for islands). */
+    startInventory?: Partial<Record<string, number>>;
+  };
 }

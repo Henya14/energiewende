@@ -38,6 +38,7 @@ export function nodeRadius(n: PowerNode): number {
     case K.HOUSING:
       return 8.0 + n.baseDemand * 1.3;
     case K.COAL:
+    case K.NUCLEAR:
       return 12.0;
     case K.HUB:
       return 6.0;
@@ -54,7 +55,7 @@ export function ringRadius(n: PowerNode): number {
 
 /** Light disc behind the pips. 0 for pieces without a ring. */
 export function haloRadius(n: PowerNode): number {
-  if (n.isConsumer() || n.kind === K.COAL) return ringRadius(n) + 4.0;
+  if (n.isConsumer() || n.kind === K.COAL || n.kind === K.NUCLEAR) return ringRadius(n) + 4.0;
   return 0.0;
 }
 
@@ -63,6 +64,7 @@ export function nodeExtent(n: PowerNode): number {
   if (n.isConsumer()) return haloRadius(n) + 1.0 + (n.pressure > 0.005 ? 9.0 : 0.0);
   switch (n.kind) {
     case K.COAL:
+    case K.NUCLEAR:
       return haloRadius(n) + 2.0;
     case K.HUB:
       return 9.0;

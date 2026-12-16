@@ -166,6 +166,23 @@ export function isLand(p: Vec2): boolean {
   return false;
 }
 
+/** Length of the path (board px) that runs outside every land part, sampled
+ * every 3 px. For the Seekabel rule (rules.ts). */
+export function waterLength(path: readonly Vec2[]): number {
+  let water = 0.0;
+  for (let i = 0; i < path.length - 1; i++) {
+    const a = path[i];
+    const b = path[i + 1];
+    const len = a.distanceTo(b);
+    const steps = Math.max(1, Math.ceil(len / 3.0));
+    for (let k = 0; k < steps; k++) {
+      const p = a.lerp(b, (k + 0.5) / steps);
+      if (!isLand(p)) water += len / steps;
+    }
+  }
+  return water;
+}
+
 /** In the North Sea or the Baltic (the drawn water, offshore zones included). */
 export function isSea(p: Vec2): boolean {
   for (const sea of seas()) {

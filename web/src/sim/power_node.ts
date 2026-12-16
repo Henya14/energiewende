@@ -14,6 +14,12 @@ export class PowerNode {
   siteFactor = 1.0;
   rooftopPv = 0.0;
   stored = 0.0;
+  /** Speicher: GWh it holds; 0 means Config.BATTERY_CAPACITY (Pumpspeicher hold more). */
+  capacity = 0.0;
+  /** AKW: share of its power it ran at last step (it ramps slowly), and its
+   * revision day (0: none). */
+  level = 0.0;
+  offDay = 0;
   /** Border points: GWh the neighbour still takes today (refilled at midnight). */
   exportLeft = 0.0;
   /** Unserved pressure 0..1. At 1 the area has a blackout: game over. */

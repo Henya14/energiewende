@@ -71,6 +71,7 @@ import { type FontSpec, LabelLayout, type LayoutState, type Measure, type Placed
 import { type BeadTrack, newTrack, stepBeads } from "./beads";
 import { isShort } from "./shortage";
 import { EASE_SECONDS, gameDaylight, rotorSpeed } from "./weather";
+import * as Rules from "../sim/rules";
 
 /** Night tint over the board at full night (pieces and labels stay untinted). */
 export const NIGHT_TINT = 0.36;
@@ -829,7 +830,7 @@ export class MapView implements LayoutState {
     if (n.isConsumer()) {
       this._pips(c, n, n.servedRatio(), false);
       this._timer(c, n);
-    } else if (n.kind === K.COAL) {
+    } else if (n.kind === K.COAL || n.kind === K.NUCLEAR) {
       this._pips(c, n, n.available > 0.0 ? clampf(n.produced / n.available, 0.0, 1.0) : 0.0, true);
     }
   }
@@ -859,6 +860,14 @@ export class MapView implements LayoutState {
         // Smoke: _drawAnimated.
         break;
       }
+      case K.NUCLEAR: {
+        // Cooling tower: a waisted trapezoid on the piece, steam in _drawAnimated.
+        this._piece(c, "oct", p.x, p.y - 3, r, col[0], col[1], 5);
+        const s = r * 0.55;
+        const cy = p.y - 3;
+        polygon(c, [new Vec2(-s * 0.75, s), new Vec2(-s * 0.45, 0), new Vec2(-s * 0.6, -s), new Vec2(s * 0.6, -s), new Vec2(s * 0.45, 0), new Vec2(s * 0.75, s)], Config.C_NUCLEAR, p.x, cy);
+        break;
+      }
       case K.WIND:
         this._piece(c, "disc", p.x, p.y - 2, r, col[0], col[1]);
         // Rotors turn with the wind (still in a calm): _drawAnimated.
@@ -885,7 +894,7 @@ export class MapView implements LayoutState {
         const cx = p.x;
         const cy = p.y - 3;
         this._piece(c, "disc", cx, cy, r * 0.85, col[0], col[1], 6);
-        const level = clampf(n.stored / Config.BATTERY_CAPACITY, 0.0, 1.0);
+        const level = clampf(n.stored / Rules.batteryCapacity(n), 0.0, 1.0);
         if (level > 0.01) arc(c, cx, cy, r * 0.55, -PI / 2, -PI / 2 + TAU * level, rgba(1, 1, 1, 0.85), 2.5);
         circle(c, cx, cy, 2.0, rgba(1, 1, 1, 0.85));
         break;
@@ -985,6 +994,18 @@ export class MapView implements LayoutState {
           }
           break;
         }
+        case K.NUCLEAR: {
+          // White steam, as much as it runs.
+          const r2 = nodeRadius(n);
+          const share = clampf(n.level, 0.0, 1.0);
+          if (share > 0.0) {
+            for (let i = 0; i < 3; i++) {
+              const t = fposmod(this.time * 0.4 + i / 3.0, 1.0);
+              circle(c, n.pos.x + t * 5.0, n.pos.y - r2 * 1.2 - t * 16.0, 3.5 + t * 5.0, rgba(0.97, 0.97, 0.97, (1.0 - t) * 0.6 * share));
+            }
+          }
+          break;
+        }
         case K.SOLAR: {
           const sun = clampf(sim.sun() * 1.5, 0.0, 1.0);
           const ph = fposmod(this.time * 0.3 + n.id * 0.37, 1.0);
@@ -1061,6 +1082,7 @@ export class MapView implements LayoutState {
     if (kind === Config.Kind.WIND) return Config.C_WIND;
     if (kind === Config.Kind.SOLAR) return Config.C_SOLAR;
     if (kind === Config.Kind.COAL) return Config.C_COAL;
+    if (kind === Config.Kind.NUCLEAR) return Config.C_NUCLEAR;
     if (kind === Config.Kind.BATTERY) return Config.C_STORAGE;
     if (kind === Config.Kind.IMPORT) return Config.C_IMPORT;
     return Config.C_AMBER;

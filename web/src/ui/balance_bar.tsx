@@ -10,7 +10,7 @@ import { layoutBalance } from "./balance_layout";
 import { measureText } from "./measure";
 import { shortPlaces } from "../map/shortage";
 
-const ZERO: BalanceValues = { green: 0, wind: 0, solar: 0, imported: 0, storage: 0, coal: 0, missing: 0, demand: 0, coalReserve: 0, curtailed: 0 };
+const ZERO: BalanceValues = { green: 0, wind: 0, solar: 0, imported: 0, storage: 0, coal: 0, nuclear: 0, missing: 0, demand: 0, coalReserve: 0, curtailed: 0 };
 
 function Wedge({ x }: { x: number }) {
   return (

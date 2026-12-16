@@ -28,6 +28,7 @@ import { entryFor, loadHighscores, recordHighscore, type HighscoreEntry, type Re
 import { score, type Score } from "./score";
 import * as Geo from "../sim/geo";
 import { countryById } from "../sim/countries";
+import * as Rules from "../sim/rules";
 
 /** Real seconds between autosaves while a game is open (menu.gd). Play-test 2:
  * after a hang the reload lost too much. An unchanged game is not written again. */
@@ -916,6 +917,13 @@ export class Game implements GameApi {
         body = `Zuverlässig, aber jede GWh verbraucht CO₂-Budget. Läuft nur, wenn Ökostrom nicht reicht.\n\nLiefert ${f1(n.produced)} von ${f1(n.available)} GW`;
         body += n.built ? "\n\nSelbst gebaut. Rechtsklick: abreißen (ohne Strukturhilfe)" : "\n\nRechtsklick: abschalten (Strukturhilfe)";
         break;
+      case K.NUCLEAR: {
+        const off = n.offDay > 0 && sim.day() === n.offDay;
+        body = `CO₂-frei, aber kein Ökostrom. Ändert die Leistung nur um ${roundi(Rules.NUCLEAR_RAMP * 100)} % pro Stunde: der Mindestteil läuft vor Wind und Sonne, auch wenn ihn keiner braucht.\n\nLiefert ${f1(n.produced)} GW, läuft auf ${roundi(n.level * 100)} %`;
+        if (n.curtailed > 0.1) body += `\nUngenutzt: ${f1(n.curtailed)} GW (kann nicht so schnell herunter)`;
+        body += off ? "\n\nHeute Revision: kein Strom." : n.offDay > sim.day() ? `\n\nRevision an Tag ${n.offDay}.` : "";
+        break;
+      }
       case K.WIND:
       case K.SOLAR:
         body = `Standort-Ertrag: ${roundi(n.siteFactor * 100)} %\nVerfügbar: ${f1(n.available)} GW\nEingespeist: ${f1(n.produced)} GW\nAbgeregelt: ${f1(n.curtailed)} GW`;
@@ -924,17 +932,20 @@ export class Game implements GameApi {
       case K.BATTERY: {
         // "lädt".capitalize() in Godot: first letter upper case.
         const state = n.batteryFlow > 0.05 ? "Lädt" : n.batteryFlow < -0.05 ? "Entlädt" : "Wartet";
-        body = `Füllstand: ${formatFixed(n.stored, 0)} / ${formatFixed(Config.BATTERY_CAPACITY, 0)} GWh\n${state} mit ${f1(Math.abs(n.batteryFlow))} GW\n\nLädt nur mit Ökostrom-Überschuss.`;
+        body = `Füllstand: ${formatFixed(n.stored, 0)} / ${formatFixed(Rules.batteryCapacity(n), 0)} GWh\n${state} mit ${f1(Math.abs(n.batteryFlow))} GW\n\nLädt nur mit Ökostrom-Überschuss.`;
+        if (n.capacity > 0.0) body += "\nPumpspeicher im Gebirge: fasst dreimal so viel.";
         break;
       }
       case K.IMPORT:
-        body = `Ökostrom aus den Nachbarländern (Wind und Wasser). Liefert bis ${f1(Config.RATED[K.IMPORT])} GW, Tag und Nacht, aber nur ${formatFixed(Config.IMPORT_DAY_GWH, 0)} GWh pro Tag. Läuft nach Wind, Sonne und Speicher, vor der Kohle.\n\nGerade: ${f1(n.produced)} GW\nHeute noch: ${formatFixed(n.stored, 0)} GWh (um Mitternacht wieder voll)\n\nBraucht eine Trasse zu deinem Netz.`;
+        body = `Ökostrom aus den Nachbarländern (Wind und Wasser). Liefert bis ${f1(Config.RATED[K.IMPORT])} GW, Tag und Nacht, aber nur ${formatFixed(Config.IMPORT_DAY_GWH, 0)} GWh pro Tag. Läuft nach Wind, Sonne und Speicher, vor der Kohle.\n\nGerade: ${f1(n.produced)} GW\nHeute noch: ${formatFixed(n.stored, 0)} GWh (um Mitternacht wieder voll)`;
+        if (!sim.classicRules) body += `\n\nExport: Ökostrom, den keiner braucht, geht hierher statt abgeregelt zu werden (bis ${formatFixed(sim.exportDayGwh(), 0)} GWh pro Tag, gibt Punkte am Ende).\nGerade: ${f1(n.exported)} GW, heute noch ${formatFixed(n.exportLeft, 0)} GWh`;
+        body += "\n\nBraucht eine Trasse zu deinem Netz.";
         break;
       case K.HUB:
         body = "Verteilt kostenlos: Städte in der Nähe und Parks direkt daneben hängen ohne eigene Trasse daran. Auch neue Gebiete, die hier auftauchen.\n\nAußerdem Knotenpunkt für Abzweige und Umwege um Gebirge.";
         break;
     }
-    if (n.kind === K.WIND || n.kind === K.SOLAR || n.kind === K.COAL || n.kind === K.BATTERY || n.kind === K.IMPORT) {
+    if (n.kind === K.WIND || n.kind === K.SOLAR || n.kind === K.COAL || n.kind === K.NUCLEAR || n.kind === K.BATTERY || n.kind === K.IMPORT) {
       const dest = sim.destinations(n.id);
       if (dest.length > 0) {
         body += "\n\nWohin der Strom geht (leuchtet auf der Karte):";
