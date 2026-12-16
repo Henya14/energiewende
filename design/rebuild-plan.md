@@ -104,3 +104,28 @@ Owner and key: one save slot per browser origin, key `energiewende.save.v2`. Old
   - The remaining checks are map/UI or file storage. They are listed at the end of each test file under "Deferred to the map/UI milestone" and come with M2/M3.
 - **Known limit:** `Math.sin` differs from Godot's libm by one bit at 6 hours of the day. `sim.ts` corrects them with a small table (`SIN_TICK_FIX`, values from macOS). Only matters for the golden master.
 - **Old saves:** TS saves use class names (`"obj":"PowerNode"`), so they are not compatible with Godot saves (as planned).
+
+### M2 done (2026-12-16)
+
+- **`web/src/map/`**: the map drawn in Canvas 2D. Files:
+  - `geometry.ts`: line paths and bundles, float32 as in Godot.
+  - `layout.ts`: label layout.
+  - `draw.ts`: drawing helpers.
+  - `map_view.ts`: layers.
+  - `camera.ts`: zoom 1–3×, pan, pinch.
+  - `demo.ts`: screenshot scenarios as in `main.gd`, plus `&speed=N` and `&endless=1` for measuring.
+- **Redraw rules:**
+  - Board: only when the zone view or the camera changes.
+  - Lines, pieces and labels: when the grid changes.
+  - Beads, rotors and tint: every frame, as sprites.
+- **Compared with Godot (hour 30, same section):**
+  - Nearly pixel-identical; only the bead and rotor positions differ.
+  - Godot's polygons are not antialiased, the canvas ones are.
+  - Shadows are a canvas blur instead of Godot's linear fade.
+- **Measured on a Mac in the browser pane:** 23 places, 19 lines, 2× speed, 20 s.
+  - 0.29 ms per frame on average, 2.6 ms at worst.
+  - Steady 120 fps, 7 MB heap, no console errors.
+  - Zooming and panning: worst frame 5.3 ms.
+  - Godot web build for comparison: 7.2 ms average, 21 ms worst.
+- **Build:** 820 KB in total (the fonts are most of it). The JS is 33 KB gzipped; Godot was about 10 MB.
+- **Tests:** `test/map.test.ts` ports the map checks. Still open: Selection, Hud, StatsPanel, Menu, Background (M3/M4).

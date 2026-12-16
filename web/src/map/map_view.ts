@@ -1,0 +1,1136 @@
+// Port of scripts/world_view.gd: draws the map board, the grid and the
+// animated power flow. Reads the sim only.
+// Look: the flat game map on a rounded board, with wooden board-game pieces,
+// sticks (small lines), black cables (HVDC) and glass beads for the flow.
+//
+// Layers, bottom to top, as Godot's LAYERS: board, night, dusk, streaks,
+// pulse, under, beads, over, anim. Still ones are cached in offscreen
+// canvases at the camera's device resolution:
+// - board: redrawn when show_zone_kind or the camera / canvas size changes;
+// - pulse, under, over (red rims, lines, pieces, labels): when netSignature()
+//   changes (every flow solve, every hover or selection change) or the camera;
+// - night/dusk tint (one polygon fill), streaks, beads (pre-rendered sprites
+//   via drawImage) and anim: every frame, cheaply.
+// The constructor touches no DOM, so tests can use a MapView in Node.
+import * as Config from "../sim/config";
+import { Kind as K, LineSize } from "../sim/config";
+import { PI, TAU, clampf, fmod, fposmod, formatFixed, lerpf, roundi, smoothstep } from "../sim/gdmath";
+import * as Geo from "../sim/geo";
+import type { PowerLine } from "../sim/power_line";
+import type { PowerNode } from "../sim/power_node";
+import { Rng } from "../sim/random";
+import type { LinePreview, PlacePreview, Sim } from "../sim/sim";
+import { Vec2 } from "../sim/vec2";
+import type { Camera } from "./camera";
+import {
+  type ColorLike,
+  type RGBA,
+  type StyleBox,
+  arc,
+  circle,
+  context2d,
+  css,
+  darkened,
+  dashedLine,
+  fillRect,
+  hex,
+  lerpColor,
+  lightened,
+  line,
+  makeCanvas,
+  polygon,
+  polyline,
+  rgba,
+  styleBox,
+  text,
+  textOutline,
+  withAlpha,
+} from "./draw";
+import {
+  BOARD,
+  FULL_LOAD,
+  LinePaths,
+  W_BIG,
+  W_SMALL,
+  centroid,
+  circle as circlePoly,
+  clipToConvex,
+  haloRadius,
+  hasPoint,
+  instanceId,
+  lineAt as lineAtPaths,
+  nodeAt as nodeAtSim,
+  nodeExtent,
+  nodeRadius,
+  orthogonal,
+  ringRadius,
+  roundedRect,
+  shifted,
+} from "./geometry";
+import { type FontSpec, LabelLayout, type LayoutState, type Measure, type Placed, ROW_GAP, type Row, rowFont } from "./layout";
+import { EASE_SECONDS, gameDaylight, rotorSpeed } from "./weather";
+
+/** Night tint over the board at full night (pieces and labels stay untinted). */
+export const NIGHT_TINT = 0.36;
+/** Wind park rotors: radians per second at an average breeze. */
+export const ROTOR_SPEED = 4.5;
+export const STREAKS = 16;
+/** Glass bead picture: made for this radius, with room for the shadow. */
+export const BEAD_R = 4.0;
+export const BEAD_PAD = 3.0;
+
+const C_NIGHT = rgba(0.09, 0.12, 0.25);
+const SHADOW = rgba(0.08, 0.05, 0.03, 0.3);
+
+export type LayerKey = "board" | "night" | "dusk" | "streaks" | "pulse" | "under" | "beads" | "over" | "anim";
+/** Bottom to top. "pulse" holds the red rims of full lines; it is drawn with
+ * the grid but blinks through its opacity, so blinking costs no redraw. */
+export const LAYERS: readonly LayerKey[] = ["board", "night", "dusk", "streaks", "pulse", "under", "beads", "over", "anim"];
+
+/** Load colour of a line: green up to half, then amber, red when full. */
+export function loadColor(ratio: number): RGBA {
+  if (ratio < 0.5) return hex(Config.C_GREEN);
+  if (ratio < 0.8) return lerpColor(Config.C_GREEN, Config.C_AMBER, (ratio - 0.5) / 0.3);
+  return lerpColor(Config.C_AMBER, Config.C_DANGER, clampf((ratio - 0.8) / 0.17, 0.0, 1.0));
+}
+
+/** What main.gd puts into drag_preview: a sim line preview, or {} (nothing). */
+export type DragPreview = Partial<LinePreview>;
+export type PlacePreviewLike = Partial<PlacePreview>;
+
+// --- Still map data (world_view.gd _ready) -------------------------------------------
+
+interface BoardData {
+  boardPoly: Vec2[];
+  outline: Vec2[];
+  seas: Vec2[][];
+  mountains: { polys: Vec2[][]; center: Vec2 }[];
+  rivers: Vec2[][];
+  zones: Geo.Zone[];
+  /** per zone: per ring: clipped polygons */
+  zonePolys: Vec2[][][][];
+}
+
+let _boardData: BoardData | null = null;
+
+export function boardData(): BoardData {
+  if (_boardData !== null) return _boardData;
+  const boardPoly = roundedRect(BOARD, Config.BOARD_RADIUS);
+  const clip = (poly: Vec2[]): Vec2[][] => clipToConvex(poly, boardPoly);
+  const seas: Vec2[][] = [];
+  for (const sea of Geo.seas()) seas.push(...clip(sea));
+  const mountains = Geo.mountains().map((m) => ({ polys: clip(m.poly), center: centroid(m.poly) }));
+  const zones = Geo.zones();
+  const zonePolys = zones.map((z) => {
+    const rings: Vec2[][][] = [];
+    for (let i = 0; i < 3; i++) rings.push(clip(circlePoly(z.center.x, z.center.y, z.radius * (1.0 - i * 0.22), 40)));
+    return rings;
+  });
+  _boardData = { boardPoly, outline: Geo.outline(), seas, mountains, rivers: Geo.rivers(), zones, zonePolys };
+  return _boardData;
+}
+
+// --- Text measuring ---------------------------------------------------------------------
+
+/** A measurer for the label layout that asks a canvas (cached per text and font). */
+export function canvasMeasure(): Measure {
+  const ctx = context2d(makeCanvas(1, 1));
+  const cache = new Map<string, { w: number; h: number }>();
+  return (s: string, f: FontSpec) => {
+    const key = `${f.weight} ${f.size}px ${f.family}|${s}`;
+    let m = cache.get(key);
+    if (m === undefined) {
+      if (cache.size > 4000) cache.clear();
+      ctx.font = `${f.weight} ${f.size}px ${f.family}`;
+      const tm = ctx.measureText(s);
+      m = { w: tm.width, h: f.size * 1.3 };
+      cache.set(key, m);
+    }
+    return m;
+  };
+}
+
+/** Deterministic measurer without a canvas (tests): width = chars * size * 0.55. */
+export function fakeMeasure(s: string, f: FontSpec): { w: number; h: number } {
+  return { w: [...s].length * f.size * 0.55, h: f.size * 1.3 };
+}
+
+// --- Label boxes (world_view.gd _box) ------------------------------------------------------
+
+const BOXES: Record<"plate" | "ghost" | "badge_side" | "badge", StyleBox> = {
+  plate: {
+    bg: Config.C_PLATE,
+    borderColor: rgba(0.48, 0.35, 0.23, 0.65),
+    borderWidth: 1,
+    radius: 3,
+    shadowColor: rgba(0.08, 0.05, 0.03, 0.18),
+    shadowSize: 2,
+    shadowOffset: [1, 1.5],
+  },
+  ghost: { bg: withAlpha(Config.C_PLATE, 0.8), radius: 3 },
+  badge_side: { bg: Config.C_DANGER_DARK, radius: 6, shadowColor: rgba(0.08, 0.05, 0.03, 0.35), shadowSize: 4, shadowOffset: [2, 3] },
+  badge: { bg: Config.C_DANGER, radius: 6 },
+};
+
+const BOARD_BOX: StyleBox = {
+  bg: Config.C_BOARD,
+  radius: Config.BOARD_RADIUS,
+  shadowColor: rgba(0.05, 0.04, 0.03, 0.5),
+  shadowSize: 22,
+  shadowOffset: [0, 10],
+};
+
+type Ctx = CanvasRenderingContext2D | OffscreenCanvasRenderingContext2D;
+type AnyCanvas = HTMLCanvasElement | OffscreenCanvas;
+
+interface Layer {
+  canvas: AnyCanvas;
+  ctx: Ctx;
+  dirty: boolean;
+  /** Something was drawn into it (skip the blit if not). */
+  used: boolean;
+}
+
+interface Pulse {
+  pos: Vec2;
+  t: number;
+}
+
+export class MapView implements LayoutState {
+  sim: Sim | null = null;
+  time = 0.0;
+
+  // Set by the page (main.gd in Godot) for previews and highlights.
+  hoverNode = -1;
+  hoverLine = -1;
+  /** The hovered line would be upgraded on click (green), not demolished (red). */
+  hoverUpgrade = false;
+  selectedNode = -1;
+  dragFrom = -1;
+  dragPos: Vec2 = Vec2.ZERO;
+  dragPreview: DragPreview = {};
+  placeKind = -1;
+  placePos: Vec2 = Vec2.ZERO;
+  placePreview: PlacePreviewLike = {};
+  showZoneKind = -1;
+  /** Line whose numbers are shown because the mouse is over it. */
+  infoLine = -1;
+  /** Lit up from the statistics window (hover over a row). */
+  focusLine = -1;
+  focusNode = -1;
+  /** Tab toggles numbers on every line. */
+  showAllNumbers = false;
+  pulses: Pulse[] = [];
+  /** Extra reach for a finger (phones and tablets): set by the page on touch screens. */
+  touchPad = 0.0;
+
+  /** Design space -> screen. Without one, draw() maps design pixels 1:1. */
+  camera: Camera | null = null;
+
+  /** Drawn line paths (with bundle offsets), rebuilt only when lines change. */
+  readonly paths = new LinePaths();
+  readonly labels: LabelLayout;
+
+  // Weather, eased like the background (EASE_SECONDS) so nothing jumps.
+  private _light = 1.0;
+  private _wind = 0.5;
+  private _easedSim: Sim | null = null;
+  private _rotor = 0.0;
+  private _rng = new Rng(11);
+  // Wind streaks drifting over the board; fixed pool, no allocation per frame.
+  private _streakX = new Float64Array(STREAKS);
+  private _streakY = new Float64Array(STREAKS);
+  private _streakAge = new Float64Array(STREAKS);
+  private _streakLife = new Float64Array(STREAKS);
+
+  // Layer state (world_view.gd _refresh_layers).
+  private _layers: Record<"board" | "pulse" | "under" | "over", Layer> | null = null;
+  private _netSig = "";
+  private _zoneSig = -2;
+  private _camVersion = -1;
+  private _boardDirty = true;
+  private _gridDirty = true;
+  private _nightAlpha = 0.0;
+  private _duskAlpha = 0.0;
+  private _pulseAlpha = 1.0;
+  private _shapeCache = new Map<string, Vec2[]>();
+  private _beadSprites = new Map<string, AnyCanvas>();
+  private _beadScale = 0;
+  private _segLenCache = new WeakMap<Vec2[], { lens: Float64Array; total: number }>();
+
+  constructor(measure?: Measure) {
+    this.labels = new LabelLayout(measure ?? (typeof document !== "undefined" ? canvasMeasure() : fakeMeasure));
+    for (let i = 0; i < STREAKS; i++) {
+      this._spawnStreak(i);
+      this._streakAge[i] = this._randf() * this._streakLife[i];
+    }
+  }
+
+  /** line id -> path with the parallel offset applied (also used for hit tests) */
+  get drawnPaths(): Map<number, Vec2[]> {
+    return this.paths.drawnPaths;
+  }
+
+  // --- Per frame (world_view.gd _process) -------------------------------------------------
+
+  update(delta: number): void {
+    this.time += delta;
+    this.labels.layoutAge += delta;
+    this._updateWeather(delta);
+    this.labels.layoutFrames += 1;
+    for (const p of this.pulses) p.t += delta;
+    if (this.pulses.length > 0) this.pulses = this.pulses.filter((p) => p.t < 2.4);
+    this._refreshLayers();
+  }
+
+  private _updateWeather(delta: number): void {
+    const sim = this.sim;
+    if (sim === null) return;
+    const light = gameDaylight(sim.hourOfDay());
+    const wind = sim.wind();
+    if (sim !== this._easedSim) {
+      this._easedSim = sim;
+      this._light = light;
+      this._wind = wind;
+    } else {
+      const k = 1.0 - Math.exp(-delta / EASE_SECONDS);
+      this._light = lerpf(this._light, light, k);
+      this._wind = lerpf(this._wind, wind, k);
+    }
+    this._rotor = fposmod(this._rotor + delta * ROTOR_SPEED * rotorSpeed(this._wind), TAU * 100.0);
+    const [vx, vy] = this._streakVelocity();
+    for (let i = 0; i < STREAKS; i++) {
+      this._streakAge[i] += delta;
+      this._streakX[i] += vx * delta;
+      this._streakY[i] += vy * delta;
+      if (this._streakAge[i] >= this._streakLife[i]) this._spawnStreak(i);
+    }
+  }
+
+  /** 1 = day, 0 = night, eased. Public for tests. */
+  daylight(): number {
+    return this._light;
+  }
+
+  private _streakVelocity(): [number, number] {
+    // Westerly wind, a little downhill on the map.
+    const s = 20.0 + 120.0 * this._wind;
+    return [1.0 * s, 0.12 * s];
+  }
+
+  /** RandomNumberGenerator.randf(). */
+  private _randf(): number {
+    return Math.fround(this._rng.next() * 2 ** -32);
+  }
+
+  private _spawnStreak(i: number): void {
+    const ax = BOARD.x + 60;
+    const ay = BOARD.y + 60;
+    const aw = BOARD.w - 120;
+    const ah = BOARD.h - 120;
+    this._streakX[i] = ax + this._randf() * aw * 0.8;
+    this._streakY[i] = ay + this._randf() * ah;
+    this._streakAge[i] = 0.0;
+    this._streakLife[i] = this._randf() * (4.2 - 2.2) + 2.2;
+  }
+
+  addPulse(pos: Vec2): void {
+    this.pulses.push({ pos, t: 0.0 });
+  }
+
+  /** Per frame: only the moving layers; the grid when the sim or the
+   * selection changed; the board when the zone highlight changed. */
+  private _refreshLayers(): void {
+    const hasSim = this.sim !== null;
+    this._nightAlpha = (hasSim ? 1.0 - this._light : 0.0) * NIGHT_TINT;
+    const dusk = hasSim ? 1.0 - Math.abs(this._light * 2.0 - 1.0) : 0.0;
+    this._duskAlpha = dusk > 0.02 ? dusk * 0.08 : 0.0;
+    this._pulseAlpha = 0.7 + 0.3 * Math.sin(this.time * 5.0);
+    if (this.showZoneKind !== this._zoneSig) {
+      this._zoneSig = this.showZoneKind;
+      this._boardDirty = true;
+    }
+    const sig = this.netSignature();
+    // Labels also follow the numbers a few times a second while time runs.
+    if (sig !== this._netSig) {
+      this._netSig = sig;
+      this._gridDirty = true;
+    }
+  }
+
+  /** Everything the grid layers show. Public for tests. */
+  netSignature(): string {
+    const sim = this.sim;
+    if (sim === null) return "none";
+    const soon = sim.upcoming();
+    return `[${instanceId(sim)}, ${sim.revision}, ${sim.lines.size}, ${sim.nodes.size}, ${sim._nextId}, ${this.hoverNode}, ${this.hoverLine}, ${this.hoverUpgrade}, ${this.selectedNode}, ${this.infoLine}, ${this.focusNode}, ${this.focusLine}, ${this.showAllNumbers}, ${this.dragFrom}, ${this.placeKind}, ${this.showZoneKind}, "${soon === null ? "" : soon.name}"]`;
+  }
+
+  // --- Hit tests ----------------------------------------------------------------------------
+
+  nodeAt(p: Vec2): number {
+    if (this.sim === null) return -1;
+    return nodeAtSim(this.sim, p, this.touchPad);
+  }
+
+  lineAt(p: Vec2): number {
+    if (this.sim !== null) this.paths.ensure(this.sim);
+    return lineAtPaths(this.paths.drawnPaths, p, this.touchPad);
+  }
+
+  // --- Label layout ---------------------------------------------------------------------------
+
+  /** Labels as last laid out. */
+  get layout(): Placed[] {
+    return this.labels.layout;
+  }
+
+  /** world_view.gd _make_layout(): a fresh layout (also used by tests). */
+  makeLayout(): Placed[] {
+    this.paths.ensure(this.sim!);
+    return this.labels.makeLayout(this, this.paths);
+  }
+
+  // --- Drawing ----------------------------------------------------------------------------------
+
+  /**
+   * Draws the map into `ctx` (a canvas in device pixels). Re-renders the
+   * cached layers that are out of date, then composites all layers.
+   */
+  draw(ctx: CanvasRenderingContext2D): void {
+    const W = ctx.canvas.width;
+    const H = ctx.canvas.height;
+    const cam = this.camera;
+    const tf: [number, number, number, number, number, number] = cam !== null ? cam.deviceTransform() : [1, 0, 0, 1, 0, 0];
+    const scale = tf[0];
+    const layers = this._ensureLayers(W, H);
+    const camVersion = cam !== null ? cam.version : 0;
+    if (camVersion !== this._camVersion) {
+      this._camVersion = camVersion;
+      this._boardDirty = true;
+      this._gridDirty = true;
+    }
+    const sim = this.sim;
+    if (sim !== null) this.paths.ensure(sim);
+
+    if (this._boardDirty) {
+      this._boardDirty = false;
+      this._paint(layers.board, tf, (c) => this._drawBoard(c));
+    }
+    if (this._gridDirty) {
+      this._gridDirty = false;
+      this._paint(layers.pulse, tf, (c) => (sim !== null ? this._drawFullRims(c, sim) : false));
+      this._paint(layers.under, tf, (c) => {
+        if (sim === null) return false;
+        for (const n of sim.nodes.values()) this._drawRing(c, n);
+        this._drawLines(c, sim);
+        return true;
+      });
+      this._paint(layers.over, tf, (c) => {
+        if (sim !== null) {
+          for (const n of sim.nodes.values()) this._drawNode(c, n, sim);
+          const sig = LabelLayout.signature(this);
+          const lab = this.labels;
+          if (lab.layoutDue(sig)) {
+            lab.layout = lab.makeLayout(this, this.paths);
+            lab.layoutAge = 0.0;
+            lab.layoutFrames = 0;
+            lab.layoutSig = sig;
+          }
+          this._drawLayout(c, lab.layout);
+        }
+        polyline(c, boardData().boardPoly, rgba(1, 1, 1, 0.18), 1.0, true);
+        return true;
+      });
+    }
+
+    // Composite, bottom to top.
+    ctx.save();
+    ctx.setTransform(1, 0, 0, 1, 0, 0);
+    ctx.globalAlpha = 1.0;
+    ctx.drawImage(layers.board.canvas, 0, 0);
+    ctx.setTransform(...tf);
+    const bp = boardData().boardPoly;
+    // night, dusk: the board polygon in the tint colour, like the layer modulate.
+    if (this._nightAlpha > 0.001) polygon(ctx, bp, withAlpha(C_NIGHT, this._nightAlpha));
+    if (this._duskAlpha > 0.0) polygon(ctx, bp, rgba(0.95, 0.55, 0.25, this._duskAlpha));
+    if (sim !== null) this._drawStreaks(ctx);
+    ctx.setTransform(1, 0, 0, 1, 0, 0);
+    if (layers.pulse.used) {
+      ctx.globalAlpha = Math.max(0, Math.min(1, this._pulseAlpha));
+      ctx.drawImage(layers.pulse.canvas, 0, 0);
+      ctx.globalAlpha = 1.0;
+    }
+    if (layers.under.used) ctx.drawImage(layers.under.canvas, 0, 0);
+    if (sim !== null) {
+      ctx.setTransform(...tf);
+      this._ensureBeadSprites(scale);
+      for (const l of sim.lines.values()) {
+        const path = this.paths.drawnPaths.get(l.id);
+        if (path !== undefined) this._drawFlowBeads(ctx, l, path);
+      }
+      ctx.setTransform(1, 0, 0, 1, 0, 0);
+    }
+    ctx.drawImage(layers.over.canvas, 0, 0);
+    if (sim !== null) {
+      ctx.setTransform(...tf);
+      this._drawAnimated(ctx, sim);
+    }
+    ctx.restore();
+  }
+
+  private _ensureLayers(W: number, H: number): Record<"board" | "pulse" | "under" | "over", Layer> {
+    const make = (): Layer => {
+      const canvas = makeCanvas(W, H);
+      return { canvas, ctx: context2d(canvas), dirty: true, used: false };
+    };
+    if (this._layers === null) {
+      this._layers = { board: make(), pulse: make(), under: make(), over: make() };
+      this._boardDirty = true;
+      this._gridDirty = true;
+    } else if (this._layers.board.canvas.width !== W || this._layers.board.canvas.height !== H) {
+      for (const l of Object.values(this._layers)) {
+        l.canvas.width = W;
+        l.canvas.height = H;
+      }
+      this._boardDirty = true;
+      this._gridDirty = true;
+    }
+    return this._layers;
+  }
+
+  /** Clears a cached layer and draws into it in design coordinates. */
+  private _paint(layer: Layer, tf: [number, number, number, number, number, number], fn: (c: Ctx) => boolean): void {
+    const c = layer.ctx;
+    c.setTransform(1, 0, 0, 1, 0, 0);
+    c.clearRect(0, 0, layer.canvas.width, layer.canvas.height);
+    c.setTransform(...tf);
+    layer.used = fn(c);
+    layer.dirty = false;
+  }
+
+  // --- Board ----------------------------------------------------------------------------------
+
+  private _drawBoard(c: Ctx): boolean {
+    const d = boardData();
+    styleBox(c, BOARD.x, BOARD.y, BOARD.w, BOARD.h, BOARD_BOX);
+    for (const sea of d.seas) polygon(c, sea, Config.C_SEA);
+    for (let i = 0; i < d.zones.length; i++) {
+      const z = d.zones[i];
+      const strong = this.showZoneKind === z.kind;
+      const col = z.kind === K.WIND ? Config.C_WIND : Config.C_SOLAR;
+      for (const ring of d.zonePolys[i]) for (const poly of ring) polygon(c, poly, withAlpha(col, strong ? 0.16 : 0.07));
+    }
+    polygon(c, d.outline, Config.C_LAND);
+    // Re-tint zones on land (the land polygon covers them).
+    for (let i = 0; i < d.zones.length; i++) {
+      const z = d.zones[i];
+      if (z.offshore ?? false) continue;
+      const strong = this.showZoneKind === z.kind;
+      const col = z.kind === K.WIND ? Config.C_WIND : Config.C_SOLAR;
+      for (const ring of d.zonePolys[i]) for (const poly of ring) polygon(c, poly, withAlpha(col, strong ? 0.15 : 0.06));
+    }
+    for (const r of d.rivers) polyline(c, r, "#a9c7d6", 2.0);
+    for (const m of d.mountains) {
+      for (const poly of m.polys) polygon(c, poly, Config.C_MOUNTAIN);
+      for (const dx of [-10.0, 0.0, 10.0]) {
+        const bx = m.center.x + dx;
+        const by = m.center.y + 3;
+        if (hasPoint(BOARD, bx, by)) {
+          polyline(c, [new Vec2(bx - 4, by), new Vec2(bx, by - 6), new Vec2(bx + 4, by)], "#b4a993", 1.5);
+        }
+      }
+    }
+    polyline(c, d.outline, Config.C_BORDER, 2.0, true);
+    return true;
+  }
+
+  /** Light streaks drifting with the wind: more and faster when it blows, none
+   * in a calm. Under lines and pieces, so they never hide the game. */
+  private _drawStreaks(c: Ctx): void {
+    const active = STREAKS * smoothstep(0.12, 0.85, this._wind);
+    if (active <= 0.0) return;
+    const [vx, vy] = this._streakVelocity();
+    const vl = Math.hypot(vx, vy);
+    const dx = vx / vl;
+    const dy = vy / vl;
+    const length = 24.0 + 36.0 * this._wind;
+    // Pencil strokes by day, pale ones at night; straight and tapered.
+    const col = lerpColor(Config.C_INK_SOFT, "#e4ecf2", 1.0 - this._light);
+    const endX = BOARD.x + BOARD.w;
+    const endY = BOARD.y + BOARD.h;
+    for (let i = 0; i < STREAKS; i++) {
+      const px = this._streakX[i];
+      const py = this._streakY[i];
+      const tipX = px + dx * length;
+      const tipY = py + dy * length;
+      // Fade out before the board edge instead of popping off it.
+      const edge = Math.min(endX - 24.0 - tipX, endY - 24.0 - tipY);
+      const fade = clampf(active - i, 0.0, 1.0) * Math.sin((PI * this._streakAge[i]) / this._streakLife[i]) * clampf(edge / 40.0, 0.0, 1.0);
+      if (fade <= 0.01) continue;
+      for (let k = 0; k < 3; k++) {
+        const a = (length * k) / 3.0;
+        const b = (length * (k + 1)) / 3.0;
+        line(c, px + dx * a, py + dy * a, px + dx * b, py + dy * b, withAlpha(col, (0.15 + 0.25 * k) * fade), 1.0 + 0.4 * k);
+      }
+    }
+  }
+
+  // --- Lines and flow ---------------------------------------------------------------------------
+
+  private _drawLines(c: Ctx, sim: Sim): void {
+    const dp = this.paths.drawnPaths;
+    for (const l of sim.lines.values()) {
+      const w = l.size === LineSize.BIG ? W_BIG : W_SMALL;
+      polyline(c, dp.get(l.id)!, SHADOW, w, false, 2, 3);
+    }
+    for (const l of sim.lines.values()) {
+      const path = dp.get(l.id)!;
+      if (l.auto) {
+        // Free link inside a park cluster: a short plain cable.
+        polyline(c, path, Config.C_INK, 5.0);
+        polyline(c, path, Config.C_PLATE, 1.6);
+        continue;
+      }
+      const big = l.size === LineSize.BIG;
+      const w = big ? W_BIG : W_SMALL;
+      const full = l.loadRatio() >= FULL_LOAD;
+      if (l.id === this.hoverLine) {
+        const hc = this.hoverUpgrade ? withAlpha(Config.C_GREEN, 0.45) : withAlpha(Config.C_DANGER, 0.35);
+        polyline(c, path, this.dragFrom === -1 ? hc : withAlpha(Config.C_INK, 0.2), w + 7.0);
+      }
+      // Colour by load as a rim around the cable; the red rims of full lines
+      // are on the "pulse" layer (_drawFullRims).
+      if (!full && Math.abs(l.flow) > 0.05) polyline(c, path, withAlpha(loadColor(l.loadRatio()), 0.55), w + 5.0);
+      if (big) {
+        polyline(c, path, full ? Config.C_DANGER_DARK : Config.C_CABLE[0], w);
+        polyline(c, path, full ? "#f08a7a" : Config.C_CABLE[1], 2.0, false, -1, -1.6);
+      } else {
+        polyline(c, path, full ? Config.C_DANGER_DARK : Config.C_STICK[1], w);
+        polyline(c, path, full ? Config.C_DANGER : Config.C_STICK[0], w - 2.0);
+      }
+    }
+  }
+
+  /** Full lines: a wide red rim with a dark edge. Blinks via the layer's
+   * opacity, so it is drawn only when the grid changes. */
+  private _drawFullRims(c: Ctx, sim: Sim): boolean {
+    let any = false;
+    for (const l of sim.lines.values()) {
+      if (l.auto || l.loadRatio() < FULL_LOAD) continue;
+      const w = l.size === LineSize.BIG ? W_BIG : W_SMALL;
+      const path = this.paths.drawnPaths.get(l.id)!;
+      polyline(c, path, withAlpha(Config.C_DANGER_DARK, 0.75), w + 12.0);
+      polyline(c, path, Config.C_DANGER, w + 8.0);
+      any = true;
+    }
+    return any;
+  }
+
+  private _segLens(path: Vec2[]): { lens: Float64Array; total: number } {
+    let e = this._segLenCache.get(path);
+    if (e === undefined) {
+      const lens = new Float64Array(Math.max(0, path.length - 1));
+      let total = 0.0;
+      for (let i = 0; i < lens.length; i++) {
+        lens[i] = path[i].distanceTo(path[i + 1]);
+        total += lens[i];
+      }
+      e = { lens, total };
+      this._segLenCache.set(path, e);
+    }
+    return e;
+  }
+
+  private _drawFlowBeads(c: Ctx, l: PowerLine, path: Vec2[]): void {
+    const f = l.flow;
+    if (Math.abs(f) < 0.05 || path.length < 2) return;
+    const dir = f > 0 ? 1 : -1;
+    const load = clampf(l.loadRatio(), 0.0, 1.0);
+    const { lens, total } = this._segLens(path);
+    const spacing = lerpf(46.0, 16.0, load);
+    const travelled = this.time * 38.0;
+    const offset = fmod(travelled, spacing);
+    const c0 = Math.max(0.0, l.flowBySource[0] * dir);
+    const c1 = Math.max(0.0, l.flowBySource[1] * dir);
+    const c2 = Math.max(0.0, l.flowBySource[2] * dir);
+    const compTotal = c0 + c1 + c2;
+    const r = l.size === LineSize.BIG ? 4.0 : 3.4;
+    const half = (BEAD_R + BEAD_PAD) * (r / BEAD_R);
+    const sprites = [this._beadSprites.get(Config.C_GREEN)!, this._beadSprites.get(Config.C_STORAGE)!, this._beadSprites.get(Config.C_COAL)!];
+    const base = Math.floor(travelled / spacing);
+    let k = 0;
+    for (let d = offset; d < total; d += spacing, k++) {
+      // _point_along
+      let rest = dir > 0 ? d : total - d;
+      let i = 0;
+      for (; i < lens.length; i++) {
+        if (rest <= lens[i] || i === lens.length - 1) break;
+        rest -= lens[i];
+      }
+      const t = clampf(rest / Math.max(lens[i], 0.001), 0.0, 1.0);
+      const a = path[i];
+      const b = path[i + 1];
+      const x = a.x + (b.x - a.x) * t;
+      const y = a.y + (b.y - a.y) * t;
+      const dotId = k - base;
+      const pick = fposmod(dotId * 0.618034, 1.0) * compTotal;
+      let s = 2;
+      if (pick <= c0) s = 0;
+      else if (pick <= c0 + c1) s = 1;
+      else if (pick <= c0 + c1 + c2) s = 2;
+      c.drawImage(sprites[s], x - half, y - half, half * 2, half * 2);
+    }
+  }
+
+  /** The bead pictures, one per colour, at the current resolution (Godot's
+   * bead_texture: shadow, body, lighter core and a small highlight). */
+  private _ensureBeadSprites(scale: number): void {
+    if (this._beadScale === scale && this._beadSprites.size > 0) return;
+    this._beadScale = scale;
+    const units = (BEAD_R + BEAD_PAD) * 2.0; // 14 design px for a bead of radius 4
+    const px = Math.max(4, Math.ceil(units * scale));
+    const q = px / units;
+    for (const col of [Config.C_GREEN, Config.C_STORAGE, Config.C_COAL]) {
+      const cv = makeCanvas(px, px);
+      const g = context2d(cv);
+      g.setTransform(q, 0, 0, q, 0, 0);
+      const m = units / 2;
+      circle(g, m + 1, m + 1.5, BEAD_R, rgba(0.08, 0.05, 0.03, 0.35));
+      circle(g, m, m, BEAD_R, col);
+      circle(g, m - BEAD_R * 0.2, m - BEAD_R * 0.25, BEAD_R * 0.6, lightened(col, 0.25));
+      circle(g, m - BEAD_R * 0.35, m - BEAD_R * 0.4, BEAD_R * 0.3, rgba(1, 1, 1, 0.85));
+      this._beadSprites.set(col, cv);
+    }
+  }
+
+  // --- Pieces -------------------------------------------------------------------------------------
+
+  private _shape(kind: string, r: number): Vec2[] {
+    const key = `${kind}${formatFixed(r, 1)}`;
+    const hit = this._shapeCache.get(key);
+    if (hit !== undefined) return hit;
+    let pts: Vec2[] = [];
+    switch (kind) {
+      case "disc":
+        pts = circlePoly(0, 0, r, 28);
+        break;
+      case "square":
+        pts = roundedRect({ x: -r, y: -r, w: r * 2, h: r * 2 }, Math.min(3.0, r * 0.4));
+        break;
+      case "oct":
+        for (let k = 0; k < 8; k++) {
+          const a = PI / 8 + (k * PI) / 4;
+          pts.push(new Vec2(Math.cos(a) * r, Math.sin(a) * r));
+        }
+        break;
+      case "tile":
+        pts = roundedRect({ x: -r, y: -r * 0.72, w: r * 2, h: r * 1.44 }, 2.0);
+        break;
+      case "house":
+        pts = [
+          [-0.85, 0.85],
+          [-0.85, -0.1],
+          [0, -0.95],
+          [0.85, -0.1],
+          [0.85, 0.85],
+        ].map(([x, y]) => new Vec2(x * r, y * r));
+        break;
+      case "factory":
+        pts = [
+          [-1, 0.85],
+          [-1, -0.2],
+          [-1.0 / 3, -0.8],
+          [-1.0 / 3, -0.2],
+          [1.0 / 3, -0.8],
+          [1.0 / 3, -0.2],
+          [1, -0.8],
+          [1, 0.85],
+        ].map(([x, y]) => new Vec2(x * r, y * r));
+        break;
+    }
+    this._shapeCache.set(key, pts);
+    return pts;
+  }
+
+  /** Wooden piece: soft shadow, stacked side for depth, then the top face. */
+  private _piece(c: Ctx, kind: string, px: number, py: number, r: number, top: ColorLike, side: ColorLike, depth = 4): void {
+    const shape = this._shape(kind, r);
+    polygon(c, shape, rgba(0.08, 0.05, 0.03, 0.12), px + 3, py + 5 + depth, 1.08);
+    polygon(c, shape, rgba(0.08, 0.05, 0.03, 0.22), px + 2, py + 3 + depth);
+    for (let k = depth; k > 0; k--) polygon(c, shape, side, px, py + k);
+    polygon(c, shape, top, px, py);
+    polyline(c, shape, rgba(1, 1, 1, 0.22), 1.0, true, px, py, 0.9);
+  }
+
+  /** Under the lines: hover highlight, curtailment ring, supply pips, timer. */
+  private _drawRing(c: Ctx, n: PowerNode): void {
+    const p = n.pos;
+    const r = nodeRadius(n);
+    if (n.id === this.selectedNode || n.id === this.hoverNode) circle(c, p.x, p.y, nodeExtent(n) + 4.0, withAlpha(Config.C_INK, 0.1));
+    if (n.curtailed > 0.2 && n.curtailed > n.available * 0.2) {
+      for (let i = 0; i < 8; i++) {
+        const a0 = (i * TAU) / 8.0;
+        arc(c, p.x, p.y, r + 8, a0, a0 + TAU / 16.0, withAlpha(Config.C_INK_SOFT, 0.75), 2.0);
+      }
+    }
+    if (n.isConsumer()) {
+      this._pips(c, n, n.servedRatio(), false);
+      this._timer(c, n);
+    } else if (n.kind === K.COAL) {
+      this._pips(c, n, n.available > 0.0 ? clampf(n.produced / n.available, 0.0, 1.0) : 0.0, true);
+    }
+  }
+
+  /** Over the lines: the piece itself. */
+  private _drawNode(c: Ctx, n: PowerNode, sim: Sim): void {
+    const p = n.pos;
+    const r = nodeRadius(n);
+    const col: readonly [string, string] = Config.PIECE[n.kind] ?? ["#ffffff", "#bebebe"];
+    switch (n.kind) {
+      case K.INDUSTRY:
+        this._piece(c, "square", p.x, p.y - 2, r * 0.82, col[0], col[1]);
+        polygon(c, this._shape("factory", r * 0.5), Config.C_STAMP, p.x, p.y - 2);
+        break;
+      case K.HOUSING:
+        this._piece(c, "disc", p.x, p.y - 2, r * 0.95, col[0], col[1]);
+        polygon(c, this._shape("house", r * 0.5), Config.C_STAMP, p.x, p.y - 2.5);
+        if (n.rooftopPv > 0.0) fillRect(c, p.x - r * 0.32, p.y - r * 0.2, r * 0.64, r * 0.18, Config.PIECE[K.SOLAR][0]);
+        break;
+      case K.COAL: {
+        this._piece(c, "oct", p.x, p.y - 3, r, col[0], col[1], 5);
+        const s = r * 0.5;
+        const cx = p.x;
+        const cy = p.y - 3;
+        fillRect(c, cx - s, cy - s * 0.1, s * 1.3, s * 0.9, "#a98d72");
+        fillRect(c, cx + s * 0.45, cy - s, s * 0.45, s * 1.8, "#a98d72");
+        // Smoke: _drawAnimated.
+        break;
+      }
+      case K.WIND:
+        this._piece(c, "disc", p.x, p.y - 2, r, col[0], col[1]);
+        // Rotors turn with the wind (still in a calm): _drawAnimated.
+        break;
+      case K.SOLAR: {
+        // Sunshine: a warm glow and a glint now and then. Night: a dull panel.
+        const sun = clampf(sim.sun() * 1.5, 0.0, 1.0);
+        const cx = p.x;
+        const cy = p.y - 2;
+        const rr = r * 1.05;
+        if (sun > 0.01) {
+          circle(c, cx, cy, rr * 2.0, rgba(1.0, 0.8, 0.3, 0.09 * sun));
+          circle(c, cx, cy, rr * 1.5, rgba(1.0, 0.84, 0.4, 0.15 * sun));
+        }
+        this._piece(c, "tile", cx, cy, rr, lerpColor(darkened(col[0], 0.3), "#3d68b0", sun), col[1], 3);
+        const grid = rgba(1, 1, 1, 0.15 + 0.45 * sun);
+        line(c, cx - rr * 0.35, cy - rr * 0.7, cx - rr * 0.35, cy + rr * 0.7, grid, 1.0);
+        line(c, cx + rr * 0.35, cy - rr * 0.7, cx + rr * 0.35, cy + rr * 0.7, grid, 1.0);
+        line(c, cx - rr, cy, cx + rr, cy, grid, 1.0);
+        // Glint: _drawAnimated.
+        break;
+      }
+      case K.BATTERY: {
+        const cx = p.x;
+        const cy = p.y - 3;
+        this._piece(c, "disc", cx, cy, r * 0.85, col[0], col[1], 6);
+        const level = clampf(n.stored / Config.BATTERY_CAPACITY, 0.0, 1.0);
+        if (level > 0.01) arc(c, cx, cy, r * 0.55, -PI / 2, -PI / 2 + TAU * level, rgba(1, 1, 1, 0.85), 2.5);
+        circle(c, cx, cy, 2.0, rgba(1, 1, 1, 0.85));
+        break;
+      }
+      case K.IMPORT: {
+        // A border post: a teal disc with an arrow pointing inland.
+        const cx = p.x;
+        const cy = p.y - 2;
+        this._piece(c, "disc", cx, cy, r, col[0], col[1]);
+        const dir = new Vec2(640, 380).sub(p).normalized();
+        const o = orthogonal(dir);
+        const tipX = cx + dir.x * r * 0.55;
+        const tipY = cy + dir.y * r * 0.55;
+        line(c, cx - dir.x * r * 0.55, cy - dir.y * r * 0.55, tipX, tipY, Config.C_STAMP, 2.5);
+        polygon(
+          c,
+          [
+            { x: tipX + dir.x * 2.0, y: tipY + dir.y * 2.0 },
+            { x: tipX - dir.x * 5.0 + o.x * 4.0, y: tipY - dir.y * 5.0 + o.y * 4.0 },
+            { x: tipX - dir.x * 5.0 - o.x * 4.0, y: tipY - dir.y * 5.0 - o.y * 4.0 },
+          ],
+          Config.C_STAMP,
+        );
+        break;
+      }
+      case K.HUB:
+        arc(c, p.x + 1, p.y + 3, 5.5, 0, TAU, rgba(0.08, 0.05, 0.03, 0.3), 4.0);
+        arc(c, p.x, p.y, 5.5, 0, TAU, col[1], 4.0);
+        arc(c, p.x, p.y - 1, 5.5, 0, TAU, col[0], 2.2);
+        break;
+    }
+  }
+
+  /** Supply as a printed ring of pips: lit = share delivered (or plant output). */
+  private _pips(c: Ctx, n: PowerNode, share: number, coal: boolean): void {
+    const px = n.pos.x;
+    const py = n.pos.y + 2;
+    const R = ringRadius(n);
+    const ok = coal || share >= Config.SERVED_RATIO;
+    circle(c, px, py, haloRadius(n), withAlpha(Config.C_LAND, 0.92));
+    arc(c, px, py, haloRadius(n), 0, TAU, rgba(0.48, 0.35, 0.23, 0.3), 1.0);
+    const count = coal ? 12 : 14;
+    const lit = roundi(share * count);
+    const on = coal ? Config.C_COAL : ok ? Config.C_GREEN : Config.C_AMBER;
+    const off = coal ? "#c4a98a" : ok ? "#9cc6a8" : Config.C_DANGER;
+    const pr = coal ? 2.4 : 2.7;
+    for (let k = 0; k < count; k++) {
+      const a = -PI / 2 + ((k + 0.5) / count) * TAU;
+      const qx = px + Math.cos(a) * R;
+      const qy = py + Math.sin(a) * R;
+      if (k < lit) {
+        circle(c, qx, qy, pr, on);
+      } else {
+        circle(c, qx, qy, pr, Config.C_LAND);
+        arc(c, qx, qy, pr - 0.4, 0, TAU, off, 1.3);
+      }
+    }
+  }
+
+  /** Blackout timer: red arc that fills while the area is short, with a cube. */
+  private _timer(c: Ctx, n: PowerNode): void {
+    if (n.pressure <= 0.005) return;
+    const px = n.pos.x;
+    const py = n.pos.y + 2;
+    const R = ringRadius(n) + 8.0;
+    const a1 = -PI / 2 + TAU * n.pressure;
+    arc(c, px, py, R, -PI / 2, a1, Config.C_DANGER, 3.0);
+    this._piece(c, "square", px + Math.cos(a1) * R, py + Math.sin(a1) * R - 2, 3.5, "#d9473a", Config.C_DANGER_DARK, 2);
+  }
+
+  // --- Moving parts, every frame --------------------------------------------------------------
+
+  /** Rotors, smoke, glints, highlights, previews. */
+  private _drawAnimated(c: Ctx, sim: Sim): void {
+    for (const n of sim.nodes.values()) {
+      switch (n.kind) {
+        case K.WIND: {
+          const r = nodeRadius(n);
+          const spin = this._rotor * (0.85 + 0.3 * fposmod(n.id * 0.618, 1.0)) + n.id * 1.3;
+          const cx = n.pos.x;
+          const cy = n.pos.y - 2;
+          for (let i = 0; i < 3; i++) {
+            const a = spin + (i * TAU) / 3.0;
+            line(c, cx, cy, cx + Math.cos(a) * r * 0.72, cy + Math.sin(a) * r * 0.72, Config.C_BLADE, 2.0);
+          }
+          circle(c, cx, cy, 1.9, Config.C_BLADE);
+          break;
+        }
+        case K.COAL: {
+          const r2 = nodeRadius(n);
+          const share = n.available > 0.0 ? clampf(n.produced / n.available, 0.0, 1.0) : 0.0;
+          if (share > 0.0) {
+            for (let i = 0; i < 3; i++) {
+              const t = fposmod(this.time * 0.5 + i / 3.0, 1.0);
+              circle(c, n.pos.x + r2 * 0.4 + t * 9.0, n.pos.y - r2 * 1.3 - t * 18.0, 3.0 + t * 4.0, rgba(0.45, 0.42, 0.4, (1.0 - t) * 0.5 * share));
+            }
+          }
+          break;
+        }
+        case K.SOLAR: {
+          const sun = clampf(sim.sun() * 1.5, 0.0, 1.0);
+          const ph = fposmod(this.time * 0.3 + n.id * 0.37, 1.0);
+          if (sun > 0.05 && ph < 0.3) {
+            const rr = nodeRadius(n) * 1.05;
+            const cx = n.pos.x;
+            const cy = n.pos.y - 2;
+            const x = lerpf(-rr * 0.75, rr * 0.75, ph / 0.3);
+            const a3 = Math.sin((PI * ph) / 0.3) * 0.8 * sun;
+            line(c, cx + x - rr * 0.22, cy + rr * 0.6, cx + x + rr * 0.22, cy - rr * 0.6, rgba(1, 1, 1, a3), 2.5);
+          }
+          break;
+        }
+      }
+      if (n.id === this.focusNode) {
+        const pulse = 0.5 + 0.5 * Math.sin(this.time * 6.0);
+        arc(c, n.pos.x, n.pos.y, nodeExtent(n) + 6.0 + 3.0 * pulse, 0.0, TAU, Config.C_AMBER, 3.0);
+      }
+    }
+    const fl = this.focusLine;
+    if (fl !== -1 && this.paths.drawnPaths.has(fl) && sim.lines.has(fl)) {
+      const pulse2 = 0.5 + 0.5 * Math.sin(this.time * 6.0);
+      const w = sim.lines.get(fl)!.size === LineSize.BIG ? W_BIG : W_SMALL;
+      polyline(c, this.paths.drawnPaths.get(fl)!, withAlpha(Config.C_AMBER, 0.2 + 0.25 * pulse2), w + 12.0);
+    }
+    this._drawUpcoming(c, sim);
+    this._drawPreviews(c, sim);
+    this._drawPulses(c);
+  }
+
+  private _drawUpcoming(c: Ctx, sim: Sim): void {
+    const soon = sim.upcoming();
+    if (soon === null) return;
+    const p = soon.pos;
+    const pulse = 0.5 + 0.5 * Math.sin(this.time * 3.0);
+    const col = withAlpha(Config.C_INK, 0.4 + 0.35 * pulse);
+    for (let i = 0; i < 12; i++) {
+      const a0 = (i * TAU) / 12.0 + this.time * 0.3;
+      arc(c, p.x, p.y, 14, a0, a0 + TAU / 24.0, col, 2.0);
+    }
+  }
+
+  private _drawPreviews(c: Ctx, sim: Sim): void {
+    if (this.dragFrom !== -1 && sim.nodes.has(this.dragFrom)) {
+      const from = sim.nodes.get(this.dragFrom)!.pos;
+      let path: Vec2[] = this.dragPreview.path ?? [from, this.dragPos];
+      if ((this.dragPreview.reason ?? "") === "Ziel wählen") path = Geo.route(from, this.dragPos).path;
+      const ok = this.dragPreview.ok ?? false;
+      polyline(c, path, ok ? withAlpha(Config.C_STICK[1], 0.8) : withAlpha(Config.C_DANGER, 0.6), 6.0);
+      this._drawTag(c, this.dragPos.x + 14, this.dragPos.y - 10, MapView.linePreviewText(this.dragPreview), ok);
+    }
+    const pv = this.placePreview;
+    if (this.placeKind !== -1 && Object.keys(pv).length > 0) {
+      const ok2 = pv.ok ?? false;
+      const at = pv.pos ?? this.placePos;
+      circle(c, at.x, at.y, 12, withAlpha(ok2 ? Config.C_INK : Config.C_DANGER, 0.25));
+      if (ok2) {
+        for (const id of sim.autoLinkPartners(this.placeKind, at)) {
+          const q = sim.nodes.get(id)!.pos;
+          dashedLine(c, at.x, at.y, q.x, q.y, Config.C_INK_SOFT, 2.0, 4.0);
+        }
+      }
+      let text2: string;
+      if (this.placeKind === K.WIND || this.placeKind === K.SOLAR) {
+        text2 = `Ertrag ${roundi((pv.factor ?? 1.0) * 100)} %`;
+        const zone = pv.zone;
+        if (zone !== undefined && zone.name !== "") text2 += ` · Platz ${zone.used + 1}/${Config.ZONE_SLOTS}`;
+      } else if (this.placeKind === K.COAL) {
+        text2 = `Kohlekraftwerk · ${formatFixed(Config.NEW_COAL_RATED, 0)} GW`;
+      } else {
+        text2 = Config.KIND_NAMES[this.placeKind];
+      }
+      if (pv.splitsLine !== undefined) text2 += " · Wird in die Trasse eingefügt";
+      if ((pv.cost ?? 0.0) > 0.0) text2 += ` · ${formatFixed(pv.cost!, 0)} Mio €`;
+      if (!ok2) text2 = pv.reason ?? "";
+      this._drawTag(c, this.placePos.x + 16, this.placePos.y - 12, text2, ok2);
+    }
+  }
+
+  static linePreviewText(p: DragPreview): string {
+    const reason = p.reason ?? "";
+    if (reason !== "" && reason !== "Ziel wählen") return reason;
+    const cap = p.capacity ?? 0.0;
+    let t = `${roundi(p.km ?? 0.0)} km · ${formatFixed(cap, 1)} GW nutzbar`;
+    const loss = 1.0 - (p.efficiency ?? 1.0);
+    if (loss > 0.01) t += ` (−${roundi(loss * 100)} % Verlust)`;
+    if ((p.cost ?? 0.0) > 0.0) t += ` · ${formatFixed(p.cost!, 0)} Mio €`;
+    if (reason === "Ziel wählen") t = "Ziehen bis zu einem Punkt";
+    return t;
+  }
+
+  private _drawTag(c: Ctx, x: number, y: number, s: string, ok: boolean): void {
+    const row: Row = { text: s, style: ok ? "num" : "badge", col: Config.C_INK };
+    const size = this.labels.rowSize(row);
+    let rx = x - 6;
+    const ry = y - 14;
+    if (rx + size.w > BOARD.x + BOARD.w - 8) rx -= size.w + 32;
+    this._drawRow(c, row, rx, ry, size.w, size.h);
+  }
+
+  private _drawPulses(c: Ctx): void {
+    for (const p of this.pulses) {
+      const t = p.t / 2.4;
+      for (let i = 0; i < 2; i++) {
+        const tt = fposmod(t * 2.0 + i * 0.5, 1.0);
+        arc(c, p.pos.x, p.pos.y, 10 + tt * 40, 0, TAU, withAlpha(Config.C_INK, (1.0 - tt) * 0.5 * (1.0 - t)), 2.0);
+      }
+    }
+  }
+
+  // --- Labels ---------------------------------------------------------------------------------------
+
+  private _drawLayout(c: Ctx, layout: readonly Placed[]): void {
+    for (const g of layout) {
+      const rc = g.rect;
+      if (g.tag ?? false) {
+        const anchor = g.anchor!;
+        // Leader from the badge's nearest edge to the line, ending in a dot on
+        // the line itself, so it is clear which of several lines is meant.
+        const ex = clampf(anchor.x, rc.x + 6, rc.x + rc.w - 6);
+        const ey = clampf(anchor.y, rc.y + 4, rc.y + rc.h - 4);
+        const col = g.rows[0].style === "badge" ? Config.C_DANGER : Config.C_INK_SOFT;
+        line(c, ex, ey, anchor.x, anchor.y, col, 2.0);
+        circle(c, anchor.x, anchor.y, 4.0, col);
+        circle(c, anchor.x, anchor.y, 1.8, Config.C_STAMP);
+      } else if (g.center !== undefined && !g.key.startsWith("z")) {
+        // Label pushed away from its piece: a thin leader shows what it belongs to.
+        const cc = g.center;
+        const nx = clampf(cc.x, rc.x, rc.x + rc.w);
+        const ny = clampf(cc.y, rc.y, rc.y + rc.h);
+        const dist = Math.hypot(nx - cc.x, ny - cc.y);
+        const r = g.r ?? 0;
+        if (dist > r + 16.0) {
+          const fx = cc.x + ((nx - cc.x) / dist) * (r - 2.0);
+          const fy = cc.y + ((ny - cc.y) / dist) * (r - 2.0);
+          line(c, fx, fy, nx, ny, withAlpha(Config.C_INK_SOFT, 0.7), 1.0);
+        }
+      }
+      let y = rc.y;
+      const side = g.side;
+      for (let k = 0; k < g.rows.length; k++) {
+        const s = g.sizes[k];
+        let x: number;
+        if (side === "left" || side.endsWith("Left") || side.endsWith("L")) x = rc.x + rc.w - s.w;
+        else if (side === "right" || side.endsWith("Right") || side.endsWith("R")) x = rc.x;
+        else x = rc.x + (rc.w - s.w) / 2.0;
+        this._drawRow(c, g.rows[k], x, y, s.w, s.h);
+        y += s.h + ROW_GAP;
+      }
+    }
+  }
+
+  private _drawRow(c: Ctx, row: Row, x: number, y: number, w: number, h: number): void {
+    const style = row.style;
+    const f = rowFont(style);
+    let textCol: ColorLike = Config.C_INK;
+    switch (style) {
+      case "badge":
+        styleBox(c, x, y + 2, w, h - 2, BOXES.badge_side);
+        styleBox(c, x, y, w, h - 2, BOXES.badge);
+        text(c, f, x + 8, y + (h - 2) / 2 + 4.6, row.text, "#fff6ea");
+        return;
+      case "ghost":
+      case "ghost_sub": {
+        styleBox(c, x, y, w, h, BOXES.ghost);
+        const dash = rgba(0.48, 0.35, 0.23, 0.8);
+        const cs = [
+          [x, y],
+          [x + w, y],
+          [x + w, y + h],
+          [x, y + h],
+        ];
+        for (let i = 0; i < 4; i++) {
+          const [ax, ay] = cs[i];
+          const [bx, by] = cs[(i + 1) % 4];
+          dashedLine(c, ax, ay, bx, by, dash, 1.0, 3.0);
+        }
+        textCol = style === "ghost" ? Config.C_INK : Config.C_INK_SOFT;
+        break;
+      }
+      case "zone":
+        textOutline(c, f, x + 3, y + 11, row.text, 4, withAlpha(Config.C_LAND, 0.9));
+        text(c, f, x + 3, y + 11, row.text, Config.C_INK_SOFT);
+        return;
+      case "sub":
+        styleBox(c, x, y, w, h, BOXES.plate);
+        textCol = Config.C_INK_SOFT;
+        break;
+      case "num":
+        styleBox(c, x, y, w, h, BOXES.plate);
+        textCol = row.col ?? Config.C_INK;
+        break;
+      default:
+        styleBox(c, x, y, w, h, BOXES.plate);
+    }
+    text(c, f, x + 7, y + h / 2 + 4.4, row.text, textCol);
+  }
+}
+
+/** For the page: the css of Godot's default clear colour Color(0.86, 0.9, 0.92). */
+export const CLEAR_COLOR = css(rgba(0.86, 0.9, 0.92));

@@ -168,8 +168,7 @@ function dayEndSim(day: number, share: number): Sim {
 describe("run_tests.gd part 2", () => {
   // Play-testing: two parks fed Hamburg and Hannover over the same corner and
   // it was unclear which line was full. Lines on a shared stretch must not lie
-  // on top of each other. (Entirely WorldView, see the list at the end.)
-  it.todo("test lines sharing a stretch are drawn side by side");
+  // on top of each other. (Entirely WorldView: ported in map.test.ts.)
 
   it("test storage joins a park cluster for free and undo removes the links", () => {
     // storage next to parks joins the cluster
@@ -556,12 +555,14 @@ describe("run_tests.gd part 2", () => {
   // Play-testing: a line from a park in the north-west and one from Rhein-Ruhr
   // in the south-west merged toward Hannover and crossed in an X. The line that
   // comes from above must stay above, whatever the line ids are, also when it
-  // goes on past the city, and both fan into the city. (Entirely WorldView.)
-  it.todo("test lines merging from opposite sides do not cross");
+  // goes on past the city, and both fan into the city. (Entirely WorldView:
+  // ported in map.test.ts.)
 
   // Play-testing: nobody could tell day from night, because the scenery ran its
   // own clock. Now it follows the game hour, but eases over a few seconds.
-  // (Entirely Background/WorldView.)
+  // (Entirely Background/WorldView; game_daylight, rotor_speed and the
+  // WorldView half are ported in map.test.ts as "test board light follows
+  // the game clock smoothly".)
   it.todo("test background follows the game clock smoothly");
 
   // Play-testing: the browser build ground to a halt around the end of day 2.
@@ -572,18 +573,17 @@ describe("run_tests.gd part 2", () => {
     // long run: line paths are rebuilt only when the lines change
     const s = _grownSim(4, () => {});
     check(s.day() >= 4 && s.lines.size >= 20, `the grid grew (day ${s.day()}, ${s.lines.size} lines)`);
-    // A line taken away is gone from the drawing in the next frame (view check deferred).
+    // A line taken away is gone from the drawing in the next frame (view part: map.test.ts).
     const someId = [...s.lines.keys()].filter((id) => !s.lines.get(id)!.auto && !s.lines.get(id)!.prebuilt)[0];
     s.removeLine(someId);
   }, 60000);
 
-  // Entirely WorldView label layout.
-  it.todo("test label layout only checks nearby pieces");
+  // Entirely WorldView label layout: ported in map.test.ts.
 
   // A 60 s gap (browser tab in the background) at 2x used to be 19 game
   // hours in one frame: hundreds of flow solves at once and a skipped day.
-  // Entirely Main.sim_hours_for_frame and WorldView.
-  it.todo("test slow frames neither skip game time nor layout every frame");
+  // Entirely Main.sim_hours_for_frame and WorldView: ported in map.test.ts
+  // (sim_hours_for_frame is simHoursForFrame in src/map/demo.ts).
 
   // --- Öko-Korridor and achievements ---------------------------------------------
 
@@ -794,8 +794,7 @@ describe("run_tests.gd part 2", () => {
     }
   });
 
-  // Entirely WorldView.load_color.
-  it.todo("test line colour follows load");
+  // Entirely WorldView.load_color: ported in map.test.ts.
 
   it("test plants show where their power goes", () => {
     // play-test 2: a plant shows where its power goes
@@ -879,7 +878,7 @@ describe("run_tests.gd part 2", () => {
     near(imp.stored, Config.IMPORT_DAY_GWH, "full again after midnight");
   });
 
-  // Only the simulation part here; every signature check is WorldView.
+  // Only the simulation part here; the signature checks are in map.test.ts.
   it("test map redraws when the grid changes", () => {
     // map layers: the grid redraws after every change
     const s = new Sim();
@@ -893,36 +892,12 @@ describe("run_tests.gd part 2", () => {
   });
 });
 
-// Deferred to the map/UI milestone:
-// - run_tests.gd:789  lines sharing a stretch: every line has a straight piece at x=200 (WorldView.drawn_paths)
-// - run_tests.gd:790  lines sharing a stretch: three distinct tracks LINE_GAP apart (WorldView)
-// - run_tests.gd:792  lines sharing a stretch: the part only l2 uses is not shifted (WorldView)
-// - run_tests.gd:799  lines sharing a stretch: a single line stays where it is (WorldView)
-// - run_tests.gd:1248 lines merging: line from the north runs above (WorldView.drawn_paths, LINE_GAP)
-// - run_tests.gd:1249 lines merging: the two lines do not cross (WorldView, needs _paths_cross)
-// - run_tests.gd:1250 lines merging: the ending line fans into the city centre (WorldView)
-// - run_tests.gd:1252 lines merging: same order when drawn again (WorldView)
-// - run_tests.gd:1259-1265 background: Background.game_daylight at noon/midnight/23:00/18:00/dawn, rotor_speed calm and rising
-// - run_tests.gd:1274 background: Background/WorldView show a new game's own hour at once (daylight())
-// - run_tests.gd:1278 background: no jump to night after the clock jumps to midnight
-// - run_tests.gd:1281 background: night after ten seconds of eased frames
-// - run_tests.gd:1360 long run: every line has a drawn path (WorldView._ensure_paths)
-// - run_tests.gd:1362 long run: paths rebuilt at most once per line change (CountingView.computes)
-// - run_tests.gd:1367 long run: a removed line is not drawn any more (WorldView)
-// - run_tests.gd:1379 label layout: most labels still placed (WorldView._make_layout, show_all_numbers)
-// - run_tests.gd:1381 label layout: a spot is checked against nearby pieces only (CountingView._hard_hit)
-// - run_tests.gd:1384 label layout: labels do not overlap
-// - run_tests.gd:1388 label layout: a label does not cover a node (WorldView.node_extent)
-// - run_tests.gd:1396 slow frames: a 60 s frame advances bounded game hours (Main.sim_hours_for_frame)
-// - run_tests.gd:1397 slow frames: a normal frame keeps the normal speed (Main.sim_hours_for_frame)
-// - run_tests.gd:1402 slow frames: no day skipped after a long gap (sim advanced by Main.sim_hours_for_frame)
-// - run_tests.gd:1415 slow frames: labels laid out at most every LAYOUT_MIN_FRAMES slow frames (WorldView.layout_due)
-// - run_tests.gd:1417 slow frames: a visible change lays out at once (WorldView.layout_due)
+// Deferred to the map/UI milestone (the WorldView checks are ported in map.test.ts):
+// - run_tests.gd:1274 background: Background shows a new game's own hour at once (daylight(); the WorldView half is in map.test.ts)
+// - run_tests.gd:1278 background: Background: no jump to night after the clock jumps to midnight (WorldView half in map.test.ts)
+// - run_tests.gd:1281 background: Background: night after ten seconds of eased frames (WorldView half in map.test.ts)
 // - run_tests.gd:1440 eco corridor: the dialog says why ("Zu viel CO₂", Hud.eco_summary)
 // - run_tests.gd:1454 eco corridor: dialog line names the share and "Ab Tag 2" on day 1 (Hud.eco_summary)
 // - run_tests.gd:1536-1539 long words: Hud.fit_font_size shrinks a long word, keeps short words, never below the minimum
 // - run_tests.gd:1554-1567 stats: StatsPanel.place_name, busiest_lines (order, full small line), curtailed_parks, week_rows
 // - run_tests.gd:1626-1630 wind forecast: Hud.wind_forecast ("flaut ab", "frischt auf", "bleibt") and Hud.wind_level words and colours
-// - run_tests.gd:1656-1660 line colour: WorldView.load_color green/amber/red and redder as it fills
-// - run_tests.gd:1747 map redraws: WorldView.net_signature is built without a failed format
-// - run_tests.gd:1762 map redraws: build, undo, hover node, show all numbers and hover upgrade each give a new net_signature

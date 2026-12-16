@@ -1,0 +1,14 @@
+/* Bundled fonts (SIL OFL 1.1, see public/fonts/OFL-*.txt): variable fonts, so
+   every weight the Godot version used is available offline. */
+@font-face {
+  font-family: "Nunito";
+  src: url("/fonts/Nunito.ttf") format("truetype");
+  font-weight: 200 1000;
+  font-display: block;
+}
+@font-face {
+  font-family: "Fraunces";
+  src: url("/fonts/Fraunces.ttf") format("truetype");
+  font-weight: 100 900;
+  font-display: block;
+}

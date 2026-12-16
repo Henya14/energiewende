@@ -350,11 +350,9 @@ describe("run_tests.gd part 1", () => {
     near(c.produced, 2.0, "plant output");
   });
 
-  // Entirely WorldView (halo_radius): see the deferred list at the end.
-  it.todo("test places keep a minimum distance");
-
-  // Entirely WorldView (label layout): see the deferred list at the end.
-  it.todo("test labels never overlap in the dense numbers view");
+  // Entirely WorldView (halo_radius): ported in map.test.ts.
+  // Entirely WorldView (label layout): test labels never overlap in the dense
+  // numbers view, ported in map.test.ts.
 
   // Entirely Selection (ui/selection.gd): see the deferred list at the end.
   it.todo("test select mode picks and clears");
@@ -591,15 +589,8 @@ describe("run_tests.gd part 1", () => {
 });
 
 // Deferred to the map/UI milestone:
-// - test_places_keep_a_minimum_distance (run_tests.gd 450-466, whole test): for
-//   every pair of Geo.PLACES, distance >= WorldView.halo_radius(a) +
-//   halo_radius(b) + 4 px, so the supply rings of neighbours never overlap
-//   (line 465).
-// - test_labels_never_overlap_in_the_dense_numbers_view (469-491, whole test):
-//   WorldView._make_layout with show_all_numbers on and the wind zones shown
-//   after 70 h of seed 5: most labels placed (481), each label on the BOARD
-//   (484), off the BALANCE bar (485), no two labels overlap (487), no label
-//   covers a piece within node_extent (490).
+// (test_places_keep_a_minimum_distance and
+// test_labels_never_overlap_in_the_dense_numbers_view: ported in map.test.ts.)
 // - test_select_mode_picks_and_clears (493-506, whole test, ui/selection.gd):
 //   starts in select mode (496), card explains select mode (497), clicked node
 //   on the card (499), clicked line replaces the node (501), empty map clears
