@@ -215,6 +215,8 @@ describe("render scheduling", () => {
     g.startGame(Config.Mode.TOKENS, 1);
     expect(r.due(g, 1001)).toBe(true);
     g.selectSpeed(3);
+    // The first tick turns the start messages (weather report) into toasts.
+    g.tick(0.016);
     expect(r.due(g, 1002)).toBe(true);
     // The clock moves every tick: throttled.
     g.tick(0.016);

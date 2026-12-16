@@ -139,6 +139,11 @@ export function LeftPanel({ game }: { game: GameApi }) {
       <div class="lp-weather" data-tip={T.TIP_WEATHER}>
         {`Sonne ${roundi(sun * 100)} %  ·  ${windForecast(wind, later)}`}
       </div>
+      {sim !== null && sim.lullText() !== "" && (
+        <div class="lull" data-tip={T.TIP_LULL}>
+          {sim.lullText()}
+        </div>
+      )}
       <div class="lp-speed">
         {T.SPEED_LABELS.map((label, i) => (
           <button key={label} class={game.speed === i ? "btn on" : "btn"} data-tip={T.SPEED_TIPS[i]} onClick={() => game.selectSpeed(i)}>

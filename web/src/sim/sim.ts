@@ -333,6 +333,10 @@ export class Sim {
     }
     const text = Rules.startEvent(this);
     if (text !== "") this.events.push({ text, pos: null });
+    if (!this.classicRules) {
+      this.lullFrom = (Config.LULL_DAY - 1) * 24.0 + Config.LULL_FROM_HOUR;
+      this.events.push({ text: `Wetterbericht: Ab Tag ${Config.LULL_DAY}, ${Config.LULL_FROM_HOUR} Uhr kommt eine Dunkelflaute, ${Config.LULL_HOURS} Stunden kaum Wind und Sonne. Speicher und Reserven einplanen!`, pos: null });
+    }
   }
 
   /** GWh a border point takes abroad per day (country balance). */
@@ -434,7 +438,23 @@ export class Sim {
   }
 
   sun(): number {
-    return Sim.sunAt(this.hourOfDay());
+    return Sim.sunAt(this.hourOfDay()) * (this.inLull(this.hourTotal) ? Config.LULL_SUN : 1.0);
+  }
+
+  /** Game hour the Dunkelflaute starts (-1: none, the Godot rules). */
+  lullFrom = -1.0;
+
+  inLull(h: number): boolean {
+    return this.lullFrom >= 0.0 && h >= this.lullFrom && h < this.lullFrom + Config.LULL_HOURS;
+  }
+
+  /** "Dunkelflaute noch 12 h", "Dunkelflaute in 5 h" (a day ahead), or "". */
+  lullText(): string {
+    if (this.lullFrom < 0.0) return "";
+    const h = this.hourTotal;
+    if (this.inLull(h)) return `Dunkelflaute noch ${ceili(this.lullFrom + Config.LULL_HOURS - h)} h`;
+    if (h < this.lullFrom && this.lullFrom - h <= 24.0) return `Dunkelflaute in ${ceili(this.lullFrom - h)} h`;
+    return "";
   }
 
   /** 0 at noon, 1 deep in the night. For the night tint. */
@@ -451,7 +471,8 @@ export class Sim {
    * the forecast. */
   windAt(h: number): number {
     const v = this.noise.getNoise1d(h);
-    return clampf(0.5 + v * Config.WIND_SWING, Config.WIND_MIN, Config.WIND_MAX);
+    const w = clampf(0.5 + v * Config.WIND_SWING, Config.WIND_MIN, Config.WIND_MAX);
+    return this.inLull(h) ? w * Config.LULL_WIND : w;
   }
 
   static housingCurve(h: number): number {
@@ -477,7 +498,11 @@ export class Sim {
 
   _step(dt: number): void {
     const dayBefore = this.day();
+    const lullBefore = this.inLull(this.hourTotal);
     this.hourTotal += dt;
+    const lullNow = this.inLull(this.hourTotal);
+    if (lullNow && !lullBefore) this.events.push({ text: `Dunkelflaute: ${Config.LULL_HOURS} Stunden kaum Wind und Sonne`, pos: null });
+    if (!lullNow && lullBefore) this.events.push({ text: "Die Dunkelflaute ist vorbei: Wind und Sonne kommen zurück", pos: null });
     this.solve(dt);
     if (this.state !== "running") return;
     if (this.hourTotal >= this.nextSpawnAt && this.spawnPool.length > 0) this._spawnNext();
@@ -491,7 +516,7 @@ export class Sim {
 
   _updatePowerValues(): void {
     const h = this.hourOfDay();
-    const s = Sim.sunAt(h);
+    const s = this.sun();
     const w = this.wind();
     const g = this.growth();
     for (const n of this.nodes.values()) {
@@ -936,6 +961,9 @@ export class Sim {
       }
     }
     for (const e of Rules.dayEvents(this, finishedDay, this.nodes.values())) this.events.push(e);
+    if (this.lullFrom >= 0.0 && finishedDay + 1 === Config.LULL_DAY) {
+      this.events.push({ text: `Morgen ab ${Config.LULL_FROM_HOUR} Uhr Dunkelflaute: Speicher voll machen, Reserven bereithalten`, pos: null });
+    }
     this.ecoShare = this.dayGreenShare();
     this.ecoCo2 = this.dayCo2 / maxf(this.co2Budget / Config.DAYS_TO_WIN, 0.001);
     this.ecoTier = finishedDay >= Config.ECO_FROM_DAY ? Sim.ecoTierFor(this.ecoShare, this.ecoCo2) : EcoTier.NORMAL;

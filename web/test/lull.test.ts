@@ -1,0 +1,67 @@
+// Play-test 4: a Dunkelflaute as a curve ball, but planned, not luck: always
+// day 5 from 6:00 for 36 h, told at the start and the evening before.
+import { describe, expect, it } from "vitest";
+import * as Config from "../src/sim/config";
+import { Sim } from "../src/sim/sim";
+
+const FROM = (Config.LULL_DAY - 1) * 24 + Config.LULL_FROM_HOUR;
+
+function game(classic = false, seed = 3): Sim {
+  const s = new Sim();
+  s.classicRules = classic;
+  s.start(Config.Mode.TOKENS, seed);
+  return s;
+}
+
+describe("Dunkelflaute", () => {
+  it("is the same for every seed and told at the start", () => {
+    for (const seed of [1, 2, 9]) {
+      const s = game(false, seed);
+      expect(s.lullFrom).toBe(FROM);
+      expect(s.events.some((e) => e.text.startsWith(`Wetterbericht: Ab Tag ${Config.LULL_DAY}`))).toBe(true);
+    }
+  });
+
+  it("wind and sun drop to their shares, only inside the 36 hours", () => {
+    const s = game();
+    const calm = game(true); // same seed, no Dunkelflaute: the plain weather
+    for (const h of [FROM - 1, FROM, FROM + 20, FROM + Config.LULL_HOURS - 0.5, FROM + Config.LULL_HOURS]) {
+      const inside = h >= FROM && h < FROM + Config.LULL_HOURS;
+      expect(s.windAt(h)).toBeCloseTo(calm.windAt(h) * (inside ? Config.LULL_WIND : 1), 12);
+    }
+    s.hourTotal = FROM + 6; // 12:00 on day 5
+    calm.hourTotal = FROM + 6;
+    expect(s.sun()).toBeCloseTo(calm.sun() * Config.LULL_SUN, 12);
+    expect(s.lullText()).toBe(`Dunkelflaute noch ${Config.LULL_HOURS - 6} h`);
+  });
+
+  it("the evening before and at its ends the game says so", () => {
+    const s = game();
+    for (const n of s.nodes.values()) n.pressure = 0;
+    s.hourTotal = FROM - 7; // 23:00 the day before
+    s.events.length = 0;
+    // Lose no game here: only the messages matter.
+    s._lose = () => {};
+    s.advance(1.5);
+    expect(s.events.map((e) => e.text).some((t) => t.startsWith("Morgen ab 6 Uhr Dunkelflaute"))).toBe(true);
+    expect(s.lullText()).toMatch(/^Dunkelflaute in \d+ h$/);
+    if (s.state === "upgrade") s.chooseUpgrade(0, 0); // the evening card at midnight
+    s.events.length = 0;
+    s.advance(7);
+    expect(s.events.map((e) => e.text)).toContain(`Dunkelflaute: ${Config.LULL_HOURS} Stunden kaum Wind und Sonne`);
+    s.events.length = 0;
+    for (let i = 0; i < Config.LULL_HOURS; i++) {
+      s.advance(1.0);
+      if (s.state === "upgrade") s.chooseUpgrade(0, 0); // midnight in between
+    }
+    expect(s.events.map((e) => e.text)).toContain("Die Dunkelflaute ist vorbei: Wind und Sonne kommen zurück");
+    expect(s.lullText()).toBe("");
+  });
+
+  it("the Godot rules have none (golden traces)", () => {
+    const s = game(true);
+    expect(s.lullFrom).toBe(-1);
+    expect(s.inLull(FROM + 1)).toBe(false);
+    expect(s.lullText()).toBe("");
+  });
+});

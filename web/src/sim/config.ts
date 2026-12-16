@@ -103,6 +103,15 @@ export const WIND_SWING = 0.65;
 export const WIND_MIN = 0.15;
 export const WIND_MAX = 0.95;
 export const WIND_FORECAST_HOURS = 6.0;
+/** Play-test 4: "mehr Curve Balls", but "mehr Strategie als Glück". Once a
+ * game, always at the same time and told from the start: a Dunkelflaute
+ * (cold, still and grey) from day 5, 6:00 for 36 hours. Wind and sun drop to
+ * these shares; Speicher, imports and the fossil plants have to carry it. */
+export const LULL_DAY = 5;
+export const LULL_FROM_HOUR = 6.0;
+export const LULL_HOURS = 36.0;
+export const LULL_WIND = 0.2;
+export const LULL_SUN = 0.35;
 /** Play-test 2: 1.5 GW per roof package felt like half a town. Now 0.75 GW. */
 export const BUERGER_PV_RATED = 0.75;
 

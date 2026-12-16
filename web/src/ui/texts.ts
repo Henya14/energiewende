@@ -2,6 +2,9 @@
 // _build_left, menu.gd _build_top_bar). The tooltip box wraps by itself.
 import * as Config from "../sim/config";
 
+/** Play-test 4: the announced Dunkelflaute. */
+export const TIP_LULL = `Dunkelflaute: ${Config.LULL_HOURS} Stunden kaum Wind (${Math.round(Config.LULL_WIND * 100)} %) und wenig Sonne (${Math.round(Config.LULL_SUN * 100)} %). Vorher Speicher füllen; Import, Kohle und Gas müssen tragen.`;
+
 /** The trade button next to the build tools (play-test 4). */
 export const TRADE_LABEL = `Tausch ${Config.TRADE_SMALL_FOR_BIG}→1`;
 export const TRADE_TIP = `Tauschen: ${Config.TRADE_SMALL_FOR_BIG} kleine Trassen aus dem Vorrat gegen 1 HGÜ-Trasse. Mit Z zurücknehmen.`;

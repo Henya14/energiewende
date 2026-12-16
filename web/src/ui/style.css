@@ -371,6 +371,12 @@ h4 {
   min-height: 24px;
   padding: 2px 10px;
 }
+/* The announced Dunkelflaute in the weather (left panel, phone header). */
+.lull {
+  font-size: 12px;
+  font-weight: 800;
+  color: var(--danger);
+}
 /* --- Balance bar ---------------------------------------------------------- */
 .bbar {
   position: relative;
