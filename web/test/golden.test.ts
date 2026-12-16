@@ -42,7 +42,7 @@ function snapshot(sim: Sim): Json {
   const lines: Json[] = [];
   for (const l of sim.lines.values()) lines.push([l.id, l.a, l.b, l.size, l.capacity, l.flow, l.auto, l.lengthPx]);
   return {
-    hour_total: sim.hourTotal, day: sim.day(), state: sim.state, money: sim.money,
+    hour_total: sim.hourTotal, day: sim.day(), state: sim.state,
     inventory: sortedInventory(sim.inventory as Record<string, number>), co2_used: sim.co2Used, wind: sim.wind(), sun: sim.sun(),
     totals: [sim.totalDelivered, sim.totalGreen, sim.totalCoal, sim.totalUnserved, sim.totalCurtailed],
     now: [sim.nowGreen, sim.nowStorage, sim.nowImport, sim.nowCoal, sim.nowDemand, sim.nowUnserved, sim.nowCurtailed, sim.nowCoalReserve],
@@ -67,7 +67,7 @@ function lineBetween(sim: Sim, a: number, b: number): number {
 }
 
 const RESULT_KEYS: [string, string][] = [
-  ["ok", "ok"], ["reason", "reason"], ["cost", "cost"], ["uses_token", "usesToken"], ["refund", "refund"],
+  ["ok", "ok"], ["reason", "reason"], ["uses_token", "usesToken"],
   ["node_id", "nodeId"], ["line_id", "lineId"], ["km", "km"], ["capacity", "capacity"],
 ];
 
@@ -235,10 +235,32 @@ export function firstDiff(want: Json, got: Json, path: string): string {
   return want === got ? "" : `${path}: Godot ${JSON.stringify(want)}, TS ${JSON.stringify(got)}`;
 }
 
+/** Money mode (B) is gone from the TS sim. The Godot traces still carry its
+ * fields; in token mode they are always 0, so they are dropped before comparing. */
+const GODOT_ONLY = new Set(["money", "cost", "refund"]);
+
+function withoutGodotOnly(j: Json): Json {
+  if (Array.isArray(j)) return j.map(withoutGodotOnly);
+  if (j !== null && typeof j === "object") {
+    const out: { [k: string]: Json } = {};
+    for (const [k, v] of Object.entries(j)) {
+      if (GODOT_ONLY.has(k)) {
+        // Proof that dropping it loses nothing: token mode never pays money.
+        if (v !== 0) throw new Error(`Godot trace has ${k} = ${JSON.stringify(v)} in token mode`);
+        continue;
+      }
+      out[k] = withoutGodotOnly(v);
+    }
+    return out;
+  }
+  return j;
+}
+
 describe("golden master: the TS sim plays exactly like the Godot sim", () => {
   for (const file of Object.keys(TRACES).sort()) {
     it(file, () => {
-      const trace = TRACES[file];
+      const raw = TRACES[file];
+      const trace = { ...raw, hours: withoutGodotOnly(raw.hours), results: withoutGodotOnly(raw.results), end: withoutGodotOnly(raw.end) };
       const got = run(trace.scenario);
       // Results and events first: a wrong refusal explains every later hour.
       expect(firstDiff(trace.results, got.results as Json, "results")).toBe("");

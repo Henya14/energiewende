@@ -25,8 +25,6 @@ export class PowerNode {
   /** Unserved pressure 0..1. At 1 the area has a blackout: game over. */
   pressure = 0.0;
   spawnedAt = 0.0;
-  /** What the player paid in money mode (for the refund). */
-  paid = 0.0;
   /** Built by the player (only matters for coal: no Strukturhilfe on shutdown). */
   built = false;
   /** Power in GW; 0 means the default for the kind (Config.RATED). */

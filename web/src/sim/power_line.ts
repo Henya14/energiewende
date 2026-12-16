@@ -19,9 +19,7 @@ export class PowerLine {
   prebuilt = false;
   /** Free link between two close parks; goes away with its park. */
   auto = false;
-  /** What the player paid in money mode (for the refund). */
-  paid = 0.0;
-  /** Gives a line token back when demolished (if nothing was paid). False for
+  /** Gives a line token back when demolished. False for
    * the second half of a line split by an Umspannwerk: the line was one token. */
   refundToken = true;
 

@@ -99,7 +99,6 @@ function board(s: Sim): string {
     nodes: [...s.nodes.values()].map((n) => [n.id, n.kind, n.pos.x, n.pos.y, n.rooftopPv]),
     lines: [...s.lines.values()].map((l) => [l.id, l.a, l.b, l.size, l.capacity]),
     inventory: s.inventory,
-    money: s.money,
     hour: s.hourTotal,
     achieved: s.achieved,
     journal: s.journal.length,
@@ -162,12 +161,12 @@ describe("feedback (feedback_tests.gd)", () => {
 
   it("feedback: what goes to the server", () => {
     const s = new Sim();
-    s.start(Config.Mode.MONEY, 3);
+    s.start(Config.Mode.TOKENS, 3);
     s.hourTotal = 24.0 * 3 + 9.0;
     const p = Feedback.payload("ab".repeat(16), "bug", "  Hamburg ging aus  ", s);
     check(Object.keys(p).length === 6, `only six fields: ${Object.keys(p)}`);
     check(p.text === "Hamburg ging aus", "text trimmed");
-    check(p.day === 4 && p.mode === "B" && p.version === Config.GAME_VERSION, "day, mode, version");
+    check(p.day === 4 && p.mode === "A" && p.version === Config.GAME_VERSION, "day, mode, version");
     const none = Feedback.payload("ab".repeat(16), "idea", "Menü-Idee", null);
     check(none.day === 0 && none.mode === "", "from the start menu: no game facts");
   });
@@ -245,10 +244,10 @@ describe("feedback (feedback_tests.gd)", () => {
   it("the payload carries the game's day and mode", async () => {
     const ff = fakeFetch();
     const g = newGame({ fetch: ff.fetch });
-    g.startGame(Config.Mode.MONEY, 3);
+    g.startGame(Config.Mode.TOKENS, 3);
     const p = g.sendFeedback("balance", "Zu leicht");
     expect(ff.calls[0].body.day).toBe(1);
-    expect(ff.calls[0].body.mode).toBe("B");
+    expect(ff.calls[0].body.mode).toBe("A");
     ff.calls[0].resolve({ status: 200 });
     await p;
   });
@@ -385,7 +384,7 @@ describe("game flow (main.gd, menu.gd)", () => {
 
   it("shutting down an old coal plant asks first: no changes nothing, yes shuts it down", () => {
     const g = newGame();
-    g.startGame(Config.Mode.MONEY, 5);
+    g.startGame(Config.Mode.TOKENS, 5);
     const s = g.sim!;
     const id = nodeNamed(s, "Lausitz");
     const pos = s.nodes.get(id)!.pos;
@@ -395,7 +394,7 @@ describe("game flow (main.gd, menu.gd)", () => {
     expect(g.overlay).toEqual({
       kind: "confirm",
       title: "Lausitz abschalten?",
-      body: "Das Kraftwerk geht für immer vom Netz, seine Trassen kommen zurück in den Vorrat. Als Strukturhilfe bekommst du +2 kleine Trassen und +1 Windpark und 40 Mio €.\n\nReicht die Versorgung ohne die Kohle?",
+      body: "Das Kraftwerk geht für immer vom Netz, seine Trassen kommen zurück in den Vorrat. Als Strukturhilfe bekommst du +2 kleine Trassen und +1 Windpark.\n\nReicht die Versorgung ohne die Kohle?",
     });
     // Time stands still while the question is open, and the map takes no input.
     g.tick(0.1);
@@ -415,12 +414,10 @@ describe("game flow (main.gd, menu.gd)", () => {
     expect(snapshot(s)).toBe(before);
 
     const smallBefore = s.inventory.line_small;
-    const moneyBefore = s.money;
     g.pointerDown(pos, 2);
     g.confirm(true);
     expect(s.nodes.has(id)).toBe(false);
     expect(s.inventory.line_small).toBe(smallBefore + 2);
-    expect(s.money).toBe(moneyBefore + Config.COAL_SHUTDOWN_MONEY);
     expect(s.achieved).toContain("coal_off");
     g.confirm(true); // a second click finds no question
     expect(s.inventory.line_small).toBe(smallBefore + 2);
@@ -489,16 +486,31 @@ describe("game flow (main.gd, menu.gd)", () => {
     expect(g.key("q")).toBe(false);
   });
 
+  it("the shutdown question names this country's reward (Polen: double)", () => {
+    const g = newGame();
+    g.startGame(Config.Mode.TOKENS, 5, "pl");
+    const s = g.sim!;
+    const coal = [...s.nodes.values()].find((n) => n.kind === Config.Kind.COAL && !n.built)!;
+    g.pointerDown(coal.pos, 2);
+    expect(g.overlay.kind).toBe("confirm");
+    expect((g.overlay as { body: string }).body).toContain("+4 kleine Trassen und +2 Windparks.");
+    const smallBefore = s.inventory.line_small;
+    const windBefore = s.inventory.wind;
+    g.confirm(true);
+    expect(s.inventory.wind).toBe(windBefore + 2);
+    expect(s.inventory.line_small).toBeGreaterThanOrEqual(smallBefore + 4);
+  });
+
   it("the end screen shows the stats text", () => {
     const g = newGame();
-    g.startGame(Config.Mode.MONEY, 5);
+    g.startGame(Config.Mode.TOKENS, 5);
     const s = g.sim!;
     s.state = "lost";
     s.endReason = "Blackout in Hamburg";
     g.tick(0.016);
     expect(g.overlay).toMatchObject({ kind: "end", won: false, reason: "Blackout in Hamburg", stats: statsText(s) });
     expect(statsText(s)).toBe(
-      `Erreicht: Tag 1\nÖkostrom-Anteil: 0 %\nCO₂-Budget verbraucht: 0 %\nAbgeregelter Ökostrom: 0 GWh\nNicht gelieferter Strom: 0 GWh\nErfolge: 0 von ${Config.ACHIEVEMENTS.length}\nBudget am Ende: 170 Mio €`,
+      `Erreicht: Tag 1\nÖkostrom-Anteil: 0 %\nCO₂-Budget verbraucht: 0 %\nAbgeregelter Ökostrom: 0 GWh\nNicht gelieferter Strom: 0 GWh\nErfolge: 0 von ${Config.ACHIEVEMENTS.length}`,
     );
     // Feedback from the end screen comes back to it.
     g.showOverlay({ kind: "feedback", back: "end" });

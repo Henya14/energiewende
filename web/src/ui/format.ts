@@ -28,40 +28,18 @@ export function pct(share: number): string {
   return `${roundi(share * 100)} %`;
 }
 
-/** Money mode: delivered power pays, coal costs fuel (Mio € per game hour). */
-export function moneyRate(sim: Sim): number {
-  const delivered = sim.nowDemand - sim.nowUnserved;
-  return delivered * Config.REVENUE_PER_GWH - sim.nowCoal * Config.COAL_FUEL_PER_GWH;
-}
-
-/** "+0.25" like "%+.2f". */
-export function signed(x: number, digits: number): string {
-  const s = formatFixed(x, digits);
-  return s.startsWith("-") ? s : `+${s}`;
-}
-
-export function moneyText(sim: Sim): [string, string] {
-  return [`${formatFixed(sim.money, 0)} Mio €`, `Bilanz: ${signed(moneyRate(sim), 2)} Mio € pro Stunde`];
-}
-
 export interface ToolStock {
   /** -1: the tool has no stock (select, demolish). */
   count: number;
-  /** Money mode, none left: the price instead of the count. */
-  price: string;
-  /** Nothing left and no price: the name is greyed out. */
+  /** Nothing left: the name is greyed out. */
   empty: boolean;
 }
 
-/** hud.gd refresh: stock coins or price of one tool. */
+/** hud.gd refresh: stock coins of one tool. */
 export function toolStock(sim: Sim | null, key: string): ToolStock {
-  if (sim === null || key === "") return { count: -1, price: "", empty: false };
+  if (sim === null || key === "") return { count: -1, empty: false };
   const count = sim.inventory[key] ?? 0;
-  let price = "";
-  if (sim.mode === Config.Mode.MONEY && count === 0 && key in Config.PRICE) {
-    price = `${formatFixed(Config.PRICE[key], 0)} Mio${key.startsWith("line") ? " +km" : ""}`;
-  }
-  return { count, price, empty: count === 0 && price === "" };
+  return { count, empty: count === 0 };
 }
 
 // --- Dial colours (hud.gd Dial) ------------------------------------------------------

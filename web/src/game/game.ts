@@ -85,7 +85,6 @@ export function statsText(sim: Sim): string {
     `Abgeregelter Ökostrom: ${roundi(sim.totalCurtailed)} GWh\n` +
     `Nicht gelieferter Strom: ${roundi(sim.totalUnserved)} GWh`;
   t += `\nErfolge: ${sim.achieved.length} von ${Config.ACHIEVEMENTS.length}`;
-  if (sim.mode === Config.Mode.MONEY) t += `\nBudget am Ende: ${formatFixed(sim.money, 0)} Mio €`;
   return t;
 }
 
@@ -835,8 +834,9 @@ export class Game implements GameApi {
       const node = sim.nodes.get(n)!;
       if (node.kind === K.COAL && !node.built) {
         this.pendingCoal = n;
-        let reward = "+2 kleine Trassen und +1 Windpark";
-        if (sim.mode === Config.Mode.MONEY) reward += ` und ${formatFixed(Config.COAL_SHUTDOWN_MONEY, 0)} Mio €`;
+        // The real reward of this country (Polen: double Strukturhilfe).
+        const f = Rules.shutdownRewardFactor(sim);
+        const reward = `+${Config.COAL_SHUTDOWN_REWARD.line_small * f} kleine Trassen und +${Config.COAL_SHUTDOWN_REWARD.wind * f} ${f > 1 ? "Windparks" : "Windpark"}`;
         this._cancelDrag();
         this.overlay = {
           kind: "confirm",

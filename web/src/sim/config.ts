@@ -1,12 +1,14 @@
 // Port of scripts/config.gd.
 // All balance numbers in one place. Units: power in GW, energy in GWh,
-// time in game hours, money in Mio EUR, distances in map pixels.
+// time in game hours, distances in map pixels.
 //
 // Enums are const objects with the same numeric values as in GDScript.
 // Dictionaries keyed by an enum are Records keyed by that number. Field names
 // of the data records are camelCase (double_title -> doubleTitle); the
 // inventory keys ("line_small", ...) are data and stay as they are.
 
+/** MONEY (mode B, budget in Mio €) is gone (Henrik, 2026-12-16): the id stays
+ * only so old saves and highscore entries of that mode are recognised and hidden. */
 export const Mode = { TOKENS: 0, MONEY: 1 } as const;
 export type Mode = (typeof Mode)[keyof typeof Mode];
 
@@ -131,28 +133,13 @@ export const ROUTE_NODE_CLEARANCE = 18.0;
 export const KM_PER_PX = 1.39;
 
 // --- Economy ------------------------------------------------------------
-/** Inventory keys are shared by both modes. In token mode an item can only be
- * built from inventory. In money mode free items are used first, then money. */
+/** Everything is built from the inventory; upgrades and rewards refill it. */
 export const START_INVENTORY_TOKENS: Readonly<Inventory> = {
   line_small: 6, line_big: 2, wind: 3, solar: 2, battery: 1, hub: 2, buerger_pv: 0, coal: 1,
 };
-export const START_INVENTORY_MONEY: Readonly<Inventory> = {
-  line_small: 0, line_big: 0, wind: 0, solar: 0, battery: 0, hub: 0, buerger_pv: 0, coal: 0,
-};
-export const START_MONEY = 170.0;
-export const PRICE: Readonly<Record<string, number>> = {
-  line_small: 3.0, line_big: 9.0, wind: 22.0, solar: 14.0, battery: 28.0, hub: 4.0, coal: 30.0,
-};
-/** Line price per km on top of the base price. */
-export const LINE_PRICE_PER_KM: Readonly<Record<number, number>> = { [LineSize.SMALL]: 0.01, [LineSize.BIG]: 0.025 };
-export const REFUND_SHARE = 0.5;
-/** Revenue per GWh delivered and fuel cost per GWh coal. */
-export const REVENUE_PER_GWH = 0.12;
-export const COAL_FUEL_PER_GWH = 0.05;
 
 /** Reward when the player shuts a coal plant down. */
 export const COAL_SHUTDOWN_REWARD: Readonly<Inventory> = { line_small: 2, wind: 1 };
-export const COAL_SHUTDOWN_MONEY = 40.0;
 
 /** Undo: actions younger than this (game hours) can be taken back, at most
  * UNDO_MAX of them. While paused no time passes, so everything stays undoable. */
@@ -269,8 +256,6 @@ export interface Upgrade {
   solarMult?: number;
   windMult?: number;
   smallBonus?: number;
-  money?: number;
-  moneyOnly?: boolean;
 }
 
 /** Three of these are offered each day. */
@@ -284,7 +269,6 @@ export const UPGRADES: readonly Upgrade[] = [
   { id: "solar_research", title: "Solarforschung", text: "Alle Solarparks +20 %.", solarMult: 0.2 },
   { id: "wind_research", title: "Größere Rotoren", text: "Alle Windparks +15 %.", windMult: 0.15 },
   { id: "cables", title: "Hochtemperaturseile", text: "Kleine Trassen +1 GW Kapazität.", smallBonus: 1.0 },
-  { id: "grant", title: "Förderprogramm", text: "+45 Mio € für den Netzausbau.", money: 45.0, moneyOnly: true },
 ];
 
 // --- Colors: flat map (game look) + wooden board-game pieces (style 6a) ----

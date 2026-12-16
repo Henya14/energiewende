@@ -11,7 +11,7 @@ import { actionSignature } from "../game/game";
 export const SLOW_RENDER_MS = 250;
 
 /** Everything whose change should show in the very next frame. Numbers that
- * move continuously (info body, meters, money) are left out on purpose. */
+ * move continuously (info body, meters) are left out on purpose. */
 export function uiSignature(g: GameApi): string {
   const s = g.sim;
   return [

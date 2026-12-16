@@ -1,12 +1,12 @@
 // The left panel (hud.gd _build_left and refresh): title, mode, day dial and
-// clock, wind strip and forecast, speed buttons, CO₂ and Öko meters, money,
+// clock, wind strip and forecast, speed buttons, CO₂ and Öko meters,
 // the build tools with their stock, and the key hints.
 import * as Config from "../sim/config";
 import type { GameApi } from "../game/api";
 import { TOOLS, toolHelp, undoTip, windForecast, windLevel } from "../game/hud_text";
 import { gameDaylight } from "../map/weather";
 import { roundi } from "../sim/gdmath";
-import { clockText, dayText, dialLook, moneyText, pct, toolStock } from "./format";
+import { clockText, dayText, dialLook, pct, toolStock } from "./format";
 import * as T from "./texts";
 import * as Geo from "../sim/geo";
 
@@ -88,9 +88,8 @@ export function Meter(props: { name: string; share: number; color: string; tip: 
   );
 }
 
-/** A wooden coin and "×n" (hud.gd Chips), or the price in money mode. */
-function Chips({ count, price }: { count: number; price: string }) {
-  if (price !== "") return <span class="chips price">{price}</span>;
+/** A wooden coin and "×n" (hud.gd Chips). */
+function Chips({ count }: { count: number }) {
   if (count < 0) return <span class="chips" />;
   return (
     <span class={count > 0 ? "chips" : "chips zero"}>
@@ -113,7 +112,6 @@ function Chips({ count, price }: { count: number; price: string }) {
 
 export function LeftPanel({ game }: { game: GameApi }) {
   const sim = game.sim;
-  const money = sim !== null && sim.mode === Config.Mode.MONEY;
   const hour = sim !== null ? sim.hourOfDay() : Config.START_HOUR;
   const sun = sim !== null ? sim.sun() : 1.0;
   const wind = sim !== null ? sim.wind() : 0.5;
@@ -121,7 +119,6 @@ export function LeftPanel({ game }: { game: GameApi }) {
   if (sim !== null) for (let i = 0; i < 12; i++) hours.push(sim.windAt(sim.hourTotal + i));
   const later = sim !== null ? sim.windAt(sim.hourTotal + Config.WIND_FORECAST_HOURS) : wind;
   const undoLabel = sim !== null ? game.undoLabel() : "";
-  const [moneyLine, rateLine] = sim !== null && money ? moneyText(sim) : ["", ""];
 
   return (
     <div class="card left-panel">
@@ -152,12 +149,6 @@ export function LeftPanel({ game }: { game: GameApi }) {
       <div style={{ height: 2 }} />
       <Meter name="CO₂" share={sim !== null ? sim.co2Share() : 0} color={Config.C_COAL} tip={T.TIP_CO2} />
       <Meter name="Öko" share={sim !== null ? sim.dayGreenShare() : 0} color={Config.C_GREEN} tip={T.TIP_ECO} corridor />
-      {money && (
-        <div class="lp-money" data-tip={T.TIP_MONEY}>
-          <h3>{moneyLine}</h3>
-          <div>{rateLine}</div>
-        </div>
-      )}
       <div class="lp-build">
         <span class="section-head">BAUEN</span>
         <button class="btn" disabled={undoLabel === ""} data-tip={undoTip(undoLabel)} onClick={() => game.undo()}>
@@ -174,7 +165,7 @@ export function LeftPanel({ game }: { game: GameApi }) {
               onClick={() => game.selectTool(t.id)}>
               <span class="keydot">{t.shortcut}</span>
               <span class="tool-name">{t.label}</span>
-              <Chips count={stock.count} price={stock.price} />
+              <Chips count={stock.count} />
             </button>
           );
         })}
