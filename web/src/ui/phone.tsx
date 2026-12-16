@@ -14,7 +14,7 @@ import { formatFixed, roundi } from "../sim/gdmath";
 import { ToolIcon } from "./card_icon";
 import { clockText, dayText, toolStock } from "./format";
 import { Dial, Meter } from "./left_panel";
-import { InfoCard, StatsPanel } from "./right_column";
+import { InfoCard, StatsPanel, UnseenDot } from "./right_column";
 import * as T from "./texts";
 
 /** Short tool names under the icons (the full name is in the tooltip). */
@@ -121,6 +121,7 @@ function MenuButtons({ game }: { game: GameApi }) {
       </button>
       <button class="btn icon" disabled={!inGame} data-tip={T.TOP_TIPS.menu} aria-label="Menü" onClick={() => game.openMenu()}>
         <MenuIcon />
+        <UnseenDot n={game.unseenAchievements()} />
       </button>
     </div>
   );

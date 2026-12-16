@@ -158,7 +158,7 @@ function MenuSheet({ game, phone, fullscreen }: { game: GameApi; phone: boolean;
       {sim !== null && <Pick title="Weiterspielen" text="Zurück zum Spiel" onClick={() => game.resume()} minHeight={62} />}
       {sim !== null && <Pick title={saveTitle(saved)} text="Sichert den Spielstand (auch automatisch alle 2 s)" onClick={() => setSaved(game.saveNow())} minHeight={62} />}
       {sim !== null && (
-        <Pick title="Erfolge" text={`${sim.achieved.length} von ${Config.ACHIEVEMENTS.length} erreicht`} onClick={() => game.showOverlay({ kind: "achievements", back: "menu" })} minHeight={62} />
+        <Pick title="Erfolge" text={`${sim.achieved.length} von ${Config.ACHIEVEMENTS.length} erreicht${game.unseenAchievements() > 0 ? ` · ${game.unseenAchievements()} neu` : ""}`} onClick={() => game.showOverlay({ kind: "achievements", back: "menu" })} minHeight={62} />
       )}
       <Pick title="Bestenliste" text="Deine besten Spiele mit Punkten" onClick={() => game.showOverlay({ kind: "highscores", back: "menu" })} minHeight={62} />
       <Pick title="Neues Spiel" text="Land wählen und neu anfangen" onClick={() => game.showOverlay({ kind: "start", canContinue: false, saveText: "" })} minHeight={62} />

@@ -20,6 +20,23 @@ export interface Toast {
   age: number;
 }
 
+/** Play-test 4: "Erfolge sollen mehr aufmerksam sein". A reached achievement
+ * comes up as a big medal over the map instead of a toast. */
+export interface Medal {
+  /** Counts up, so a new medal restarts the UI animation. */
+  key: number;
+  /** The achievement's id. */
+  id: string;
+  title: string;
+  /** 1 bronze, 2 silver, 3 gold. */
+  tier: number;
+  reward: string;
+  /** The badge family's icon (BadgeIcon). */
+  icon: string;
+  /** Real seconds since it came up. */
+  age: number;
+}
+
 /** One coloured part of the mix bar in the info card (main.gd _consumer_mix / _line_info). */
 export interface MixPart {
   name: string;
@@ -75,6 +92,10 @@ export interface GameApi {
   /** Speed index into Config.SPEEDS; 0 = paused. */
   readonly speed: number;
   readonly toasts: readonly Toast[];
+  /** The medal on screen now, or null; more wait in line behind it. */
+  readonly medal: Medal | null;
+  /** Achievements reached since the player last looked at the list (menu badge). */
+  unseenAchievements(): number;
   readonly info: Info;
   readonly overlay: Overlay;
   readonly statsOpen: boolean;

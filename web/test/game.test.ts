@@ -7,7 +7,7 @@ import * as Config from "../src/sim/config";
 import { Kind as K } from "../src/sim/config";
 import type { GameDeps, Toast } from "../src/game/api";
 import * as Feedback from "../src/game/feedback";
-import { Game, OTHER_TAB_MESSAGE, SAVE_FAILED_MESSAGE, START_MESSAGE, statsText } from "../src/game/game";
+import { Game, MEDAL_SECONDS, OTHER_TAB_MESSAGE, SAVE_FAILED_MESSAGE, START_MESSAGE, statsText } from "../src/game/game";
 import { Selection } from "../src/game/selection";
 import { SAVE_KEY, loadGame } from "../src/game/storage";
 import { MapView } from "../src/map/map_view";
@@ -499,6 +499,69 @@ describe("game flow (main.gd, menu.gd)", () => {
     g.confirm(true);
     expect(s.inventory.wind).toBe(windBefore + 2);
     expect(s.inventory.line_small).toBeGreaterThanOrEqual(smallBefore + 4);
+  });
+
+  it("a reached achievement is a medal, not a toast; the menu counts it until the list is opened", () => {
+    const g = newGame();
+    g.startGame(Config.Mode.TOKENS, 5);
+    const s = g.sim!;
+    g.toasts.length = 0;
+    expect(s._unlock("solar_2")).toBe(true);
+    g.tick(0.016);
+    expect(g.medal).toMatchObject({ id: "solar_2", tier: 1, title: Sim.achievement("solar_2")!.title, icon: "solar" });
+    expect(g.toasts.some((t) => t.text.startsWith("Erfolg"))).toBe(false);
+    expect(g.unseenAchievements()).toBe(1);
+    // Two at once: the second waits for the first.
+    s._unlock("eco_day");
+    g.tick(0.016);
+    expect(g.medal!.id).toBe("solar_2");
+    expect(g.unseenAchievements()).toBe(2);
+    g.tick(MEDAL_SECONDS);
+    expect(g.medal!.id).toBe("eco_day");
+    // Behind an open sheet it waits.
+    g.openMenu();
+    g.tick(MEDAL_SECONDS * 2);
+    expect(g.medal!.id).toBe("eco_day");
+    expect(g.unseenAchievements()).toBe(2);
+    // Opening the list: seen, the badge goes.
+    g.showOverlay({ kind: "achievements", back: "menu" });
+    expect(g.unseenAchievements()).toBe(0);
+    g.escape();
+    g.escape();
+    expect(g.overlay.kind).toBe("none");
+    g.tick(MEDAL_SECONDS);
+    expect(g.medal).toBe(null);
+  });
+
+  it("undo takes back the medal and the count with the achievement", () => {
+    const g = newGame();
+    g.startGame(Config.Mode.TOKENS, 5);
+    const s = g.sim!;
+    s.inventory.solar = 5;
+    // Two solar parks reach "solar_2" inside the place action.
+    const a = s.place(Config.Kind.SOLAR, Geo.project(11.5, 48.6));
+    const b = s.place(Config.Kind.SOLAR, Geo.project(12.2, 48.4));
+    expect(a.ok && b.ok, `${a.reason} ${b.reason}`).toBe(true);
+    expect(s.achieved).toContain("solar_2");
+    g.tick(0.016);
+    expect(g.medal!.id).toBe("solar_2");
+    expect(g.unseenAchievements()).toBe(1);
+    expect(s.undo().ok).toBe(true);
+    expect(s.achieved).not.toContain("solar_2");
+    g.tick(0.016);
+    expect(g.medal).toBe(null);
+    expect(g.unseenAchievements()).toBe(0);
+  });
+
+  it("a new or loaded game starts without medals", () => {
+    const g = newGame();
+    g.startGame(Config.Mode.TOKENS, 5);
+    g.sim!._unlock("solar_2");
+    g.tick(0.016);
+    expect(g.medal).not.toBe(null);
+    g.startGame(Config.Mode.TOKENS, 6);
+    expect(g.medal).toBe(null);
+    expect(g.unseenAchievements()).toBe(0);
   });
 
   it("the end screen shows the stats text", () => {

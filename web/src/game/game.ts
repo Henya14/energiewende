@@ -18,7 +18,7 @@ import { Sim } from "../sim/sim";
 import type { Vec2 } from "../sim/vec2";
 import { PLACE_KINDS, simHoursForFrame } from "../map/demo";
 import type { MapView } from "../map/map_view";
-import type { FeedbackStatus, GameApi, GameDeps, Info, MixPart, Overlay, SaveResult, Settings, Toast, Tool } from "./api";
+import type { FeedbackStatus, GameApi, GameDeps, Info, Medal, MixPart, Overlay, SaveResult, Settings, Toast, Tool } from "./api";
 import { FeedbackSender, blocker } from "./feedback";
 import { TOOLS, toolHelp } from "./hud_text";
 import { Selection } from "./selection";
@@ -38,6 +38,8 @@ export const TOAST_HOLD_SECONDS = 3.2;
 export const TOAST_FADE_SECONDS = 0.6;
 /** At most this many toasts at once; a new one pushes out the oldest. */
 export const MAX_TOASTS = 3;
+/** A medal (reached achievement) stays this long, real seconds; the UI fades it in its last half second. */
+export const MEDAL_SECONDS = 5.0;
 /** BroadcastChannel name for the save ownership between tabs. */
 export const SAVE_CHANNEL = "energiewende.save";
 
@@ -111,6 +113,11 @@ export class Game implements GameApi {
   /** Index into Config.SPEEDS (0 = pause). */
   speed = 0;
   toasts: Toast[] = [];
+  /** Waiting medals, the first one is on screen. */
+  medals: Medal[] = [];
+  private _nextMedalKey = 1;
+  /** Achievement ids reached since the list was last opened. */
+  private _unseen: string[] = [];
   info: Info = { title: "", body: "", mix: null };
   overlay: Overlay = { kind: "none" };
   statsOpen = false;
@@ -232,6 +239,8 @@ export class Game implements GameApi {
     Geo.setCountry(s.country);
     this.sim = s;
     this.view.sim = s;
+    this.medals = [];
+    this._unseen = [];
     this.overlay = { kind: "none" };
     this._menuPaused = false;
     this._reopenStateOverlay();
@@ -305,6 +314,9 @@ export class Game implements GameApi {
       case "feedback":
         this.fb.reset();
         break;
+      case "achievements":
+        this._unseen = []; // looked at: the menu badge goes
+        break;
     }
     if (this.sim !== null) this._pauseForMenu();
     this.overlay = o;
@@ -371,6 +383,7 @@ export class Game implements GameApi {
   tick(dtSeconds: number): void {
     const dt = Math.max(0, dtSeconds);
     this._ageToasts(dt);
+    this._ageMedals(dt);
     const sim = this.sim;
     if (sim === null) {
       this._changed();
@@ -382,7 +395,8 @@ export class Game implements GameApi {
       sim.advance(simHoursForFrame(dt, Config.SPEEDS[this.speed]));
     }
     for (const e of sim.events) {
-      this.toast(e.text);
+      if (e.achievement !== undefined) this._addMedal(e.achievement);
+      else this.toast(e.text);
       if (e.pos !== null) this.view.addPulse(e.pos);
     }
     sim.events.length = 0;
@@ -444,6 +458,41 @@ export class Game implements GameApi {
     this.toasts.push({ id: this._nextToastId++, text, danger, age: 0 });
     while (this.toasts.length > MAX_TOASTS) this.toasts.shift();
     this._changed();
+  }
+
+  get medal(): Medal | null {
+    return this.medals.length > 0 ? this.medals[0] : null;
+  }
+
+  unseenAchievements(): number {
+    const sim = this.sim;
+    if (sim === null) return 0;
+    return this._unseen.filter((id) => sim.achieved.includes(id)).length;
+  }
+
+  private _addMedal(id: string): void {
+    const a = Sim.achievement(id);
+    if (a === null) return;
+    const family = Config.ACHIEVEMENT_FAMILIES.find((f) => f.id === a.family);
+    this.medals.push({ key: this._nextMedalKey++, id, title: a.title, tier: a.tier, reward: a.reward, icon: family?.icon ?? "eco", age: 0 });
+    if (!this._unseen.includes(id)) this._unseen.push(id);
+    this._changed();
+  }
+
+  /** The first medal ages; one whose achievement was taken back (undo) goes at once. */
+  private _ageMedals(dt: number): void {
+    if (this.medals.length === 0) return;
+    const sim = this.sim;
+    const before = this.medals.length;
+    this.medals = this.medals.filter((m) => sim !== null && sim.achieved.includes(m.id));
+    // Behind an open sheet (the evening card comes with the green-day medal) it
+    // waits, so it is seen once the sheet is gone.
+    if (this.medals.length > 0 && this.overlay.kind === "none") {
+      this.medals[0].age += dt;
+      if (this.medals[0].age >= MEDAL_SECONDS) this.medals = this.medals.slice(1);
+    }
+    // Only a change of the line re-renders; the fade is a CSS animation.
+    if (this.medals.length !== before) this._changed();
   }
 
   private _ageToasts(dt: number): void {

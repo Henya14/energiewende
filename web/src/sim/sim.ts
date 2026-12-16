@@ -46,6 +46,8 @@ export { PowerLine, PowerNode };
 export interface SimEvent {
   text: string;
   pos: Vec2 | null;
+  /** Set when an achievement was reached: its id (the UI shows a medal for it). */
+  achievement?: string;
 }
 
 /** The next area if it is announced already. */
@@ -970,7 +972,7 @@ export class Sim {
     this.co2Budget += a.co2Budget ?? 0.0;
     // The Godot texts stay as they were under classic rules (golden traces).
     const tier = this.classicRules ? "" : ` ${Config.TIER_NAMES[a.tier]}`;
-    this.events.push({ text: `Erfolg: ${a.title}${tier} · ${a.reward}`, pos: null });
+    this.events.push({ text: `Erfolg: ${a.title}${tier} · ${a.reward}`, pos: null, achievement: id });
     return true;
   }
 

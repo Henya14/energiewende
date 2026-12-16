@@ -4,7 +4,9 @@
 // Toasts live here, beside the map: in Godot they covered München and the
 // southern cities.
 import { useEffect, useMemo, useState } from "preact/hooks";
-import type { GameApi, Info, Toast } from "../game/api";
+import type { GameApi, Info, Medal, Toast } from "../game/api";
+import * as Config from "../sim/config";
+import { BadgeIcon } from "./card_icon";
 import { fitFontSize } from "../game/hud_text";
 import { ACHIEVEMENTS_ROW_TIP, BUTTON_TIP, EMPTY_TEXT, ROW_TIP, type StatsRow, TABS, tabRows } from "../game/stats";
 import { measureText } from "./measure";
@@ -31,6 +33,7 @@ export function TopButtons({ game, fullscreen }: { game: GameApi; fullscreen: bo
       </button>
       <button class="btn" data-tip={TOP_TIPS.menu} disabled={!inGame} onClick={() => game.openMenu()}>
         Menü
+        <UnseenDot n={game.unseenAchievements()} />
       </button>
       {inGame && (
         <button class={game.statsOpen ? "btn on" : "btn"} data-tip={BUTTON_TIP} onClick={() => game.setStatsOpen(!game.statsOpen)}>
@@ -132,6 +135,33 @@ function ToastItem({ t }: { t: Toast }) {
   return (
     <div class={t.danger ? "toast danger" : "toast"} style={{ animationDelay: `${delay}s` }}>
       {t.text}
+    </div>
+  );
+}
+
+/** "1" on the menu button: achievements reached since the list was last opened. */
+export function UnseenDot({ n }: { n: number }) {
+  if (n <= 0) return null;
+  return (
+    <span class="unseen-dot" aria-label={`${n} neue Erfolge`}>
+      {n}
+    </span>
+  );
+}
+
+/** A reached achievement, big over the map (play-test 4: toasts were missed).
+ * Keyed by medal.key, so the next one starts its own animation. */
+export function MedalBanner({ medal }: { medal: Medal | null }) {
+  if (medal === null) return null;
+  const tier = Config.TIER_NAMES[medal.tier] ?? "";
+  return (
+    <div key={medal.key} class={`medal t${medal.tier}`} role="status" aria-live="polite">
+      <BadgeIcon icon={medal.icon} tier={medal.tier} size={46} />
+      <div class="medal-text">
+        <div class="medal-kicker">Erfolg erreicht · {tier}</div>
+        <div class="medal-title">{medal.title}</div>
+        <div class="medal-reward">{medal.reward}</div>
+      </div>
     </div>
   );
 }
