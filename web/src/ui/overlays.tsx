@@ -3,6 +3,7 @@
 // feedback.gd open). Every button calls the game; the game decides what
 // comes next (GameApi.overlay).
 import { L, lang, switchLang } from "../i18n";
+import { DayReviewCard } from "./day_review";
 import type { ComponentChildren } from "preact";
 import { useEffect, useRef, useState } from "preact/hooks";
 import * as Config from "../sim/config";
@@ -246,6 +247,7 @@ function UpgradeSheet({ game, finishedDay }: { game: GameApi; finishedDay: numbe
       <p class="ov-body" style={{ color: ecoSummaryColor(finishedDay, sim.ecoTier) }}>
         {ecoSummary(finishedDay, sim.ecoShare, sim.ecoTier, sim.ecoCo2)}
       </p>
+      {sim.lastDayLog !== null && <DayReviewCard log={sim.lastDayLog} width={w - 80} />}
       {sections.map((items, section) => (
         <div key={section} style={{ display: "flex", flexDirection: "column", gap: "8px" }}>
           <div class="section-head">{heads[section]}</div>

@@ -183,6 +183,25 @@ function get(inv: Inventory, key: string): number {
   return inv[key] ?? 0;
 }
 
+/** GWh per hour of one day, per kind of power (roadmap 10). */
+export interface DayLog {
+  demand: number[];
+  green: number[];
+  storage: number[];
+  import: number[];
+  nuclear: number[];
+  gas: number[];
+  coal: number[];
+  unserved: number[];
+  curtailed: number[];
+  export: number[];
+}
+
+export function emptyDayLog(): DayLog {
+  const z = () => new Array<number>(24).fill(0.0);
+  return { demand: z(), green: z(), storage: z(), import: z(), nuclear: z(), gas: z(), coal: z(), unserved: z(), curtailed: z(), export: z() };
+}
+
 export class Sim {
   static readonly K = K;
   static readonly PowerNode = PowerNode;
@@ -267,6 +286,10 @@ export class Sim {
   dayDelivered = 0.0;
   dayGreen = 0.0;
   dayCo2 = 0.0;
+  /** Roadmap 10, Tagesrückblick: GWh per hour of the running day (index =
+   * hour of day), and the finished day for the evening card. */
+  dayLog: DayLog = emptyDayLog();
+  lastDayLog: DayLog | null = null;
   /** Result of the last finished day: Config.EcoTier, its green share and its
    * CO₂ as a share of one day's budget (1.0 = exactly the daily share). */
   ecoTier: number = EcoTier.NORMAL;
@@ -752,6 +775,20 @@ export class Sim {
     this.co2Used += co2;
     this.dayCo2 += co2;
     for (const n of this.nodes.values()) if (n.kind === K.COAL) n.dayProduced += n.produced * dt;
+    // The hour this step ran in: hourTotal has already moved on, and the step
+    // across midnight belongs to the day that just ended.
+    const slot = intMod(toInt(Math.floor(fmod(this.hourTotal - dt * 0.5, 24.0))), 24);
+    const log = this.dayLog;
+    log.demand[slot] += this.nowDemand * dt;
+    log.green[slot] += this.nowGreen * dt;
+    log.storage[slot] += this.nowStorage * dt;
+    log.import[slot] += this.nowImport * dt;
+    log.nuclear[slot] += this.nowNuclear * dt;
+    log.gas[slot] += this.nowGas * dt;
+    log.coal[slot] += this.nowCoal * dt;
+    log.unserved[slot] += this.nowUnserved * dt;
+    log.curtailed[slot] += this.nowCurtailed * dt;
+    log.export[slot] += this.nowExport * dt;
 
     for (const n of this.nodes.values()) {
       if (!n.isConsumer()) continue;
@@ -1059,6 +1096,8 @@ export class Sim {
     this.dayDelivered = 0.0;
     this.dayGreen = 0.0;
     this.dayCo2 = 0.0;
+    this.lastDayLog = this.dayLog;
+    this.dayLog = emptyDayLog();
     if (this.ecoShare > Config.ECO_DAY_SHARE) this._unlock("eco_day");
     if (this.ecoShare > Config.ECO_DAY_SILVER) this._unlock("eco_day_70");
     if (this.ecoShare > Config.ECO_DAY_GOLD) this._unlock("eco_day_85");

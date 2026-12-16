@@ -188,3 +188,94 @@ describe("5 · 24-hour forecast", () => {
     }
   });
 });
+
+describe("10 · day review on the evening card", () => {
+  it("the sim logs each hour of the day and hands the finished day over at midnight", () => {
+    const s = sim();
+    while (s.state === "running") {
+      s.advance(Config.TICK_HOURS);
+      for (const n of s.nodes.values()) n.pressure = 0;
+    }
+    const log = s.lastDayLog!;
+    expect(log).not.toBeNull();
+    // Day 1 starts at 7:00: nothing before, demand in every later hour.
+    for (let h = 0; h < 7; h++) expect(log.demand[h], `hour ${h}`).toBe(0);
+    for (let h = 7; h < 24; h++) expect(log.demand[h], `hour ${h}`).toBeGreaterThan(0);
+    // The log adds up to the day's own counters.
+    const sum = (a: number[]) => a.reduce((x, y) => x + y, 0);
+    expect(sum(log.demand) - sum(log.unserved)).toBeCloseTo(s.totalDelivered, 6);
+    // The new day starts empty.
+    expect(sum(s.dayLog.demand)).toBeLessThan(0.5);
+  });
+
+  const blank = () => {
+    const z = () => new Array<number>(24).fill(0);
+    return { demand: z(), green: z(), storage: z(), import: z(), nuclear: z(), gas: z(), coal: z(), unserved: z(), curtailed: z(), export: z() };
+  };
+
+  it("names the worst hour: lines full when power was wasted in the same hour", async () => {
+    const { reviewDay } = await import("../src/game/day_review");
+    const log = blank();
+    log.demand[14] = 10;
+    log.unserved[14] = 2;
+    log.curtailed[14] = 3;
+    const r = reviewDay(log);
+    expect(r.kind).toBe("stuck");
+    expect(r.hour).toBe(14);
+    expect(r.text).toContain("Um 14 Uhr fehlten 2,0 GW");
+  });
+
+  it("a shortage at night asks for storage, gas or import; by day for more plants", async () => {
+    const { reviewDay } = await import("../src/game/day_review");
+    const night = blank();
+    night.demand[21] = 8;
+    night.unserved[21] = 1.5;
+    expect(reviewDay(night).kind).toBe("short_night");
+    const day = blank();
+    day.demand[11] = 8;
+    day.unserved[11] = 1.5;
+    expect(reviewDay(day).kind).toBe("short_day");
+  });
+
+  it("no shortage: wasted green power, then a coal-heavy day, then praise", async () => {
+    const { reviewDay } = await import("../src/game/day_review");
+    const waste = blank();
+    waste.demand[12] = 8;
+    waste.green[12] = 8;
+    waste.curtailed[12] = 20;
+    const w = reviewDay(waste);
+    expect(w.kind).toBe("wasted");
+    expect(w.hour).toBe(12);
+    const coal = blank();
+    coal.demand[10] = 8;
+    coal.coal[10] = 6;
+    coal.green[10] = 2;
+    expect(reviewDay(coal).kind).toBe("coal");
+    const good = blank();
+    good.demand[10] = 8;
+    good.green[10] = 8;
+    expect(reviewDay(good)).toMatchObject({ kind: "good", hour: -1 });
+  });
+
+  it("a save made after an evening loads with its review; an older save without the fields loads too", async () => {
+    const { toJson, fromJson } = await import("../src/sim/save");
+    const s = sim();
+    while (s.state === "running") {
+      s.advance(Config.TICK_HOURS);
+      for (const n of s.nodes.values()) n.pressure = 0;
+    }
+    expect(s.lastDayLog).not.toBeNull();
+    const back = fromJson(toJson(s));
+    expect(back, "save with a day log").not.toBeNull();
+    expect(back!.lastDayLog!.demand[12]).toBeCloseTo(s.lastDayLog!.demand[12], 9);
+    // A save from the build before: no dayLog, no lastDayLog, no coal fields.
+    const old = JSON.parse(toJson(sim()));
+    expect(old.sim.props.dayLog).toBeTruthy(); // the path below really is the field
+    delete old.sim.props.dayLog;
+    delete old.sim.props.lastDayLog;
+    const loaded = fromJson(JSON.stringify(old));
+    expect(loaded, "save without the new fields").not.toBeNull();
+    expect(loaded!.lastDayLog).toBeNull();
+    expect(loaded!.dayLog.demand).toHaveLength(24);
+  });
+});
