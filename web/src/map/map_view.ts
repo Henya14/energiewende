@@ -22,6 +22,7 @@ import { Rng } from "../sim/random";
 import type { LinePreview, PlacePreview, Sim } from "../sim/sim";
 import { Vec2 } from "../sim/vec2";
 import type { Camera } from "./camera";
+import { drawIncidents } from "./incidents_draw";
 import {
   type ColorLike,
   type RGBA,
@@ -1151,6 +1152,7 @@ export class MapView implements LayoutState {
       polyline(c, this.paths.drawnPaths.get(fl)!, withAlpha(Config.C_AMBER, 0.2 + 0.25 * pulse2), w + 12.0);
     }
     this._drawUpcoming(c, sim);
+    drawIncidents(c, sim, this.paths.drawnPaths, this.time, (x, y, s, ok) => this._drawTag(c, x, y, s, ok)); // Roadmap r1
     this._drawPreviews(c, sim);
     this._drawPulses(c);
   }

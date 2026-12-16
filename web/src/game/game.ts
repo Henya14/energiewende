@@ -30,6 +30,7 @@ import { score, type Score } from "./score";
 import * as Geo from "../sim/geo";
 import { countryById } from "../sim/countries";
 import * as Rules from "../sim/rules";
+import { incidentNote } from "../sim/incidents";
 import { COUNTRY_EN, L, placeName } from "../i18n";
 import { kindName, shownNodeName } from "./stats";
 
@@ -1232,6 +1233,7 @@ export class Game implements GameApi {
         );
         break;
     }
+    body += incidentNote(sim, n.id, false); // Roadmap r1
     if (this.moving === n.id) {
       return {
         title: L(`${n.name} verschieben`, `Move ${title}`),
@@ -1331,6 +1333,7 @@ export class Game implements GameApi {
       `\nLength: ${roundi(km)} km (−${loss} % loss${hub ? ", halved by substation" : ""})`,
     );
     if (l.loadRatio() >= 0.97) body += L("\n\nEngpass! Eine zweite Trasse oder eine große Trasse hilft.", "\n\nBottleneck! A second line or a big line helps.");
+    body += incidentNote(sim, l.id, true); // Roadmap r1
     if (flow >= 0.05) {
       body += L("\n\nWas die Trasse transportiert:", "\n\nWhat the line carries:");
       const by = lineMix(l);
