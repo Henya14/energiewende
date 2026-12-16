@@ -255,6 +255,36 @@ export function pathBlockedBy(path: readonly Vec2[]): string {
   return "";
 }
 
+/** Where a path that starts inside a mountain first leaves it: the rest of the
+ * path from that point. A Pumpspeicher stands in the mountains (Österreich),
+ * so its line has to cross the slope it stands on, once. blockedBy is the
+ * mountain's name if the path never leaves it (a line along the ridge). */
+function _leaveOwnMountain(path: readonly Vec2[]): { path: Vec2[]; blockedBy: string } {
+  const own = mountains().find((m) => Geometry2D.isPointInPolygon(path[0], m.poly));
+  if (own === undefined) return { path: [...path], blockedBy: "" };
+  for (let i = 0; i < path.length - 1; i++) {
+    const a = path[i];
+    const b = path[i + 1];
+    const steps = Math.max(1, Math.ceil(a.distanceTo(b)));
+    for (let k = 1; k <= steps; k++) {
+      const p = a.lerp(b, k / steps);
+      if (!Geometry2D.isPointInPolygon(p, own.poly)) return { path: [p, ...path.slice(i + 1)], blockedBy: "" };
+    }
+  }
+  return { path: [], blockedBy: own.name };
+}
+
+/** pathBlockedBy for a line between two places: an end inside a mountain may
+ * leave that mountain; everything after that must not touch any mountain,
+ * the same one included (no running back across it). */
+export function routeBlockedBy(path: readonly Vec2[]): string {
+  const fromStart = _leaveOwnMountain(path);
+  if (fromStart.blockedBy !== "") return fromStart.blockedBy;
+  const fromEnd = _leaveOwnMountain([...fromStart.path].reverse());
+  if (fromEnd.blockedBy !== "") return fromEnd.blockedBy;
+  return pathBlockedBy(fromEnd.path);
+}
+
 /** True if any obstacle point lies closer than `clearance` to the path. The
  * caller leaves the two ends of the line out of `obstacles`. */
 export function pathPassesPoint(path: readonly Vec2[], obstacles: readonly Vec2[], clearance: number): boolean {
@@ -298,14 +328,14 @@ export function route(a: Vec2, b: Vec2, obstacles: readonly Vec2[] = [], clearan
   if (obstacles.length > 0) {
     // Same order as without obstacles, but the octilinear extras before the direct line.
     for (const c of [candidates[0], candidates[1], extra[0], extra[1], candidates[2]]) {
-      if (pathBlockedBy(c) === "" && !pathPassesPoint(c, obstacles, clearance)) {
+      if (routeBlockedBy(c) === "" && !pathPassesPoint(c, obstacles, clearance)) {
         return { path: c, length: _length(c), blockedBy: "", passesNode: false };
       }
     }
   }
   let firstBlock = "";
   for (const c of candidates) {
-    const blocked = pathBlockedBy(c);
+    const blocked = routeBlockedBy(c);
     if (blocked === "") {
       return { path: c, length: _length(c), blockedBy: "", passesNode: pathPassesPoint(c, obstacles, clearance) };
     }
