@@ -3,8 +3,9 @@
 
 const CATEGORIES = ["bug", "idea", "balance"];
 const MAX_CHARS = 2000;
-// Spam limit per sender: at most this many messages in the window.
-export const LIMIT = 5;
+// Spam limit per sender: at most this many messages in the window (raised
+// from 5 after play-tests: one eager tester hit it within a session).
+export const LIMIT = 20;
 export const WINDOW_SECONDS = 600;
 
 export default {
