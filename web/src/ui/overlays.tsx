@@ -103,7 +103,8 @@ function StartSheet({ game, o, phone }: { game: GameApi; o: Extract<Overlay, { k
             <button key={c.id} class={c.id === picked ? "country-card last" : "country-card"} onClick={() => game.startGame(Config.Mode.TOKENS, undefined, c.id)}>
               <span class="country-top">
                 <strong>{c.name}</strong>
-                <span class="country-best">{best !== undefined ? `Bestwert ${best.score}` : "neu"}</span>
+                {/* Nothing before a first record: a "neu" here was mistaken for "Was ist neu". */}
+                {best !== undefined && <span class="country-best">Bestwert {best.score}</span>}
               </span>
               <span class="country-rule">{c.ruleTitle}</span>
               <span class="country-blurb">{c.blurb}</span>
@@ -122,7 +123,7 @@ function StartSheet({ game, o, phone }: { game: GameApi; o: Extract<Overlay, { k
           Bestenliste
         </button>
         <button class="btn big" onClick={() => game.showOverlay({ kind: "news", back: "start", entries: NEWS.slice(0, 1) })}>
-          Neu
+          Was ist neu?
         </button>
         <button class="btn big" onClick={() => game.showOverlay({ kind: "credits", back: "start" })}>
           Credits

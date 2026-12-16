@@ -1023,23 +1023,34 @@ export class MapView implements LayoutState {
   /** Every frame: a spark running round the lit part of a town's ring, faster
    * the more power arrives. */
   private _spark(c: Ctx, n: PowerNode): void {
-    const share = n.servedRatio();
+    const share = clampf(n.servedRatio(), 0.0, 1.0);
     if (n.demand <= 0.05 || share <= 0.02) return;
     const R = ringRadius(n);
     const px = n.pos.x;
     const py = n.pos.y + 2;
     const top = 0.5;
-    const reach = (TAU - top) * clampf(share, 0.0, 1.0);
     const t = fposmod(this.time * (0.35 + 0.25 * share) + n.id * 0.37, 1.0);
+    // Henrik: "the little ball jumps when it gets to the lightning icon".
+    // Fully served: one closed loop round the whole ring, under the bolt
+    // too, so the spark never jumps. Short: it runs over the lit part only
+    // and fades out at its end and in at its start instead of popping back.
+    const full = share >= 0.999;
+    const from = full ? -PI / 2 : -PI / 2 + top / 2;
+    const reach = full ? TAU : (TAU - top) * share;
+    const ends = full ? 1.0 : smoothstep(0.0, 0.08, t) * (1.0 - smoothstep(0.88, 1.0, t));
     for (let i = 0; i < 4; i++) {
-      const tt = t - i * 0.035;
-      if (tt < 0) continue;
-      const a = -PI / 2 + top / 2 + reach * tt;
+      let tt = t - i * 0.035;
+      if (tt < 0) {
+        if (!full) continue;
+        tt += 1.0; // the tail wraps round the loop with the head
+      }
+      const a = from + reach * tt;
       const qx = px + Math.cos(a) * R;
       const qy = py + Math.sin(a) * R;
-      const fade = 1.0 - i / 4.0;
-      if (i === 0) circle(c, qx, qy, 4.6, withAlpha(C_SPARK, 0.35));
-      circle(c, qx, qy, 2.3 * fade + 0.6, withAlpha(i === 0 ? "#fffbe0" : C_SPARK, 0.95 * fade));
+      const fade = (1.0 - i / 4.0) * ends;
+      if (fade <= 0.01) continue;
+      if (i === 0) circle(c, qx, qy, 4.6, withAlpha(C_SPARK, 0.35 * ends));
+      circle(c, qx, qy, 2.3 * (1.0 - i / 4.0) + 0.6, withAlpha(i === 0 ? "#fffbe0" : C_SPARK, 0.95 * fade));
     }
   }
 
