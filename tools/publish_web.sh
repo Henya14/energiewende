@@ -1,8 +1,9 @@
 #!/usr/bin/env bash
 # Veröffentlicht den Web-Build des aktuellen HEAD auf GitHub Pages (Branch gh-pages).
 #
-# Ablauf: saubere Kopie von HEAD (git worktree, detached) -> Godot-Import -> Web-Export
-# -> neuer Commit auf gh-pages, der nur den Build enthält -> Push.
+# Ablauf: saubere Kopie von HEAD (git worktree, detached) -> TypeScript-Fassung
+# (web/) in den Wurzelordner, Godot-Export nach /godot/ -> neuer Commit auf
+# gh-pages, der nur den Build enthält -> Push.
 # Uncommittete Änderungen im Arbeitsverzeichnis werden NICHT veröffentlicht,
 # und das Arbeitsverzeichnis selbst wird nicht angefasst (kein Branch-Wechsel).
 #
@@ -41,50 +42,64 @@ trap cleanup EXIT
 # 1. Saubere Kopie von HEAD
 git -C "$REPO_ROOT" worktree add --detach "$SRC" "$REV" >/dev/null
 
-# 2. Import (Schriften usw.) und Web-Export.
-#    Die Spieldateien tragen den Commit im Namen (ew-<commit>.pck usw.):
-#    GitHub Pages lässt Browser Dateien 10 Minuten zwischenspeichern, und mit
-#    festen Namen lud ein Browser nach einem Update die neue Seite mit der alten
-#    index.pck (Probespiel: der Trassen-Fix war online, aber nicht zu sehen).
-#    index.html ist eine Kopie der exportierten Seite und zeigt auf genau diese Namen.
-NAME="ew-$SHORT"
-"$GODOT" --headless --path "$SRC" --import
-mkdir -p "$OUT"
-"$GODOT" --headless --path "$SRC" --export-release "Web" "$OUT/$NAME.html"
-
-# Godot meldet nicht jeden Exportfehler über den Exit-Code: Dateien selbst prüfen.
-missing=""
-for f in "$NAME.html" "$NAME.js" "$NAME.wasm" "$NAME.pck"; do
-	if [ ! -s "$OUT/$f" ]; then
-		missing="$missing $f"
-	fi
-done
-if [ -n "$missing" ]; then
-	echo "Fehler: Export unvollständig, es fehlt:$missing" >&2
-	exit 1
-fi
-if ! grep -q "\"executable\":\"$NAME\"" "$OUT/$NAME.html"; then
-	echo "Fehler: $NAME.html zeigt nicht auf $NAME.* (Godot-Format geändert?)" >&2
-	exit 1
-fi
-mv "$OUT/$NAME.html" "$OUT/index.html"
-touch "$OUT/.nojekyll"
-
-# 2b. Die Neufassung (web/, TypeScript) unter /neu/ daneben, bis sie die
-#     Godot-Fassung ersetzt. Die Pakete kommen aus dem eigenen web/node_modules
-#     (kein Download beim Veröffentlichen); fehlen sie: vorher `npm ci` in web/.
-#     Vite hängt einen Inhalts-Hash an jede Datei, darum gilt dasselbe wie oben:
-#     eine alte /neu/index.html findet höchstens 10 Minuten lang alte Dateien.
+# 2. Die Seite: die TypeScript-Fassung (web/) liegt im Wurzelordner, die alte
+#    Godot-Fassung als Rückfall unter /godot/.
+#    Die Pakete kommen aus dem eigenen web/node_modules (kein Download beim
+#    Veröffentlichen); fehlen sie: vorher `npm ci` in web/.
+#    Vite hängt einen Inhalts-Hash an jede Datei (assets/index-<hash>.js), und
+#    Godots Dateien tragen den Commit im Namen (ew-<commit>.pck): GitHub Pages
+#    lässt Browser Dateien 10 Minuten zwischenspeichern, und mit festen Namen
+#    lud ein Browser nach einem Update die neue Seite mit alten Spieldateien
+#    (Probespiel: der Trassen-Fix war online, aber nicht zu sehen).
 if [ ! -d "$REPO_ROOT/web/node_modules" ]; then
 	echo "Fehler: web/node_modules fehlt. Einmal 'npm ci' in web/ ausführen." >&2
 	exit 1
 fi
+mkdir -p "$OUT"
 ln -s "$REPO_ROOT/web/node_modules" "$SRC/web/node_modules"
-(cd "$SRC/web" && npx vite build --logLevel warn --outDir "$OUT/neu" --emptyOutDir)
-if [ ! -s "$OUT/neu/index.html" ]; then
-	echo "Fehler: Neufassung nicht gebaut (neu/index.html fehlt)." >&2
+(cd "$SRC/web" && npx vite build --logLevel warn --outDir "$OUT" --emptyOutDir)
+if [ ! -s "$OUT/index.html" ] || ! grep -q 'assets/index-' "$OUT/index.html"; then
+	echo "Fehler: TypeScript-Fassung nicht gebaut (index.html fehlt)." >&2
 	exit 1
 fi
+touch "$OUT/.nojekyll"
+
+# 2b. /neu/ war die Adresse der TypeScript-Fassung, solange sie neben Godot lag:
+#     ein geteilter Link landet jetzt auf der Hauptseite.
+mkdir -p "$OUT/neu"
+cat > "$OUT/neu/index.html" <<'HTML'
+<!DOCTYPE html>
+<meta charset="utf-8">
+<title>Energiewende</title>
+<meta http-equiv="refresh" content="0; url=../">
+<link rel="canonical" href="../">
+<a href="../">Weiter zu Energiewende</a>
+HTML
+
+# 2c. Godot-Export nach /godot/ (index.html ist eine Kopie der exportierten
+#     Seite und zeigt auf genau die ew-<commit>-Dateien).
+NAME="ew-$SHORT"
+GOUT="$OUT/godot"
+mkdir -p "$GOUT"
+"$GODOT" --headless --path "$SRC" --import
+"$GODOT" --headless --path "$SRC" --export-release "Web" "$GOUT/$NAME.html"
+
+# Godot meldet nicht jeden Exportfehler über den Exit-Code: Dateien selbst prüfen.
+missing=""
+for f in "$NAME.html" "$NAME.js" "$NAME.wasm" "$NAME.pck"; do
+	if [ ! -s "$GOUT/$f" ]; then
+		missing="$missing $f"
+	fi
+done
+if [ -n "$missing" ]; then
+	echo "Fehler: Godot-Export unvollständig, es fehlt:$missing" >&2
+	exit 1
+fi
+if ! grep -q "\"executable\":\"$NAME\"" "$GOUT/$NAME.html"; then
+	echo "Fehler: $NAME.html zeigt nicht auf $NAME.* (Godot-Format geändert?)" >&2
+	exit 1
+fi
+mv "$GOUT/$NAME.html" "$GOUT/index.html"
 
 # 3. Aktuellen Stand von gh-pages holen (falls es den Branch schon gibt)
 parent="$(git -C "$REPO_ROOT" ls-remote "$REMOTE" "refs/heads/$PAGES_BRANCH" | cut -f1)"
@@ -96,21 +111,29 @@ fi
 # 3b. Die Dateien der Vorversion bleiben eine Version lang liegen: Ein Browser
 #     mit der bis zu 10 Minuten alten index.html findet so noch seine Dateien.
 #     Ältere Stände fallen weg, damit gh-pages nicht mit jeder Version wächst.
+#     Behalten wird, was nicht schon neu gebaut ist:
+#     - Vite-Dateien unter assets/ und neu/assets/ (Hash im Namen, keine Konflikte),
+#     - Godots ew-<vorversion>.* im Wurzelordner (Layout vor dem Umzug) und in godot/.
 if [ -n "$parent" ]; then
-	# Auch der alte feste Name "index" (vor dieser Umstellung) zählt als Vorversion.
-	prev="$(git -C "$REPO_ROOT" show "$parent:index.html" 2>/dev/null | grep -o '"executable":"[A-Za-z0-9_-]*"' | head -1 | sed 's/.*:"\(.*\)"/\1/' || true)"
-	if [ -n "$prev" ] && [ "$prev" != "$NAME" ]; then
-		git -C "$REPO_ROOT" ls-tree --name-only "$parent" | grep "^$prev\." | grep -v -e "^index\.html\$" -e "^$prev\.html\$" | while read -r f; do
-			git -C "$REPO_ROOT" show "$parent:$f" > "$OUT/$f"
-		done || true # no files of the previous version: nothing to keep
-	fi
-	# Dasselbe für die Neufassung: die Dateien der Vorversion in neu/assets
-	# bleiben liegen (Vite-Namen enthalten einen Hash, es gibt keine Konflikte).
-	git -C "$REPO_ROOT" ls-tree -r --name-only "$parent" -- neu/assets 2>/dev/null | while read -r f; do
-		if [ ! -e "$OUT/$f" ]; then
+	prev="$( { git -C "$REPO_ROOT" show "$parent:godot/index.html" 2>/dev/null \
+		|| git -C "$REPO_ROOT" show "$parent:index.html" 2>/dev/null; } \
+		| grep -o '"executable":"[A-Za-z0-9_-]*"' | head -1 | sed 's/.*:"\(.*\)"/\1/' || true)"
+	git -C "$REPO_ROOT" ls-tree -r --name-only "$parent" | while read -r f; do
+		keep=""
+		case "$f" in
+			assets/*|neu/assets/*) keep=1 ;;
+		esac
+		if [ -n "$prev" ] && [ "$prev" != "$NAME" ]; then
+			case "$f" in
+				"$prev".*.html|"$prev".html|godot/"$prev".html) ;;
+				"$prev".*|godot/"$prev".*) keep=1 ;;
+			esac
+		fi
+		if [ -n "$keep" ] && [ ! -e "$OUT/$f" ]; then
+			mkdir -p "$(dirname "$OUT/$f")"
 			git -C "$REPO_ROOT" show "$parent:$f" > "$OUT/$f"
 		fi
-	done || true
+	done || true # nothing of the previous version to keep
 fi
 
 # 4. Commit nur aus dem Build bauen: eigener Index, Build-Ordner als Work-Tree.
