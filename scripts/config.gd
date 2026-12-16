@@ -28,7 +28,7 @@ const DAYS_TO_WIN := 7
 const GAME_VERSION := "0.6"
 ## The feedback worker's address (tools/feedback-worker). Empty: the window
 ## explains that feedback is not connected yet.
-const FEEDBACK_URL := ""
+const FEEDBACK_URL := "https://energiewende-feedback.henrikeloe.workers.dev"
 const START_HOUR := 7.0
 const TICK_HOURS := 1.0 / 16.0
 

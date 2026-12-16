@@ -6,7 +6,7 @@ compatibility_date = "2026-12-01"
 binding = "DB"
 database_name = "energiewende-feedback"
 # Filled in by `npx wrangler d1 create energiewende-feedback` (see README).
-database_id = "REPLACE_ME"
+database_id = "ffee576c-f943-455e-96fc-3720c82688ff"
 
 [vars]
 # Pages that may send feedback (the game online and the local test server).

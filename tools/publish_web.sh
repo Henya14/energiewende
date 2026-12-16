@@ -70,6 +70,22 @@ fi
 mv "$OUT/$NAME.html" "$OUT/index.html"
 touch "$OUT/.nojekyll"
 
+# 2b. Die Neufassung (web/, TypeScript) unter /neu/ daneben, bis sie die
+#     Godot-Fassung ersetzt. Die Pakete kommen aus dem eigenen web/node_modules
+#     (kein Download beim Veröffentlichen); fehlen sie: vorher `npm ci` in web/.
+#     Vite hängt einen Inhalts-Hash an jede Datei, darum gilt dasselbe wie oben:
+#     eine alte /neu/index.html findet höchstens 10 Minuten lang alte Dateien.
+if [ ! -d "$REPO_ROOT/web/node_modules" ]; then
+	echo "Fehler: web/node_modules fehlt. Einmal 'npm ci' in web/ ausführen." >&2
+	exit 1
+fi
+ln -s "$REPO_ROOT/web/node_modules" "$SRC/web/node_modules"
+(cd "$SRC/web" && npx vite build --logLevel warn --outDir "$OUT/neu" --emptyOutDir)
+if [ ! -s "$OUT/neu/index.html" ]; then
+	echo "Fehler: Neufassung nicht gebaut (neu/index.html fehlt)." >&2
+	exit 1
+fi
+
 # 3. Aktuellen Stand von gh-pages holen (falls es den Branch schon gibt)
 parent="$(git -C "$REPO_ROOT" ls-remote "$REMOTE" "refs/heads/$PAGES_BRANCH" | cut -f1)"
 if [ -n "$parent" ]; then
@@ -88,6 +104,13 @@ if [ -n "$parent" ]; then
 			git -C "$REPO_ROOT" show "$parent:$f" > "$OUT/$f"
 		done || true # no files of the previous version: nothing to keep
 	fi
+	# Dasselbe für die Neufassung: die Dateien der Vorversion in neu/assets
+	# bleiben liegen (Vite-Namen enthalten einen Hash, es gibt keine Konflikte).
+	git -C "$REPO_ROOT" ls-tree -r --name-only "$parent" -- neu/assets 2>/dev/null | while read -r f; do
+		if [ ! -e "$OUT/$f" ]; then
+			git -C "$REPO_ROOT" show "$parent:$f" > "$OUT/$f"
+		fi
+	done || true
 fi
 
 # 4. Commit nur aus dem Build bauen: eigener Index, Build-Ordner als Work-Tree.
