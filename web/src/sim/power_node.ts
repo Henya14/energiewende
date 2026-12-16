@@ -14,6 +14,8 @@ export class PowerNode {
   siteFactor = 1.0;
   rooftopPv = 0.0;
   stored = 0.0;
+  /** Border points: GWh the neighbour still takes today (refilled at midnight). */
+  exportLeft = 0.0;
   /** Unserved pressure 0..1. At 1 the area has a blackout: game over. */
   pressure = 0.0;
   spawnedAt = 0.0;
@@ -35,6 +37,8 @@ export class PowerNode {
   curtailed = 0.0;
   /** Positive: battery charging, negative: discharging. */
   batteryFlow = 0.0;
+  /** Border points: green GW sent abroad in this solve. */
+  exported = 0.0;
 
   isConsumer(): boolean {
     return this.kind === 0 || this.kind === 1; // INDUSTRY, HOUSING

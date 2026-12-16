@@ -104,6 +104,8 @@ export function weekRows(sim: Sim): StatsRow[] {
     { title: "Kohlestrom bisher", value: `${roundi((100.0 * sim.totalCoal) / delivered)} %` },
     { title: "CO₂-Budget verbraucht", value: `${roundi(sim.co2Share() * 100.0)} %`, alert: sim.co2Share() > 0.75 },
     { title: "Abgeregelt", value: `${roundi(sim.totalCurtailed)} GWh` },
+    { title: "Exportiert", value: `${roundi(sim.totalExport)} GWh` },
+    { title: "Alte Kohle abgeschaltet", value: `${sim.coalShutdowns} von ${sim.coalShutdowns + sim.oldCoalLeft()}` },
     { title: "Nicht geliefert", value: `${roundi(sim.totalUnserved)} GWh`, alert: sim.nowUnserved > 0.05 },
     { title: "Gebiete versorgt", value: `${served} von ${consumers}`, alert: served < consumers },
     {

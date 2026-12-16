@@ -83,6 +83,10 @@ export const RATED: Readonly<Record<number, number>> = {
  * Alpine hydro) day and night, but only this much per day each, so they
  * help through a night without replacing your own parks. Refilled at midnight. */
 export const IMPORT_DAY_GWH = 15.0;
+/** Countries: green power left after the storage is charged goes to the
+ * border points instead of being curtailed, at most RATED[IMPORT] each and
+ * this much per day each. Points at the end (game/score.ts), no money. */
+export const EXPORT_DAY_GWH = 15.0;
 /** A coal plant the player builds: smaller than the old ones on the map. */
 export const NEW_COAL_RATED = 4.0;
 /** Play-test 2 and the bot: at night the game was lost because 18 GWh could

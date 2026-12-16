@@ -206,6 +206,9 @@ export class Sim {
   nowDemand = 0.0;
   nowGreen = 0.0;
   nowImport = 0.0;
+  /** Green GW sent abroad now, and GWh in all (countries: export). */
+  nowExport = 0.0;
+  totalExport = 0.0;
   /** Counts flow solves (every tick and every build action). The map view
    * compares it to know when the grid looks different. */
   revision = 0;
@@ -463,6 +466,7 @@ export class Sim {
       const m = this._newNode(K.IMPORT, Geo.project(imp.lon, imp.lat), imp.name);
       m.labelSide = imp.label ?? "below";
       m.stored = Config.IMPORT_DAY_GWH; // what is left of today's import
+      m.exportLeft = Config.EXPORT_DAY_GWH;
     }
   }
 
@@ -513,6 +517,19 @@ export class Sim {
     this.nowImport = FlowSolver.push(this.nodes, this.lines, imports, need, Source.GREEN);
     this.nowCoal = FlowSolver.push(this.nodes, this.lines, coal, need, Source.COAL);
     FlowSolver.push(this.nodes, this.lines, green, room, Source.GREEN);
+    // Export: what is still left goes abroad instead of being curtailed. Not to
+    // a border point that imports right now (power would go out and in at once),
+    // and not with the Godot rules (golden traces).
+    const exportRoom = new Map<number, number>();
+    if (!this.classicRules) {
+      for (const n of this.nodes.values()) {
+        if (n.kind !== K.IMPORT || n.exportLeft <= 0.0) continue;
+        if (importsBefore.get(n.id) !== undefined && importsBefore.get(n.id)! - imports.get(n.id)! > 0.0001) continue;
+        exportRoom.set(n.id, minf(Config.RATED[K.IMPORT], n.exportLeft / Config.TICK_HOURS));
+      }
+    }
+    const exportBefore = new Map(exportRoom);
+    this.nowExport = exportRoom.size > 0 ? FlowSolver.push(this.nodes, this.lines, green, exportRoom, Source.GREEN) : 0.0;
 
     this.nowDemand = 0.0;
     this.nowUnserved = 0.0;
@@ -523,6 +540,7 @@ export class Sim {
       n.produced = 0.0;
       n.curtailed = 0.0;
       n.batteryFlow = 0.0;
+      n.exported = exportBefore.has(n.id) ? exportBefore.get(n.id)! - exportRoom.get(n.id)! : 0.0;
       if (n.isConsumer()) {
         n.delivered = n.demand - (need.get(n.id) ?? 0.0);
         this.nowDemand += n.demand;
@@ -553,6 +571,7 @@ export class Sim {
         n.stored = clampf(n.stored + n.batteryFlow * dt, 0.0, Config.BATTERY_CAPACITY);
       } else if (n.kind === K.IMPORT) {
         n.stored = maxf(0.0, n.stored - n.produced * dt);
+        n.exportLeft = maxf(0.0, n.exportLeft - n.exported * dt);
       }
     }
     const delivered = this.nowDemand - this.nowUnserved;
@@ -563,6 +582,7 @@ export class Sim {
     this.totalCoal += this.nowCoal * dt;
     this.totalUnserved += this.nowUnserved * dt;
     this.totalCurtailed += this.nowCurtailed * dt;
+    this.totalExport += this.nowExport * dt;
     this.co2Used += this.nowCoal * dt;
     this.dayCo2 += this.nowCoal * dt;
     if (this.mode === Mode.MONEY) {
@@ -762,6 +782,8 @@ export class Sim {
           local = v.deliveredBy[source];
         } else if (v.kind === K.BATTERY && source === Source.GREEN) {
           local = maxf(0.0, v.batteryFlow);
+        } else if (v.kind === K.IMPORT && source === Source.GREEN) {
+          local = v.exported;
         }
       }
       const outs: [number, number][] = [];
@@ -817,7 +839,10 @@ export class Sim {
 
   _endOfDay(finishedDay: number): void {
     for (const n of this.nodes.values()) {
-      if (n.kind === K.IMPORT) n.stored = Config.IMPORT_DAY_GWH;
+      if (n.kind === K.IMPORT) {
+        n.stored = Config.IMPORT_DAY_GWH;
+        n.exportLeft = Config.EXPORT_DAY_GWH;
+      }
     }
     this.ecoShare = this.dayGreenShare();
     this.ecoCo2 = this.dayCo2 / maxf(this.co2Budget / Config.DAYS_TO_WIN, 0.001);

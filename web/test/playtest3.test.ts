@@ -6,7 +6,7 @@ import * as Geo from "../src/sim/geo";
 import { Sim } from "../src/sim/sim";
 import { Game } from "../src/game/game";
 import { HIGHSCORE_KEY, MAX_ENTRIES, entryFor, loadHighscores, recordHighscore, type HighscoreEntry } from "../src/game/highscores";
-import { score, supplyShare, weekLasted } from "../src/game/score";
+import { coalExitShare, exportShare, score, supplyShare, weekLasted } from "../src/game/score";
 import { MapView } from "../src/map/map_view";
 import { badgeFamilies } from "../src/game/achievements";
 import { FakeStorage, seeded } from "./fakes";
@@ -99,6 +99,8 @@ describe("rating", () => {
     s.co2Used = 0;
     s.co2Budget = 50;
     s.totalUnserved = 0;
+    s.hourTotal = Config.DAYS_TO_WIN * 24;
+    s.totalExport = Config.EXPORT_DAY_GWH * Config.DAYS_TO_WIN;
     const r = score(s);
     expect(r.total).toBe(100);
     expect(r.parts.reduce((a, p) => a + p.points, 0)).toBe(r.total);
@@ -113,8 +115,25 @@ describe("rating", () => {
     const span = Config.DAYS_TO_WIN * 24 - Config.START_HOUR;
     s.hourTotal = Config.START_HOUR + span / 2;
     expect(weekLasted(s)).toBeCloseTo(0.5, 6);
-    // Each part is rounded on its own (they add up on screen): 20 + 13 + 13 + 5.
-    expect(score(s).total).toBe(51);
+    // Each part is rounded on its own (they add up on screen):
+    // green 18 + CO₂ 10 + supply 10 + coal 5 (no plants on the map) + export 0 + week 5.
+    expect(score(s).total).toBe(48);
+  });
+
+  it("shutting down old coal plants and exporting earn points", () => {
+    const g = new Sim();
+    g.start(Config.Mode.TOKENS, 3, "de");
+    expect(g.oldCoalLeft()).toBe(2);
+    expect(coalExitShare(g)).toBe(0);
+    const coal = [...g.nodes.values()].find((n) => n.kind === K.COAL)!;
+    expect(g.shutdownCoal(coal.id)).toBe(true);
+    expect(coalExitShare(g)).toBe(0.5);
+    g.hourTotal = Config.START_HOUR + 48;
+    g.totalExport = Config.EXPORT_DAY_GWH; // one border's day limit in two days
+    expect(exportShare(g)).toBeCloseTo(0.5, 6);
+    const parts = Object.fromEntries(score(g).parts.map((p) => [p.title, p.max]));
+    expect(parts["Kohleausstieg"]).toBe(10);
+    expect(parts["Export"]).toBe(5);
   });
 
   it("supply hits zero at a quarter of the power missing", () => {
