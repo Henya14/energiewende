@@ -235,12 +235,17 @@ export class Sim {
   revision = 0;
   nowStorage = 0.0;
   nowCoal = 0.0;
+  /** Gas plants (play-test 4), GW now and GWh so far. */
+  nowGas = 0.0;
+  totalGas = 0.0;
   /** AKW power delivered now (France): CO₂-free, but not Ökostrom. */
   nowNuclear = 0.0;
   nowUnserved = 0.0;
   nowCurtailed = 0.0;
   /** Coal capacity that is not needed right now (GW). */
   nowCoalReserve = 0.0;
+  /** The gas part of nowCoalReserve. */
+  nowGasReserve = 0.0;
 
   // Energy totals (GWh).
   totalDelivered = 0.0;
@@ -334,6 +339,8 @@ export class Sim {
     const text = Rules.startEvent(this);
     if (text !== "") this.events.push({ text, pos: null });
     if (!this.classicRules) {
+      // One gas plant to start with (play-test 4); more from the evening card.
+      if (this.mode === Mode.TOKENS) this.inventory.gas = get(this.inventory, "gas") + 1;
       this.lullFrom = (Config.LULL_DAY - 1) * 24.0 + Config.LULL_FROM_HOUR;
       this.events.push({ text: `Wetterbericht: Ab Tag ${Config.LULL_DAY}, ${Config.LULL_FROM_HOUR} Uhr kommt eine Dunkelflaute, ${Config.LULL_HOURS} Stunden kaum Wind und Sonne. Speicher und Reserven einplanen!`, pos: null });
     }
@@ -550,6 +557,9 @@ export class Sim {
         case K.NUCLEAR:
           n.available = Rules.nuclearWindow(this, n)[1];
           break;
+        case K.GAS:
+          n.available = Config.RATED[K.GAS];
+          break;
       }
     }
   }
@@ -578,6 +588,7 @@ export class Sim {
     const green = new Map<number, number>();
     const storage = new Map<number, number>();
     const coal = new Map<number, number>();
+    const gas = new Map<number, number>();
     const imports = new Map<number, number>();
     const need = new Map<number, number>();
     const room = new Map<number, number>();
@@ -605,6 +616,9 @@ export class Sim {
         case K.COAL:
           coal.set(n.id, n.available);
           break;
+        case K.GAS:
+          gas.set(n.id, n.available);
+          break;
         case K.IMPORT:
           if (n.available > 0.0) imports.set(n.id, n.available);
           break;
@@ -625,6 +639,8 @@ export class Sim {
     // Imported power is green (wind and water); it never charges the storage.
     const importsBefore = new Map(imports);
     this.nowImport = FlowSolver.push(this.nodes, this.lines, imports, need, Source.GREEN);
+    // Gas before coal: it burns less CO₂ (play-test 4). Fossil, so it flows as coal does.
+    this.nowGas = gas.size > 0 ? FlowSolver.push(this.nodes, this.lines, gas, need, Source.COAL) : 0.0;
     this.nowCoal = FlowSolver.push(this.nodes, this.lines, coal, need, Source.COAL);
     FlowSolver.push(this.nodes, this.lines, green, room, Source.GREEN);
     // Must-run AKW power nobody needs charges the storage too (it cannot stop).
@@ -648,6 +664,7 @@ export class Sim {
     this.nowUnserved = 0.0;
     this.nowCurtailed = 0.0;
     this.nowCoalReserve = 0.0;
+    this.nowGasReserve = 0.0;
     for (const n of this.nodes.values()) {
       n.delivered = 0.0;
       n.produced = 0.0;
@@ -666,6 +683,10 @@ export class Sim {
       } else if (coal.has(n.id)) {
         n.produced = n.available - coal.get(n.id)!;
         this.nowCoalReserve += coal.get(n.id)!;
+      } else if (gas.has(n.id)) {
+        n.produced = n.available - gas.get(n.id)!;
+        this.nowCoalReserve += gas.get(n.id)!;
+        this.nowGasReserve += gas.get(n.id)!;
       } else if (n.kind === K.NUCLEAR) {
         n.curtailed = must.get(n.id) ?? 0.0; // must-run power that found no taker
         n.produced = (mustBefore.get(n.id) ?? 0.0) - n.curtailed + (flexBefore.get(n.id) ?? 0.0) - (flex.get(n.id) ?? 0.0);
@@ -702,8 +723,10 @@ export class Sim {
     this.totalUnserved += this.nowUnserved * dt;
     this.totalCurtailed += this.nowCurtailed * dt;
     this.totalExport += this.nowExport * dt;
-    this.co2Used += this.nowCoal * dt;
-    this.dayCo2 += this.nowCoal * dt;
+    this.totalGas += this.nowGas * dt;
+    const co2 = (this.nowCoal + this.nowGas * Config.GAS_CO2_PER_GWH) * dt;
+    this.co2Used += co2;
+    this.dayCo2 += co2;
 
     for (const n of this.nodes.values()) {
       if (!n.isConsumer()) continue;
@@ -787,7 +810,7 @@ export class Sim {
 
   /** The kind of power node `id` sends out (destinations uses the same rule). */
   static sourceOf(kind: number): number {
-    if (kind === K.COAL || kind === K.NUCLEAR) return Source.COAL;
+    if (kind === K.COAL || kind === K.NUCLEAR || kind === K.GAS) return Source.COAL;
     if (kind === K.BATTERY) return Source.STORAGE;
     return Source.GREEN;
   }
@@ -835,7 +858,7 @@ export class Sim {
   }
 
   static _feeds(kind: number): boolean {
-    return kind === K.WIND || kind === K.SOLAR || kind === K.COAL || kind === K.NUCLEAR || kind === K.IMPORT || kind === K.BATTERY;
+    return kind === K.WIND || kind === K.SOLAR || kind === K.COAL || kind === K.NUCLEAR || kind === K.GAS || kind === K.IMPORT || kind === K.BATTERY;
   }
 
   /** What the map lights up for a picked node: the partners (plants of a
@@ -875,7 +898,7 @@ export class Sim {
     const src = this.nodes.get(id)!;
     let source: number = Source.GREEN;
     let amount = src.produced;
-    if (src.kind === K.COAL || src.kind === K.NUCLEAR) {
+    if (src.kind === K.COAL || src.kind === K.NUCLEAR || src.kind === K.GAS) {
       source = Source.COAL;
     } else if (src.kind === K.IMPORT) {
       // green, amount = produced
@@ -1318,6 +1341,7 @@ export class Sim {
     [K.BATTERY]: "battery",
     [K.HUB]: "hub",
     [K.COAL]: "coal",
+    [K.GAS]: "gas",
   };
 
   nodeAt(p: Vec2, radius = 16.0, except = -1): number {

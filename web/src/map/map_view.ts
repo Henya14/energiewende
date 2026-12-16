@@ -832,7 +832,7 @@ export class MapView implements LayoutState {
     if (n.isConsumer()) {
       this._pips(c, n, n.servedRatio(), false);
       this._timer(c, n);
-    } else if (n.kind === K.COAL || n.kind === K.NUCLEAR) {
+    } else if (n.kind === K.COAL || n.kind === K.NUCLEAR || n.kind === K.GAS) {
       this._pips(c, n, n.available > 0.0 ? clampf(n.produced / n.available, 0.0, 1.0) : 0.0, true);
     }
   }
@@ -860,6 +860,17 @@ export class MapView implements LayoutState {
         fillRect(c, cx - s, cy - s * 0.1, s * 1.3, s * 0.9, "#a98d72");
         fillRect(c, cx + s * 0.45, cy - s, s * 0.45, s * 1.8, "#a98d72");
         // Smoke: _drawAnimated.
+        break;
+      }
+      case K.GAS: {
+        // LNG: a round tank and a blue flame that burns as much as it runs.
+        this._piece(c, "disc", p.x, p.y - 2, r, col[0], col[1]);
+        const s = r * 0.55;
+        const cy = p.y - 2;
+        const run = n.available > 0.0 ? clampf(n.produced / n.available, 0.0, 1.0) : 0.0;
+        const h = s * (0.8 + 0.5 * run);
+        polygon(c, [new Vec2(0, -h * 1.25), new Vec2(s * 0.62, -h * 0.1), new Vec2(s * 0.5, s * 0.55), new Vec2(0, s * 0.8), new Vec2(-s * 0.5, s * 0.55), new Vec2(-s * 0.62, -h * 0.1)], Config.C_GAS, p.x, cy);
+        polygon(c, [new Vec2(0, -h * 0.45), new Vec2(s * 0.28, s * 0.15), new Vec2(0, s * 0.55), new Vec2(-s * 0.28, s * 0.15)], "#bfe1ff", p.x, cy);
         break;
       }
       case K.NUCLEAR: {
@@ -1085,6 +1096,7 @@ export class MapView implements LayoutState {
     if (kind === Config.Kind.SOLAR) return Config.C_SOLAR;
     if (kind === Config.Kind.COAL) return Config.C_COAL;
     if (kind === Config.Kind.NUCLEAR) return Config.C_NUCLEAR;
+    if (kind === Config.Kind.GAS) return Config.C_GAS;
     if (kind === Config.Kind.BATTERY) return Config.C_STORAGE;
     if (kind === Config.Kind.IMPORT) return Config.C_IMPORT;
     return Config.C_AMBER;

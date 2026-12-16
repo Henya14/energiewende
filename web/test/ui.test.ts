@@ -29,7 +29,7 @@ import { FakeStorage } from "./fakes";
 const measure = (t: string, size: number): number => approxMeasure(t, size);
 
 function values(o: Partial<BalanceValues>): BalanceValues {
-  return { green: 0, wind: 0, solar: 0, imported: 0, storage: 0, coal: 0, nuclear: 0, missing: 0, demand: 0, coalReserve: 0, curtailed: 0, ...o };
+  return { green: 0, wind: 0, solar: 0, imported: 0, storage: 0, coal: 0, nuclear: 0, missing: 0, demand: 0, coalReserve: 0, gas: 0, gasReserve: 0, curtailed: 0, ...o };
 }
 
 function viewMeasure(s: string, f: FontSpec): { w: number; h: number } {

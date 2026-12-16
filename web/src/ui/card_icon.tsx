@@ -100,6 +100,15 @@ function Shape({ kind }: { kind: string }) {
           <rect x={C - 1} y={C + 2} width={4} height={4} fill="#f2c66d" />
         </g>
       );
+    case "gas":
+      // LNG: a blue flame over a tank.
+      return (
+        <g>
+          <rect x={C - 10} y={C + 3} width={20} height={8} rx={4} fill="#9aa8b5" />
+          <path d={`M ${C} ${C - 13} C ${C + 7} ${C - 6} ${C + 8} ${C - 1} ${C} ${C + 3} C ${C - 8} ${C - 1} ${C - 6} ${C - 6} ${C} ${C - 13} Z`} fill={Config.C_GAS} />
+          <path d={`M ${C} ${C - 6} C ${C + 3} ${C - 3} ${C + 3} ${C} ${C} ${C + 2} C ${C - 3} ${C} ${C - 3} ${C - 3} ${C} ${C - 6} Z`} fill="#bfe1ff" />
+        </g>
+      );
     case "demolish":
       return (
         <g>
@@ -163,7 +172,7 @@ export function BadgeIcon({ icon, tier, size = 40 }: { icon: string; tier: numbe
 /** Shape name of each tool's picture. */
 const TOOL_SHAPES: Readonly<Record<Tool, string>> = {
   select: "select", line_small: "line", line_big: "big_line", wind: "wind", solar: "solar",
-  battery: "battery", hub: "hub", buerger_pv: "roof", coal: "coal", demolish: "demolish",
+  battery: "battery", hub: "hub", buerger_pv: "roof", coal: "coal", gas: "gas", demolish: "demolish",
 };
 
 /** A tool's picture (or "undo") for the phone tool bar, `size` CSS px. */

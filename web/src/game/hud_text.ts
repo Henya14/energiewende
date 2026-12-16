@@ -27,6 +27,8 @@ export const TOOLS: readonly ToolDef[] = [
   { id: "hub", label: "Umspannwerk", key: "hub", shortcut: "6" },
   { id: "buerger_pv", label: "Bürger-PV", key: "buerger_pv", shortcut: "7" },
   { id: "coal", label: "Kohlekraftwerk", key: "coal", shortcut: "8" },
+  // Play-test 4: the gas plant; the number keys stay as they were.
+  { id: "gas", label: "Gaskraftwerk", key: "gas", shortcut: "G" },
   { id: "demolish", label: "Abreißen", key: "", shortcut: "9" },
 ];
 
@@ -36,7 +38,7 @@ export const CARD_ICONS: Readonly<Record<string, string>> = {
   s_solar: "solar", solar: "solar", solar_research: "solar+",
   s_lines: "line", big_line: "big_line", cables: "cable",
   s_battery: "battery", battery: "battery", hubs: "hub",
-  buerger_pv: "roof", grant: "coin",
+  buerger_pv: "roof", grant: "coin", gas: "gas",
 };
 
 /** Largest font size from base down to minSize at which every word fits width.
@@ -150,6 +152,8 @@ export function toolHelp(tool: string): ToolHelp {
       return { title: "Bürger-PV", text: "Auf ein Wohngebiet klicken: Solar auf den Dächern senkt den Bedarf am Tag." };
     case "coal":
       return { title: "Kohlekraftwerk", text: `Auf die Karte klicken. Liefert ${formatFixed(Config.NEW_COAL_RATED, 0)} GW, Tag und Nacht, egal wie das Wetter ist. Jede GWh Kohlestrom verbraucht CO₂-Budget.\n\nGut, um eine große Stadt zu überbrücken, bis genug Wind, Sonne und Speicher da sind. Danach abreißen.` };
+    case "gas":
+      return { title: "Gaskraftwerk", text: `Auf die Karte klicken. Flüssiggas (LNG): liefert ${formatFixed(Config.RATED[Config.Kind.GAS], 0)} GW, sobald Wind, Sonne, Speicher und Import nicht reichen, vor der Kohle. Jede GWh Gasstrom verbraucht ${Math.round(Config.GAS_CO2_PER_GWH * 100)} % von dem CO₂ einer GWh Kohlestrom.\n\nDie Reserve für die Dunkelflaute.` };
     case "demolish":
       return { title: "Abreißen", text: "Trasse oder Kraftwerk anklicken. Der Vorrat (oder die Hälfte des Preises) kommt zurück.\n\nAuf einem Wohngebiet mit Bürger-PV: nimmt ein Paket wieder ab, es kommt zurück in den Vorrat." };
   }

@@ -28,6 +28,7 @@ export const SHORT_TOOL_NAMES: Readonly<Record<Tool, string>> = {
   hub: "Umspann.",
   buerger_pv: "Bürger-PV",
   coal: "Kohle",
+  gas: "Gas",
   demolish: "Abriss",
 };
 

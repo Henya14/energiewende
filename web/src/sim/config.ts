@@ -12,7 +12,7 @@
 export const Mode = { TOKENS: 0, MONEY: 1 } as const;
 export type Mode = (typeof Mode)[keyof typeof Mode];
 
-export const Kind = { INDUSTRY: 0, HOUSING: 1, COAL: 2, WIND: 3, SOLAR: 4, BATTERY: 5, HUB: 6, IMPORT: 7, NUCLEAR: 8 } as const;
+export const Kind = { INDUSTRY: 0, HOUSING: 1, COAL: 2, WIND: 3, SOLAR: 4, BATTERY: 5, HUB: 6, IMPORT: 7, NUCLEAR: 8, GAS: 9 } as const;
 export type Kind = (typeof Kind)[keyof typeof Kind];
 
 export const LineSize = { SMALL: 0, BIG: 1 } as const;
@@ -28,6 +28,7 @@ export const KIND_NAMES: Readonly<Record<number, string>> = {
   [Kind.HUB]: "Umspannwerk",
   [Kind.IMPORT]: "Import",
   [Kind.NUCLEAR]: "Atomkraftwerk",
+  [Kind.GAS]: "Gaskraftwerk",
 };
 
 /** Inventory: item key -> count. Insertion order matters (undo journal). */
@@ -81,7 +82,12 @@ export const RATED: Readonly<Record<number, number>> = {
   [Kind.BATTERY]: 4.0, // charge/discharge power
   [Kind.IMPORT]: 2.5,
   [Kind.NUCLEAR]: 6.0,
+  [Kind.GAS]: 3.0,
 };
+/** Play-test 4: "damit man doch Kohle-Kraftwerke, LNG-Tower oder Atomkraftwerke
+ * nutzen muss". A gas plant (LNG) runs after the imports and before coal,
+ * smaller than a new coal plant, and burns this share of coal's CO₂ per GWh. */
+export const GAS_CO2_PER_GWH = 0.4;
 /** Play-test 2: "import over lines to the neighbours, at night we are lost".
  * Two fixed border points deliver green power (Scandinavian wind and water,
  * Alpine hydro) day and night, but only this much per day each, so they
@@ -298,6 +304,7 @@ export const UPGRADES: readonly Upgrade[] = [
   { id: "wind_research", title: "Größere Rotoren", text: "Alle Windparks +15 %.", windMult: 0.15 },
   { id: "cables", title: "Hochtemperaturseile", text: "Kleine Trassen +1 GW Kapazität.", smallBonus: 1.0 },
   // Play-test 4: "Verbesserung von HGÜ-Trassen ermöglichen".
+  { id: "gas", title: "+1 Gaskraftwerk", text: "Flüssiggas (LNG): springt sofort an, halb so viel CO₂ wie Kohle. Für die Dunkelflaute.", give: { gas: 1 }, newRules: true },
   { id: "superconductor", title: "Supraleiter", text: "HGÜ-Trassen +3 GW Kapazität.", bigBonus: 3.0, newRules: true },
 ];
 
@@ -320,6 +327,7 @@ export const C_WIND = "#2d9cb3";
 export const C_SOLAR = "#f0a32a";
 export const C_IMPORT = "#4f9a8a";
 export const C_NUCLEAR = "#7d8fa6";
+export const C_GAS = "#3f7fbf";
 /** Color(0.09, 0.12, 0.25) in GDScript. */
 export const C_NIGHT = "#171f40";
 
@@ -334,6 +342,7 @@ export const PIECE: Readonly<Record<number, readonly [string, string]>> = {
   [Kind.HUB]: ["#e0bd6a", "#b08a35"],
   [Kind.IMPORT]: ["#4f9a8a", "#2f6157"],
   [Kind.NUCLEAR]: ["#d9d4c7", "#9d9789"],
+  [Kind.GAS]: ["#dfe7ee", "#9aa8b5"],
 };
 export const C_STICK = ["#d9b07a", "#9c7244"] as const;
 export const C_CABLE = ["#34363f", "#6a6e7c"] as const;

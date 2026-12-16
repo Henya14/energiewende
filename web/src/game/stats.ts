@@ -102,6 +102,7 @@ export function weekRows(sim: Sim): StatsRow[] {
   return [
     { title: "Ökostrom bisher", value: `${roundi(sim.greenShare() * 100.0)} %` },
     { title: "Kohlestrom bisher", value: `${roundi((100.0 * sim.totalCoal) / delivered)} %` },
+    ...(sim.totalGas > 0.05 ? [{ title: "Gasstrom bisher", value: `${roundi((100.0 * sim.totalGas) / delivered)} %` }] : []),
     { title: "CO₂-Budget verbraucht", value: `${roundi(sim.co2Share() * 100.0)} %`, alert: sim.co2Share() > 0.75 },
     { title: "Abgeregelt", value: `${roundi(sim.totalCurtailed)} GWh` },
     { title: "Exportiert", value: `${roundi(sim.totalExport)} GWh` },

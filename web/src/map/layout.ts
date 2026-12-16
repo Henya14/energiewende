@@ -255,9 +255,10 @@ export class LabelLayout {
         return rows;
       }
       case K.COAL:
-      case K.NUCLEAR: {
+      case K.NUCLEAR:
+      case K.GAS: {
         const rows: Row[] = [];
-        if (detail) rows.push({ text: `${formatFixed(n.produced, 1)} / ${formatFixed(n.available, 0)} GW`, style: "num", col: n.kind === K.COAL ? Config.C_COAL : Config.C_NUCLEAR });
+        if (detail) rows.push({ text: `${formatFixed(n.produced, 1)} / ${formatFixed(n.available, 0)} GW`, style: "num", col: n.kind === K.COAL ? Config.C_COAL : n.kind === K.GAS ? Config.C_GAS : Config.C_NUCLEAR });
         rows.push({ text: n.name, style: "plate" });
         return rows;
       }

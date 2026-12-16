@@ -810,8 +810,8 @@ export class Game implements GameApi {
     if (this._blocked() || this.sim === null) return false;
     if (key === " " || key === "Spacebar") {
       this.togglePause();
-    } else if (key.length === 1 && key >= "1" && key <= "9") {
-      this.selectTool(TOOLS[Number(key)].id);
+    } else if (key.length === 1 && ((key >= "1" && key <= "9") || key === "g" || key === "G")) {
+      this.selectTool(TOOLS.find((t) => t.shortcut === key.toUpperCase())!.id);
     } else if (key === "0") {
       this.selectTool("select");
     } else if (key === "z" || key === "Z") {
@@ -910,7 +910,8 @@ export class Game implements GameApi {
       case "solar":
       case "battery":
       case "hub":
-      case "coal": {
+      case "coal":
+      case "gas": {
         const r = sim.place(PLACE_KINDS[this.tool], pos);
         if (!r.ok) this.toast(r.reason, true);
         view.placePreview = sim.placePreview(PLACE_KINDS[this.tool], pos);
@@ -1028,6 +1029,9 @@ export class Game implements GameApi {
         body = `Zuverlässig, aber jede GWh verbraucht CO₂-Budget. Läuft nur, wenn Ökostrom nicht reicht.\n\nLiefert ${f1(n.produced)} von ${f1(n.available)} GW`;
         body += n.built ? "\n\nSelbst gebaut. Rechtsklick: abreißen (ohne Strukturhilfe)" : "\n\nRechtsklick: abschalten (Strukturhilfe)";
         break;
+      case K.GAS:
+        body = `Flüssiggas (LNG): springt an, sobald Wind, Sonne, Speicher und Import nicht reichen, vor der Kohle. Halb so viel CO₂ wie Kohle, aber kein Ökostrom.\n\nLiefert ${f1(n.produced)} von ${f1(n.available)} GW`;
+        break;
       case K.NUCLEAR: {
         const off = n.offDay > 0 && sim.day() === n.offDay;
         body = `CO₂-frei, aber kein Ökostrom. Ändert die Leistung nur um ${roundi(Rules.NUCLEAR_RAMP * 100)} % pro Stunde: der Mindestteil läuft vor Wind und Sonne, auch wenn ihn keiner braucht.\n\nLiefert ${f1(n.produced)} GW, läuft auf ${roundi(n.level * 100)} %`;
@@ -1065,7 +1069,7 @@ export class Game implements GameApi {
       };
     }
     const action = sim.canMoveNode(n.id) ? { label: "Verschieben", tip: "An einen anderen Ort, die Trassen gehen mit" } : undefined;
-    if (n.kind === K.WIND || n.kind === K.SOLAR || n.kind === K.COAL || n.kind === K.NUCLEAR || n.kind === K.BATTERY || n.kind === K.IMPORT) {
+    if (n.kind === K.WIND || n.kind === K.SOLAR || n.kind === K.COAL || n.kind === K.NUCLEAR || n.kind === K.GAS || n.kind === K.BATTERY || n.kind === K.IMPORT) {
       const dest = sim.destinations(n.id);
       if (dest.length > 0) {
         body += "\n\nWohin der Strom geht (leuchtet auf der Karte):";
