@@ -17,6 +17,7 @@ import { BadgeIcon, CardIcon } from "./card_icon";
 import { measureText } from "./measure";
 import { badgeFamilies } from "../game/achievements";
 import { COUNTRIES, countryById } from "../sim/countries";
+import { DAILY_PER_DATE, copyText, countryName, dailyChallenge, dateText, localDateKey } from "../game/daily";
 
 /** Overlay card: dim layer, centred card with heading and body (hud.gd _open_overlay). */
 function Sheet(props: { title: string; body?: string; width: number; children?: ComponentChildren }) {
@@ -116,6 +117,7 @@ function StartSheet({ game, o, phone }: { game: GameApi; o: Extract<Overlay, { k
           "Pick a country:",
       )}>
       {o.canContinue && <Pick title={L("Weiterspielen", "Continue")} text={o.saveText} onClick={() => game.continueGame()} minHeight={62} />}
+      <DailyBlock game={game} />
       <div class="country-grid">
         {COUNTRIES.map((c) => {
           const best = game.highscores?.(c.id)[0];
@@ -162,6 +164,31 @@ function StartSheet({ game, o, phone }: { game: GameApi; o: Extract<Overlay, { k
       </div>
       {!game.ownsSave && <p class="ov-small danger">{L("Das Spiel ist in einem anderen Tab offen: dieser Tab speichert nicht.", "The game is open in another tab: this tab doesn't save.")}</p>}
     </Sheet>
+  );
+}
+
+/** Roadmap r7: the Herausforderung des Tages, one block above the country
+ * cards: today's country and date, the own best of today. */
+function DailyBlock({ game }: { game: GameApi }) {
+  // The UI's local calendar day; the game and the sim never read the clock.
+  const date = localDateKey(new Date());
+  const ch = dailyChallenge(date);
+  if (ch === null || game.startDaily === undefined) return null;
+  const best = game.dailyBest?.(date)[0];
+  return (
+    <button class="daily-block" onClick={() => game.startDaily?.(date)}>
+      <span class="daily-top">
+        <strong>{L("Herausforderung des Tages", "Daily challenge")}</strong>
+        <span class="daily-date">{dateText(date)}</span>
+      </span>
+      <span class="daily-country">{countryName(ch.country)}</span>
+      <span class="daily-best">
+        {best !== undefined ? L(`Dein Bestwert heute: ${best.score}`, `Your best today: ${best.score}`) : L("Heute noch nicht gespielt", "Not played yet today")}
+      </span>
+      <span class="daily-explain">
+        {L("Heute für alle gleich: dasselbe Land, dieselbe Karte, dasselbe Wetter. Morgen gibt es eine neue.", "The same for everyone today: same country, map and weather. A new one tomorrow.")}
+      </span>
+    </button>
   );
 }
 
@@ -290,7 +317,7 @@ function ConfirmSheet({ game, o }: { game: GameApi; o: Extract<Overlay, { kind: 
 }
 
 /** "12.12.", the day reached: one row of the highscore table. */
-function HighscoreTable({ list, mark }: { list: readonly HighscoreEntry[]; mark?: string }) {
+function HighscoreTable({ list, mark }: { list: readonly Pick<HighscoreEntry, "id" | "score" | "won" | "day" | "at">[]; mark?: string }) {
   if (list.length === 0) return <p class="ov-small">{L("Noch keine Einträge. Spiel eine Woche, dann steht hier dein Ergebnis.", "No entries yet. Play a week and your result shows up here.")}</p>;
   return (
     <ol class="hs-list">
@@ -312,8 +339,15 @@ function HighscoreTable({ list, mark }: { list: readonly HighscoreEntry[]; mark?
 function ScoreBox({ o }: { o: Extract<Overlay, { kind: "end" }> }) {
   const s = o.score;
   const r = o.record;
+  const d = o.daily;
   const place = !r.saved
     ? L("Nicht gespeichert: der Browser erlaubt hier kein Speichern.", "Not saved: this browser won't save here.")
+    : d !== undefined
+      ? d.rank === 1
+        ? L(`Dein Bestwert in der Herausforderung vom ${dateText(d.date)}!`, `Your best in the challenge of ${dateText(d.date)}!`)
+        : d.rank > 0
+          ? L(`Platz ${d.rank} in der Herausforderung vom ${dateText(d.date)}`, `#${d.rank} in the challenge of ${dateText(d.date)}`)
+          : L(`Nicht unter deinen besten ${DAILY_PER_DATE} dieser Herausforderung`, `Not in your top ${DAILY_PER_DATE} for this challenge`)
     : r.rank === 1
       ? L("Neuer Rekord!", "New record!")
       : r.rank > 0
@@ -347,7 +381,7 @@ function ScoreBox({ o }: { o: Extract<Overlay, { kind: "end" }> }) {
           {L(`Spiel vor Ende der Woche vorbei: alle Teile zählen nur zu ${Math.round(s.lasted * 100)} %.`, `Game over before the week was done: every part counts only ${Math.round(s.lasted * 100)} %.`)}
         </p>
       )}
-      <p class={r.rank === 1 ? "score-place best" : "score-place"}>{place}</p>
+      <p class={(d !== undefined ? d.rank : r.rank) === 1 ? "score-place best" : "score-place"}>{place}</p>
     </div>
   );
 }
@@ -358,12 +392,44 @@ function EndSheet({ game, o }: { game: GameApi; o: Extract<Overlay, { kind: "end
       <ScoreBox o={o} />
       {/* Top three only: with five rows the sheet was taller than a 720 px laptop screen. */}
       {o.record.list.length > 1 && <HighscoreTable list={o.record.list.slice(0, 3)} mark={o.record.rank > 0 ? o.record.list[o.record.rank - 1].id : undefined} />}
+      {o.daily !== undefined && o.daily.list.length > 1 && <HighscoreTable list={o.daily.list.slice(0, 3)} mark={o.daily.rank > 0 ? o.daily.list[o.daily.rank - 1].id : undefined} />}
+      {o.daily !== undefined && <DailyShare text={o.daily.share} />}
       <div class="ov-row picks">
-        <Pick title={L("Nochmal", "Play again")} text={countryById(game.sim?.country ?? "de")?.name ?? ""} onClick={() => game.startGame(Config.Mode.TOKENS, undefined, game.sim?.country)} minHeight={64} />
+        {o.daily !== undefined ? (
+          <Pick title={L("Nochmal", "Play again")} text={L(`Herausforderung ${dateText(o.daily.date)}`, `Challenge ${dateText(o.daily.date)}`)} onClick={() => game.startDaily?.(o.daily!.date)} minHeight={64} />
+        ) : (
+          <Pick title={L("Nochmal", "Play again")} text={countryById(game.sim?.country ?? "de")?.name ?? ""} onClick={() => game.startGame(Config.Mode.TOKENS, undefined, game.sim?.country)} minHeight={64} />
+        )}
         <Pick title={L("Anderes Land", "Other country")} text={L("Zur Länderauswahl", "To the country list")} onClick={() => game.showOverlay({ kind: "start", canContinue: false, saveText: "" })} minHeight={64} />
       </div>
       <Pick title={L("Wie war's?", "How was it?")} text={L("Feedback an das Team schicken", "Send feedback to the team")} onClick={() => game.showOverlay({ kind: "feedback", back: "end" })} minHeight={56} />
     </Sheet>
+  );
+}
+
+/** Roadmap r7: the result as text to share. Copies through the clipboard; if
+ * the browser refuses, the text is marked so Strg+C copies it. */
+function DailyShare({ text }: { text: string }) {
+  const [state, setState] = useState<"idle" | "copied" | "manual">("idle");
+  const box = useRef<HTMLTextAreaElement>(null);
+  useEffect(() => {
+    if (state === "manual") box.current?.select();
+  }, [state]);
+  const copy = async () => {
+    const clip = typeof navigator !== "undefined" ? navigator.clipboard : undefined;
+    setState((await copyText(text, clip)) ? "copied" : "manual");
+  };
+  return (
+    <div class="daily-share">
+      <textarea ref={box} class="daily-share-text" readOnly rows={3} value={text} onFocus={(e) => e.currentTarget.select()} />
+      <div class="daily-share-row">
+        <button class="btn" onClick={() => void copy()}>
+          {L("Ergebnis kopieren", "Copy result")}
+        </button>
+        {state === "copied" && <span class="daily-copied">{L("Kopiert! Jetzt einfügen und teilen.", "Copied! Now paste and share.")}</span>}
+        {state === "manual" && <span class="daily-manual">{L("Kopieren ging nicht: der Text ist markiert, kopiere ihn mit Strg+C.", "Copying failed: the text is selected, copy it with Ctrl+C.")}</span>}
+      </div>
+    </div>
   );
 }
 

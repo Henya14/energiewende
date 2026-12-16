@@ -10,6 +10,7 @@ import { roundi } from "../sim/gdmath";
 import { clockText, dayText, dialLook, pct, toolStock } from "./format";
 import * as T from "./texts";
 import * as Geo from "../sim/geo";
+import { dateText } from "../game/daily";
 
 /** Day/night dial (hud.gd Dial): the sky follows the light, the sun sinks and the moon rises. */
 export function Dial({ light, size = 46 }: { light: number; size?: number }) {
@@ -174,6 +175,12 @@ export function LeftPanel({ game }: { game: GameApi }) {
       <h1>Energiewende</h1>
       <div class="lp-mode" data-tip={T.TIP_MODE}>
         {sim === null ? " " : `${Geo.country().name} · ${Geo.country().ruleTitle}`}
+        {/* Roadmap r7: a daily-challenge game says so where the country is named. */}
+        {sim !== null && sim.dailyDate !== "" && (
+          <span class="daily-tag" data-tip={L("Heute für alle dieselbe Karte und dasselbe Wetter. Dein bestes Ergebnis von heute zählt.", "The same map and weather for everyone today. Your best result of the day counts.")}>
+            {L(`Herausforderung ${dateText(sim.dailyDate)}`, `Challenge ${dateText(sim.dailyDate)}`)}
+          </span>
+        )}
       </div>
       <div class="lp-day" data-tip={T.TIP_DAY}>
         <Dial light={gameDaylight(hour)} />
