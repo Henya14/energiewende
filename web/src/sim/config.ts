@@ -437,3 +437,26 @@ export const INFO_CARD: Rect2 = { x: 1000, y: 0, w: 266, h: 0 };
 /** Day-night loop of the scenery on the start screen (no game yet; "--bg" sets
  * its phase). In a game the scenery follows the game clock. */
 export const BG_CYCLE_SECONDS = 480.0;
+
+// --- Roadmap r1 ---
+// Zwischenfälle am Tag (new rules only): a storm cuts a line, a plant fails,
+// a city needs more power. Announced ahead so the player can react.
+/** First day with incidents (day 1 is for learning the map). */
+export const INCIDENT_FROM_DAY = 2;
+/** Incidents per day: day INCIDENT_FROM_DAY gets one, later days one or two. */
+export const INCIDENT_MAX_PER_DAY = 2;
+/** Start hour of the day's first and second incident: [from, to], both included. */
+export const INCIDENT_SLOTS: readonly (readonly [number, number])[] = [
+  [10, 12],
+  [15, 17],
+];
+/** Hours of warning before an incident starts: [from, to]. */
+export const INCIDENT_LEAD_HOURS: readonly [number, number] = [1, 2];
+/** How long each kind lasts (hours): [from, to]. */
+export const STORM_HOURS: readonly [number, number] = [2, 4];
+export const OUTAGE_HOURS: readonly [number, number] = [3, 5];
+export const SPIKE_HOURS: readonly [number, number] = [2, 2];
+/** Demand of the hit city during a spike: +30 % to +50 % (percent steps). */
+export const SPIKE_PERCENT: readonly [number, number] = [30, 50];
+/** A target is drawn from the busiest few candidates (busy line, busy plant, big city). */
+export const INCIDENT_PICK_TOP = 3;

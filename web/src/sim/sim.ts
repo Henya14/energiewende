@@ -38,6 +38,8 @@ import { PowerLine, Source } from "./power_line";
 import { PowerNode } from "./power_node";
 import { Rng } from "./random";
 import * as Rules from "./rules";
+import * as Incidents from "./incidents";
+import type { Incident } from "./incidents";
 import { countryById } from "./countries";
 import { L, placeName } from "../i18n";
 import { Geometry2D, Vec2 } from "./vec2";
@@ -290,6 +292,10 @@ export class Sim {
    * hour of day), and the finished day for the evening card. */
   dayLog: DayLog = emptyDayLog();
   lastDayLog: DayLog | null = null;
+  // Roadmap r1: Zwischenfälle am Tag (incidents.ts). Plain records, saved, so a
+  // game loaded mid-incident goes on with it. incidentDay: last day planned.
+  incidents: Incident[] = [];
+  incidentDay = 0;
   /** Result of the last finished day: Config.EcoTier, its green share and its
    * CO₂ as a share of one day's budget (1.0 = exactly the daily share). */
   ecoTier: number = EcoTier.NORMAL;
@@ -554,6 +560,7 @@ export class Sim {
     const lullNow = this.inLull(this.hourTotal);
     if (lullNow && !lullBefore) this.events.push({ text: L(`Dunkelflaute: ${Config.LULL_HOURS} Stunden kaum Wind und Sonne`, `Dark lull: ${Config.LULL_HOURS} hours of hardly any wind or sun`), pos: null });
     if (!lullNow && lullBefore) this.events.push({ text: L("Die Dunkelflaute ist vorbei: Wind und Sonne kommen zurück", "The dark lull is over: wind and sun are back"), pos: null });
+    Incidents.incidentTick(this); // Roadmap r1 (new rules only)
     this.solve(dt);
     if (this.state !== "running") return;
     if (this.hourTotal >= this.nextSpawnAt && this.spawnPool.length > 0) this._spawnNext();
@@ -608,6 +615,7 @@ export class Sim {
           n.available = Config.RATED[K.GAS];
           break;
       }
+      if (this.incidents.length > 0) Incidents.applyNode(this, n); // Roadmap r1: outage, spike
     }
   }
 
@@ -630,6 +638,7 @@ export class Sim {
     this.revision += 1; // the map redraws its grid only when this changes
     this._updatePowerValues();
     for (const line of this.lines.values()) line.resetFlow();
+    if (this.incidents.length > 0) Incidents.applyStorms(this); // Roadmap r1: storm lines carry 0 GW
     FlowSolver.resetDelivered(this.nodes);
 
     const green = new Map<number, number>();
