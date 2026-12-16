@@ -362,9 +362,12 @@ func _refresh_layers() -> void:
 func net_signature() -> String:
 	if sim == null:
 		return "none"
-	return "%d|%d|%d|%d|%d|%d|%d|%s|%d|%d|%d|%d|%s|%d|%s" % [sim.get_instance_id(), sim.revision, hover_node, hover_line,
-		selected_node, info_line, focus_node, focus_line, show_all_numbers, drag_from, place_kind,
-		show_zone_kind, hover_upgrade, sim.nodes.size(), sim.upcoming().get("name", "")]
+	# str() of an array, not a format string: a bool under "%d" fails, and
+	# a failed format gives the same text every time, so the grid never
+	# redrew (lines built after the start were missing, only beads showed).
+	return str([sim.get_instance_id(), sim.revision, sim.lines.size(), sim.nodes.size(), sim._next_id,
+		hover_node, hover_line, hover_upgrade, selected_node, info_line, focus_node, focus_line,
+		show_all_numbers, drag_from, place_kind, show_zone_kind, sim.upcoming().get("name", "")])
 
 ## Moving parts, every frame: rotors, smoke, glints, highlights, previews.
 ## Only lines without antialiasing and pictures here: both are cheap

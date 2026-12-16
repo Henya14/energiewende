@@ -101,6 +101,7 @@ func _initialize() -> void:
 		"test_green_split_into_wind_and_sun",
 		"test_hub_distributes_for_free",
 		"test_import_helps_at_night_but_runs_out",
+		"test_map_redraws_when_the_grid_changes",
 		"test_buerger_pv_can_be_removed_and_undone",
 		"test_wind_is_calmer_and_has_a_forecast",
 		"test_storage_carries_an_evening",
@@ -1735,3 +1736,28 @@ func test_import_helps_at_night_but_runs_out() -> void:
 	check(not s.can_remove_node(imp.id), "a border point cannot be torn down")
 	s._end_of_day(1)
 	near(imp.stored, Config.IMPORT_DAY_GWH, "full again after midnight")
+
+func test_map_redraws_when_the_grid_changes() -> void:
+	print("map layers: the grid redraws after every change")
+	var s := Sim.new()
+	s.start(Config.Mode.TOKENS, 3)
+	var view := WorldView.new()
+	view.sim = s
+	var sigs := [view.net_signature()]
+	check(not sigs[0].contains("%"), "the signature is built (no failed format): " + sigs[0])
+	var a: int = s.nodes.keys()[0]
+	var b: int = s.nodes.keys()[1]
+	s.inventory["line_small"] = 5
+	check(s.build_line(a, b, SMALL).ok, "a line is built")
+	sigs.append(view.net_signature())
+	s.undo()
+	sigs.append(view.net_signature())
+	view.hover_node = a
+	sigs.append(view.net_signature())
+	view.show_all_numbers = true
+	sigs.append(view.net_signature())
+	view.hover_upgrade = true
+	sigs.append(view.net_signature())
+	for i in range(1, sigs.size()):
+		check(sigs[i] != sigs[i - 1], "change %d gives a new signature" % i)
+	view.free()
