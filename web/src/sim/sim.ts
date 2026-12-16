@@ -230,6 +230,8 @@ export class Sim {
   /** Green GW sent abroad now, and GWh in all (countries: export). */
   nowExport = 0.0;
   totalExport = 0.0;
+  /** Days with at least EXPORT_DAY_SHARE of the country's export limit sent abroad (achievement). */
+  exportDays = 0;
   /** Counts flow solves (every tick and every build action). The map view
    * compares it to know when the grid looks different. */
   revision = 0;
@@ -977,6 +979,20 @@ export class Sim {
   }
 
   _endOfDay(finishedDay: number): void {
+    // Exporttag: count before the border points refill for the new day.
+    let sent = 0.0;
+    let limit = 0.0;
+    for (const n of this.nodes.values()) {
+      if (n.kind !== K.IMPORT) continue;
+      limit += this.exportDayGwh();
+      sent += maxf(0.0, this.exportDayGwh() - n.exportLeft);
+    }
+    if (!this.classicRules && limit > 0.0 && sent >= Config.EXPORT_DAY_SHARE * limit - 1e-6) {
+      this.exportDays += 1;
+      if (this.exportDays >= 1) this._unlock("export_1");
+      if (this.exportDays >= 3) this._unlock("export_3");
+      if (this.exportDays >= 5) this._unlock("export_5");
+    }
     for (const n of this.nodes.values()) {
       if (n.kind === K.IMPORT) {
         n.stored = this.importDayGwh();

@@ -77,6 +77,12 @@ function measure(id: string, sim: Sim): { progress: number; text: string } {
       return count(day, 5);
     case "week":
       return count(sim.day() - 1, Config.DAYS_TO_WIN);
+    case "export_1":
+      return count(sim.exportDays, 1);
+    case "export_3":
+      return count(sim.exportDays, 3);
+    case "export_5":
+      return count(sim.exportDays, 5);
     default:
       return { progress: 0, text: "" };
   }

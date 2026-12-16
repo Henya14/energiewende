@@ -248,7 +248,11 @@ export const ACHIEVEMENT_FAMILIES: readonly AchievementFamily[] = [
   { id: "coal", title: "Kohleausstieg", icon: "coal" },
   { id: "storage", title: "Speicherkraft", icon: "battery" },
   { id: "days", title: "Durchhalten", icon: "clock" },
+  // Henrik: "wenn du ganz viel exportierst, bist du Exporter".
+  { id: "export", title: "Exportweltmeister", icon: "big_line" },
 ];
+/** An Exporttag: at least this share of the whole country's export limit of the day went abroad. */
+export const EXPORT_DAY_SHARE = 0.5;
 export const TIER_NAMES: Readonly<Record<number, string>> = { 1: "Bronze", 2: "Silber", 3: "Gold" };
 
 /** Each one unlocks once per game and gives its reward right away. */
@@ -273,6 +277,9 @@ export const ACHIEVEMENTS: readonly Achievement[] = [
   { id: "battery_sea", family: "storage", tier: 3, title: "Speicherkraft", text: "Einen Speicher auf See gebaut", goal: "Einen Speicher auf See bauen (Offshore-Zone)", reward: "+1 Speicher", give: { battery: 1 } },
   { id: "day_3", family: "days", tier: 1, title: "Durchhalten", text: "Tag 3 erreicht", goal: "Tag 3 erreichen", reward: "+1 kleine Trasse", give: { line_small: 1 } },
   { id: "day_5", family: "days", tier: 2, title: "Durchhalten", text: "Tag 5 erreicht", goal: "Tag 5 erreichen", reward: "+1 große Trasse (HGÜ)", give: { line_big: 1 } },
+  { id: "export_1", family: "export", tier: 1, title: "Exportweltmeister", text: "Ein Exporttag", goal: "An einem Tag die Hälfte des Export-Limits ins Ausland liefern", reward: "+1 kleine Trasse", give: { line_small: 1 } },
+  { id: "export_3", family: "export", tier: 2, title: "Exportweltmeister", text: "3 Exporttage", goal: "An 3 Tagen die Hälfte des Export-Limits ins Ausland liefern", reward: "+1 große Trasse (HGÜ)", give: { line_big: 1 } },
+  { id: "export_5", family: "export", tier: 3, title: "Exportweltmeister", text: "5 Exporttage", goal: "An 5 Tagen die Hälfte des Export-Limits ins Ausland liefern", reward: "+1 Speicher", give: { battery: 1 } },
   { id: "week", family: "days", tier: 3, title: "Durchhalten", text: "Die ganze Woche geschafft", goal: "Die Woche schaffen", reward: "Ruhm und Ehre" },
 ];
 /** The old three: the only ones when Sim.classicRules is on (Godot rules, golden traces). */

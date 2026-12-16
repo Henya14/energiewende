@@ -35,9 +35,10 @@ export const NEWS: readonly NewsEntry[] = [
       { title: "Kleine Trassen tragen mehr", text: "Eine kleine Trasse reicht für jede kleine Stadt. Zwei kleine lassen sich gegen eine HGÜ tauschen." },
       { title: "Bauwerke verschieben", text: "In der Info-Karte auf „Verschieben“, dann auf den neuen Platz tippen." },
       { title: "Umspannwerk", text: "Halbiert den Verlust auf langen Trassen und bindet Speicher daneben an." },
+      { title: "Exportweltmeister", text: "Neuer Erfolg: Liefere an einem Tag die Hälfte des Export-Limits ins Ausland. Bronze für 1 Exporttag, Silber für 3, Gold für 5." },
       { title: "Härtere Bewertung", text: "Die volle Punktzahl gibt es nur noch für eine richtig gute Woche. Jeder Teil zeigt, wo die vollen Punkte anfangen." },
       { title: "Länder", text: "Deutschland: Import aus Frankreich und Benelux. Österreich: Kohle in Voitsberg, Pumpspeicher im Gebirge lassen sich anschließen. Jedes Land startet mit einem eigenen Vorrat." },
-      { title: "Mehr Gefühl", text: "Erfolge erscheinen groß über der Karte, mit Klang. Die Versorgungsringe leuchten. Die Musik wechselt zwischen mehreren Stücken." },
+      { title: "Mehr Gefühl", text: "Erfolge erscheinen groß über der Karte, mit Klang. Versorgungsringe und Strom auf den Trassen leuchten. Die Musik wechselt zwischen mehreren Stücken." },
     ],
   },
 ];
