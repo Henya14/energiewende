@@ -73,6 +73,10 @@ import { isShort } from "./shortage";
 import { EASE_SECONDS, gameDaylight, rotorSpeed } from "./weather";
 import * as Rules from "../sim/rules";
 
+/** Play-test 4 "Energy Vibe": the lit supply ring and its spark. */
+const C_ENERGY = "#21c45d";
+const C_SPARK = "#ffd21f";
+
 /** Night tint over the board at full night (pieces and labels stay untinted). */
 export const NIGHT_TINT = 0.36;
 /** Wind park rotors: radians per second at an average breeze. */
@@ -942,6 +946,11 @@ export class MapView implements LayoutState {
   }
 
   /** Supply as a printed ring of pips: lit = share delivered (or plant output). */
+  /** The supply ring. Play-test 4 (Henrik): round green dots looked like
+   * pills ("nicht Energy Vibe"). Now a segmented charge ring like a battery
+   * meter that glows where it is lit, with a small bolt at the top; a spark
+   * runs along the lit part (_spark, every frame). Plants (coal, gas, AKW)
+   * keep a dull ring without glow: fossil power has no vibe. */
   private _pips(c: Ctx, n: PowerNode, share: number, coal: boolean): void {
     const px = n.pos.x;
     const py = n.pos.y + 2;
@@ -951,19 +960,61 @@ export class MapView implements LayoutState {
     arc(c, px, py, haloRadius(n), 0, TAU, rgba(0.48, 0.35, 0.23, 0.3), 1.0);
     const count = coal ? 12 : 14;
     const lit = roundi(share * count);
-    const on = coal ? Config.C_COAL : ok ? Config.C_GREEN : Config.C_AMBER;
-    const off = coal ? "#c4a98a" : ok ? "#9cc6a8" : Config.C_DANGER;
-    const pr = coal ? 2.4 : 2.7;
+    const on = coal ? Config.C_COAL : ok ? C_ENERGY : Config.C_AMBER;
+    const off = coal ? "#d8c6b0" : ok ? "#cfe8d6" : "#f0c4bd";
+    // Leave the top free for the bolt (consumers); segments with small gaps.
+    const top = coal ? 0.0 : 0.5;
+    const span = TAU - top;
+    const seg = span / count;
+    const gap = seg * 0.22;
+    const w = coal ? 3.2 : 4.0;
     for (let k = 0; k < count; k++) {
-      const a = -PI / 2 + ((k + 0.5) / count) * TAU;
+      const a0 = -PI / 2 + top / 2 + k * seg + gap / 2;
+      const a1 = a0 + seg - gap;
+      if (k < lit) {
+        if (!coal) {
+          // Glow: a wide soft stroke under the bright one.
+          arc(c, px, py, R, a0, a1, withAlpha(on, 0.28), w + 4.0);
+        }
+        arc(c, px, py, R, a0, a1, on, w);
+        if (!coal) arc(c, px, py, R + w * 0.18, a0 + gap * 0.2, a1 - gap * 0.2, withAlpha("#ffffff", 0.45), 1.0);
+      } else {
+        arc(c, px, py, R, a0, a1, off, w - 1.2);
+      }
+    }
+    if (!coal && ok && lit === count) arc(c, px, py, R + w * 0.5 + 2.0, 0, TAU, withAlpha(C_ENERGY, 0.18), 3.0);
+    // The bolt sits on the rim, above the piece.
+    if (!coal) this._bolt(c, px, py - haloRadius(n) + 1.0, ok && lit === count ? C_SPARK : lit > 0 ? Config.C_AMBER : "#b9ab95");
+  }
+
+  /** A small lightning bolt centred at (x, y). */
+  private _bolt(c: Ctx, x: number, y: number, color: string): void {
+    const s = 5.4;
+    const pts = [new Vec2(0.35 * s, -1.0 * s), new Vec2(-0.55 * s, 0.15 * s), new Vec2(-0.02 * s, 0.15 * s), new Vec2(-0.35 * s, 1.0 * s), new Vec2(0.55 * s, -0.2 * s), new Vec2(0.02 * s, -0.2 * s)];
+    polygon(c, pts.map((q) => q.add(new Vec2(0.6, 0.8))), withAlpha(Config.C_INK, 0.35), x, y);
+    polygon(c, pts, color, x, y);
+  }
+
+  /** Every frame: a spark running round the lit part of a town's ring, faster
+   * the more power arrives. */
+  private _spark(c: Ctx, n: PowerNode): void {
+    const share = n.servedRatio();
+    if (n.demand <= 0.05 || share <= 0.02) return;
+    const R = ringRadius(n);
+    const px = n.pos.x;
+    const py = n.pos.y + 2;
+    const top = 0.5;
+    const reach = (TAU - top) * clampf(share, 0.0, 1.0);
+    const t = fposmod(this.time * (0.35 + 0.25 * share) + n.id * 0.37, 1.0);
+    for (let i = 0; i < 4; i++) {
+      const tt = t - i * 0.035;
+      if (tt < 0) continue;
+      const a = -PI / 2 + top / 2 + reach * tt;
       const qx = px + Math.cos(a) * R;
       const qy = py + Math.sin(a) * R;
-      if (k < lit) {
-        circle(c, qx, qy, pr, on);
-      } else {
-        circle(c, qx, qy, pr, Config.C_LAND);
-        arc(c, qx, qy, pr - 0.4, 0, TAU, off, 1.3);
-      }
+      const fade = 1.0 - i / 4.0;
+      if (i === 0) circle(c, qx, qy, 4.6, withAlpha(C_SPARK, 0.35));
+      circle(c, qx, qy, 2.3 * fade + 0.6, withAlpha(i === 0 ? "#fffbe0" : C_SPARK, 0.95 * fade));
     }
   }
 
@@ -983,6 +1034,7 @@ export class MapView implements LayoutState {
   /** Rotors, smoke, glints, highlights, previews. */
   private _drawAnimated(c: Ctx, sim: Sim): void {
     for (const n of sim.nodes.values()) {
+      if (n.isConsumer()) this._spark(c, n);
       switch (n.kind) {
         case K.WIND: {
           const r = nodeRadius(n);
