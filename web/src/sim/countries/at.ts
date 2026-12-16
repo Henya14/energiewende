@@ -62,8 +62,10 @@ export const AT: Country = {
       [14.9, 47.3], [14.5, 47.26], [14.1, 47.23], [13.75, 47.18], [13.6, 47.2]] },
     { name: "Gurktaler Alpen", poly: [[13.65, 46.9], [13.9, 47.04], [14.4, 47.02], [14.45, 46.86], [14.2, 46.76],
       [13.9, 46.76]] },
-    { name: "Koralpe", poly: [[14.75, 47.05], [15.0, 47.15], [15.18, 47.25], [15.22, 47.1], [15.2, 46.88],
-      [15.05, 46.7], [14.85, 46.72], [14.72, 46.9]] },
+    // Only the real Koralpe south of 47°: the Kainach basin west of Graz
+    // (Voitsberg) stays free (play-test 4).
+    { name: "Koralpe", poly: [[14.78, 46.98], [15.05, 47.0], [15.2, 46.9], [15.05, 46.7], [14.85, 46.72],
+      [14.74, 46.85]] },
     { name: "Karawanken", poly: [[12.35, 46.7], [12.9, 46.68], [13.4, 46.63], [13.65, 46.56], [14.1, 46.52],
       [14.6, 46.53], [14.85, 46.5], [14.85, 46.4], [14.5, 46.36], [13.7, 46.42], [12.9, 46.5], [12.3, 46.6]] },
   ],
@@ -77,11 +79,13 @@ export const AT: Country = {
   ],
   /* Places. tier 0 = start, higher tiers appear later. demand in GW.
    * Regions instead of single towns, at least 46 px apart. Two places are
-   * moved for spacing: Mellach sits ~25 km south-east of the real plant (it
-   * is right next to Graz), Villach a bit west of the town (next to Klagenfurt). */
+   * moved for spacing: Voitsberg (the former lignite plant west of Graz) sits
+   * ~25 km further west, Villach a bit west of the town (next to Klagenfurt).
+   * Play-test 4: the coal plant used to be Mellach, south-east of Graz, right
+   * inside the Südsteiermark solar field: "viel zu nah aneinander". */
   places: [
   { name: "Dürnrohr", kind: Kind.COAL, lon: 15.85, lat: 48.36, tier: 0, label: "left" },
-  { name: "Mellach", kind: Kind.COAL, lon: 15.78, lat: 46.78, tier: 0 },
+  { name: "Voitsberg", kind: Kind.COAL, lon: 14.78, lat: 47.1, tier: 0, label: "left" },
   { name: "Wien", kind: Kind.HOUSING, lon: 16.42, lat: 48.2, demand: 3.5, tier: 0, label: "right" },
   // voestalpine: steel, constant demand.
   { name: "Linz", kind: Kind.INDUSTRY, lon: 14.29, lat: 48.31, demand: 3.5, tier: 0 },
@@ -114,7 +118,7 @@ export const AT: Country = {
   startLines: [
   ["Dürnrohr", "Wien", LineSize.BIG],
   ["Dürnrohr", "Linz", LineSize.BIG],
-  ["Mellach", "Graz", LineSize.SMALL],
+  ["Voitsberg", "Graz", LineSize.SMALL],
 ],
   regions: { northFromLat: 48.0, southBelowLat: 47.2 },
   // Little wind in the Alps, more in the north-east lowlands; sun best south of the Alps.
