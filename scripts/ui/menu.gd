@@ -5,6 +5,7 @@ extends Node
 
 const Config := preload("res://scripts/config.gd")
 const SaveGame := preload("res://scripts/save_game.gd")
+const Feedback := preload("res://scripts/ui/feedback.gd")
 
 ## Real seconds between autosaves while a game is open.
 const AUTOSAVE_SECONDS := 10.0
@@ -27,6 +28,7 @@ var save_path := SaveGame.PATH
 var settings := SaveGame.DEFAULT_SETTINGS.duplicate()
 
 var _overlay: Control
+var feedback
 var _sound_button: Button
 var _save_button: Button
 ## A loaded save waiting for "Weiterspielen" on the start menu.
@@ -38,6 +40,10 @@ var _seen_state := ""
 func _ready() -> void:
 	settings = SaveGame.load_settings()
 	audio.set_enabled(settings.sound)
+	feedback = Feedback.new()
+	feedback.menu = self
+	feedback.hud = hud
+	add_child(feedback)
 	_build_top_bar()
 
 ## True while one of the menu's cards (or the mode choice opened from it) is up.
@@ -46,6 +52,9 @@ func is_open() -> bool:
 
 ## Esc on a menu card: back to the game (during play) or to the menu.
 func escape() -> void:
+	if feedback.is_showing():
+		feedback.go_back() # may lead back to the evening pick, not into the game
+		return
 	if not _in_game():
 		_show_menu()
 	else:
@@ -62,11 +71,11 @@ func _build_top_bar() -> void:
 	var row := HBoxContainer.new()
 	row.theme = hud.theme_res
 	row.add_theme_constant_override("separation", 6)
-	row.position = Vector2(1268 - 168, 12)
-	row.size = Vector2(168, 28)
+	row.position = Vector2(1268 - 250, 12)
+	row.size = Vector2(250, 28)
 	row.alignment = BoxContainer.ALIGNMENT_END
 	hud.add_child(row)
-	for b in [["Credits", show_credits_from_game, "Schriften, Klänge, Engine"], ["Menü", open_game_menu, "Speichern, neues Spiel, Ton (pausiert das Spiel)"]]:
+	for b in [["Feedback", show_feedback_from_game, "Fehler, Ideen, Balancing an das Team schicken (pausiert das Spiel)"], ["Credits", show_credits_from_game, "Schriften, Klänge, Engine"], ["Menü", open_game_menu, "Speichern, neues Spiel, Ton (pausiert das Spiel)"]]:
 		var btn := Button.new()
 		btn.text = b[0]
 		btn.focus_mode = Control.FOCUS_NONE
@@ -217,6 +226,24 @@ func show_credits_from_game() -> void:
 	show_credits()
 
 var _credits_resume := false
+
+## From the top-right button: pause during play; "Zurück" resumes.
+func show_feedback_from_game() -> void:
+	if is_open():
+		return
+	var resume := false
+	if _in_game() and main.sim.state == "running":
+		main.pause_for_menu()
+		resume = true
+	feedback.open(func():
+		if resume:
+			_resume()
+		elif _in_game():
+			hud.close_overlay()
+			_overlay = null
+			main._on_state_changed() # back to the evening pick or end screen
+		else:
+			_show_menu())
 
 func _credits_back() -> void:
 	if _credits_resume:

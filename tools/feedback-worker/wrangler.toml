@@ -1,0 +1,14 @@
+name = "energiewende-feedback"
+main = "worker.js"
+compatibility_date = "2026-12-01"
+
+[[d1_databases]]
+binding = "DB"
+database_name = "energiewende-feedback"
+# Filled in by `npx wrangler d1 create energiewende-feedback` (see README).
+database_id = "REPLACE_ME"
+
+[vars]
+# Pages that may send feedback (the game online and the local test server).
+ALLOWED_ORIGINS = "https://henya14.github.io,http://localhost:8060"
+# SALT is a secret: npx wrangler secret put SALT

@@ -139,7 +139,10 @@ func _on_state_changed() -> void:
 		"running":
 			hud.close_overlay()
 		"lost", "won":
-			hud.show_end(sim.state == "won", sim.end_reason, _stats_text())
+			var v: VBoxContainer = hud.show_end(sim.state == "won", sim.end_reason, _stats_text())
+			var fb: Button = hud._card("Wie war's?", "Feedback an das Team schicken", 56)
+			fb.pressed.connect(menu.show_feedback_from_game)
+			v.add_child(fb)
 
 func _stats_text() -> String:
 	var t := "Erreicht: Tag %d\nÖkostrom-Anteil: %d %%\nCO₂-Budget verbraucht: %d %%\nAbgeregelter Ökostrom: %d GWh\nNicht gelieferter Strom: %d GWh" % [
@@ -505,6 +508,8 @@ func _run_scenario_from_args() -> bool:
 				break
 	if args.has("menu"):
 		menu.open_game_menu()
+	if args.has("feedback"):
+		menu.show_feedback_from_game()
 	if args.has("erfolge"):
 		menu.open_game_menu()
 		menu.show_achievements()
