@@ -129,3 +129,26 @@ Owner and key: one save slot per browser origin, key `energiewende.save.v2`. Old
   - Godot web build for comparison: 7.2 ms average, 21 ms worst.
 - **Build:** 820 KB in total (the fonts are most of it). The JS is 33 KB gzipped; Godot was about 10 MB.
 - **Tests:** `test/map.test.ts` ports the map checks. Still open: Selection, Hud, StatsPanel, Menu, Background (M3/M4).
+
+### M3 done (2026-12-16)
+
+- **`web/src/game/`**: the game logic, ported from `main.gd`, `selection.gd`, the logic of `menu.gd` and `feedback.gd`, and the data of `stats_panel.gd` and `balance_bar.gd`.
+  - The UI reads it through the contract in `game/api.ts`.
+- **Saving:** in `localStorage`, using the keys `energiewende.save.v2` and `energiewende.settings.v2`.
+  - When a write fails, the old save stays and a toast says so once.
+  - With two tabs open, the newest tab saves and the older tab says so.
+- **Feedback:** each message keeps one id, so a double click or a retry sends it once.
+- **`web/src/ui/`**: the interface in Preact and HTML.
+  - Left panel.
+  - Top bar above the map (no longer over it).
+  - Right column with the buttons, statistics, toasts and info card. Toasts no longer cover the map (south cities).
+  - Overlays: start, menu, evening cards, confirm, end, achievements, credits, feedback.
+- **Click test** `npm run e2e` (`web/e2e/play_day.mjs`) runs in the installed Chrome via playwright-core and checks:
+  - start, wind park, HGÜ line by dragging, info card, undo;
+  - 2× until the evening, cards, day 2;
+  - save, reload, "Weiterspielen";
+  - no console errors.
+  - Result: 13/13 ok. At 2×: 0.30 ms of work per frame, steady 60 fps, worst frame gap 16.8 ms.
+- **Hour 30 matches Godot exactly** in the top bar: demand 13.7 GW, wind 4.5, sun 2.7, coal 5.3, reserve 12.7.
+- **Godot bug found:** the statistics window counted every achievement as reached. Fixed in the new version.
+- **Still open, M4:** scenery (`background.gd`), sounds (`audio.gd`), phone layout (portrait/landscape, rotate hint), then M5.

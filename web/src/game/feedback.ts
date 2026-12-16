@@ -1,0 +1,170 @@
+// The rules of scripts/ui/feedback.gd (the feedback window): categories, what
+// may be sent, what goes to the server, and the sender that keeps one id per
+// message. The window itself (text field, buttons) is in the HTML interface;
+// the text stays there, so nothing is lost when sending fails.
+import * as Config from "../sim/config";
+import type { Sim } from "../sim/sim";
+import type { FeedbackStatus } from "./api";
+
+export interface Category {
+  /** Key sent to the server. */
+  key: string;
+  /** Button text. */
+  label: string;
+  hint: string;
+}
+
+export const CATEGORIES: readonly Category[] = [
+  { key: "bug", label: "Fehler", hint: "Etwas funktioniert nicht oder sieht falsch aus" },
+  { key: "idea", label: "Idee", hint: "Ein Vorschlag, was das Spiel besser macht" },
+  { key: "balance", label: "Balancing", hint: "Zu leicht, zu schwer, zu schnell, zu langsam" },
+];
+export const MAX_CHARS = 2000;
+export const TIMEOUT_SECONDS = 15.0;
+
+export const TITLE = "Feedback";
+export const INTRO = "Was ist dir aufgefallen? Das Team liest jede Nachricht. Mitgeschickt werden nur Spieltag, Modus und Version, nichts Persönliches.";
+export const HEADING = "WORUM GEHT ES?";
+export const PLACEHOLDER = "Zum Beispiel: An Tag 4 nachts ging Hamburg aus, obwohl der Speicher voll war.";
+export const SENDING_TEXT = "Wird gesendet …";
+export const SENT_TEXT = "Danke! Dein Feedback ist angekommen.";
+export const NO_CONNECTION = "Keine Verbindung zum Server. Dein Text bleibt hier, versuch es gleich nochmal.";
+export const TOO_MANY = "Gerade zu viele Nachrichten. Warte eine Minute, dein Text bleibt hier.";
+
+/** Godot's String.length(): characters, not UTF-16 units. */
+function chars(s: string): number {
+  return [...s].length;
+}
+
+/** "12 / 2000 Zeichen" under the text field when nothing blocks sending. */
+export function countText(text: string): string {
+  return `${chars(text)} / ${MAX_CHARS} Zeichen`;
+}
+
+/** Why sending is not possible right now, or "". */
+export function blocker(category: string, text: string, url: string): string {
+  if (url === "") return "Feedback ist noch nicht verbunden (der Server fehlt noch).";
+  if (category === "") return "Wähle oben, worum es geht.";
+  if (chars(text.trim()) < 3) return "Schreib ein paar Worte.";
+  if (chars(text) > MAX_CHARS) return `Zu lang: höchstens ${MAX_CHARS} Zeichen (jetzt ${chars(text)}).`;
+  return "";
+}
+
+export interface Payload {
+  id: string;
+  category: string;
+  text: string;
+  version: string;
+  day: number;
+  mode: string;
+}
+
+/** What goes to the server. Only game facts, nothing about the player. */
+export function payload(id: string, category: string, text: string, sim: Sim | null): Payload {
+  const p: Payload = { id, category, text: text.trim(), version: Config.GAME_VERSION, day: 0, mode: "" };
+  if (sim !== null) {
+    p.day = Math.min(sim.day(), Config.DAYS_TO_WIN);
+    p.mode = sim.mode === Config.Mode.TOKENS ? "A" : "B";
+  }
+  return p;
+}
+
+/** The error text for a server answer that is not a success. */
+export async function errorText(res: { status: number; text(): Promise<string> }): Promise<string> {
+  if (res.status === 429) return TOO_MANY;
+  if (res.status >= 400) {
+    let reason = `Fehler ${res.status}`;
+    try {
+      const reply: unknown = JSON.parse(await res.text());
+      if (reply !== null && typeof reply === "object" && !Array.isArray(reply)) {
+        const err = (reply as Record<string, unknown>).error;
+        if (err !== undefined) reason = String(err);
+      }
+    } catch {
+      // not JSON: the code is enough
+    }
+    return `Der Server hat abgelehnt: ${reason}`;
+  }
+  return NO_CONNECTION;
+}
+
+/** 32 hex characters (16 random bytes), like Crypto.generate_random_bytes(16).hex_encode(). */
+export function newMessageId(random: () => number): string {
+  let out = "";
+  for (let i = 0; i < 16; i++) out += Math.floor(random() * 256).toString(16).padStart(2, "0");
+  return out;
+}
+
+/**
+ * Sends feedback. One id per message: a retry after a failure (timeout, no
+ * connection, server error) sends the same id, and the server ignores an id
+ * it already has, so a message is never stored twice. A changed message
+ * (other text or category) and every message after a success get a new id.
+ */
+export class FeedbackSender {
+  status: FeedbackStatus = { kind: "idle" };
+  /** The id of the message that was not delivered yet, or "". */
+  messageId = "";
+  /** The message the id belongs to. */
+  private _idFor = "";
+  private _inFlight: Promise<void> | null = null;
+
+  constructor(
+    private readonly deps: { fetch: typeof fetch; feedbackUrl: string; random: () => number },
+    private readonly onChange: () => void,
+  ) {}
+
+  get sending(): boolean {
+    return this._inFlight !== null;
+  }
+
+  /** The window opens: an old "sent" or error line is not shown again. */
+  reset(): void {
+    if (!this.sending) this.status = { kind: "idle" };
+  }
+
+  send(category: string, text: string, sim: Sim | null): Promise<void> {
+    // A second call while one is under way (double click, Enter) joins it
+    // instead of starting a parallel request: one message, one request.
+    if (this._inFlight !== null) return this._inFlight;
+    if (blocker(category, text, this.deps.feedbackUrl) !== "") return Promise.resolve();
+    const message = JSON.stringify([category, text]);
+    if (this.messageId === "" || this._idFor !== message) {
+      this.messageId = newMessageId(this.deps.random);
+      this._idFor = message;
+    }
+    const body = JSON.stringify(payload(this.messageId, category, text, sim));
+    this.status = { kind: "sending" };
+    this.onChange();
+    this._inFlight = this._post(body).finally(() => {
+      this._inFlight = null;
+      this.onChange();
+    });
+    return this._inFlight;
+  }
+
+  private async _post(body: string): Promise<void> {
+    const ctrl = typeof AbortController !== "undefined" ? new AbortController() : null;
+    const timer = setTimeout(() => ctrl?.abort(), TIMEOUT_SECONDS * 1000);
+    try {
+      const res = await this.deps.fetch(this.deps.feedbackUrl, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body,
+        signal: ctrl?.signal,
+      });
+      if (res.status === 200) {
+        // Stored: only now forget the id (the next message gets a new one).
+        this.messageId = "";
+        this._idFor = "";
+        this.status = { kind: "sent" };
+        return;
+      }
+      this.status = { kind: "error", message: await errorText(res) };
+    } catch {
+      this.status = { kind: "error", message: NO_CONNECTION };
+    } finally {
+      clearTimeout(timer);
+    }
+  }
+}

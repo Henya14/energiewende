@@ -1,13 +1,16 @@
-// Design space (Godot's fixed 1280x720 viewport) -> screen. Fits the design
-// rect into the window like Godot's stretch mode "canvas_items" with aspect
-// "keep" (letterbox, centred), devicePixelRatio aware, plus pan and zoom of
-// the map. Pure: no DOM.
+// Design space (Godot's fixed 1280x720 viewport) -> screen. At zoom 1 the
+// board (Config.BOARD) fills the canvas, centred with a small margin: the
+// HTML panels sit beside the canvas, so the rest of Godot's 1280x720 design
+// is not shown. devicePixelRatio aware, plus pan and zoom of the map.
+// Pure: no DOM.
 import { BOARD } from "../sim/config";
 
 export const DESIGN_W = 1280;
 export const DESIGN_H = 720;
 export const MIN_ZOOM = 1.0;
 export const MAX_ZOOM = 3.0;
+/** Free space (CSS px) around the board at zoom 1. */
+export const FIT_MARGIN = 10;
 
 export class Camera {
   /** Window size in CSS pixels and the device pixel ratio. */
@@ -25,9 +28,11 @@ export class Camera {
     this.resize(cssW, cssH, dpr);
   }
 
-  /** Scale of the letterboxed design space at zoom 1. */
+  /** Scale at zoom 1: the board fits the canvas minus the margin. */
   get base(): number {
-    return Math.min(this.cssW / DESIGN_W, this.cssH / DESIGN_H);
+    const w = Math.max(1, this.cssW - 2 * FIT_MARGIN);
+    const h = Math.max(1, this.cssH - 2 * FIT_MARGIN);
+    return Math.min(w / BOARD.w, h / BOARD.h);
   }
 
   /** CSS pixels per design pixel. */
@@ -59,10 +64,10 @@ export class Camera {
     this.version += 1;
   }
 
-  /** Letterbox offset at zoom 1. */
+  /** Offset at zoom 1: the board centred in the canvas. */
   private _fit(): void {
-    this.ox = (this.cssW - DESIGN_W * this.base) / 2;
-    this.oy = (this.cssH - DESIGN_H * this.base) / 2;
+    this.ox = this.cssW / 2 - (BOARD.x + BOARD.w / 2) * this.base;
+    this.oy = this.cssH / 2 - (BOARD.y + BOARD.h / 2) * this.base;
   }
 
   /** Zoom by `factor` around a screen point (CSS px), keeping that point still. */
@@ -89,7 +94,7 @@ export class Camera {
     if (this.ox !== ox || this.oy !== oy) this.version += 1;
   }
 
-  /** At zoom 1 the design space sits letterboxed as in Godot. Zoomed in, the
+  /** At zoom 1 the board sits centred (see _fit). Zoomed in, the
    * board stays on screen: a board smaller than the window stays inside it,
    * a larger one always covers it. */
   private _clamp(): void {

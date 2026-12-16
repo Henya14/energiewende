@@ -1,0 +1,115 @@
+// Small pictures on the upgrade and supply cards (hud.gd CardIcon), redrawn
+// as inline SVG in a 32x32 box. Which card gets which icon: game/hud_text.ts
+// CARD_ICONS.
+import * as Config from "../sim/config";
+
+const INK = Config.C_INK;
+const C = 16;
+
+function at(dx: number, dy: number): [number, number] {
+  return [C + dx, C + dy];
+}
+
+function Line(p: { a: [number, number]; b: [number, number]; color: string; w: number; round?: boolean }) {
+  return <line x1={p.a[0]} y1={p.a[1]} x2={p.b[0]} y2={p.b[1]} stroke={p.color} stroke-width={p.w} stroke-linecap={p.round === false ? "butt" : "round"} />;
+}
+
+function Shape({ kind }: { kind: string }) {
+  switch (kind) {
+    case "wind": {
+      const blades = [0, 1, 2].map((k) => {
+        const a = -Math.PI / 2 + (k * Math.PI * 2) / 3;
+        return <Line key={k} a={at(0, 0)} b={at(Math.cos(a) * 10, Math.sin(a) * 10)} color={Config.C_WIND} w={3} />;
+      });
+      return (
+        <g>
+          <Line a={at(0, 0)} b={at(0, 12)} color={INK} w={2} />
+          {blades}
+          <circle cx={C} cy={C} r={2.5} fill={INK} />
+        </g>
+      );
+    }
+    case "solar": {
+      const pts = [at(-10, 6), at(6, 6), at(10, -6), at(-6, -6)].map((p) => p.join(",")).join(" ");
+      return (
+        <g>
+          <polygon points={pts} fill="#3d5a8a" />
+          <Line a={at(-8, 0)} b={at(8, 0)} color="rgba(255,255,255,0.6)" w={1} round={false} />
+          <Line a={at(-2, -6)} b={at(-2, 6)} color="rgba(255,255,255,0.6)" w={1} round={false} />
+          <circle cx={C + 8} cy={C - 10} r={3} fill={Config.C_SOLAR} />
+        </g>
+      );
+    }
+    case "battery":
+      return (
+        <g>
+          <rect x={C - 6} y={C - 9} width={12} height={19} fill={INK} />
+          <rect x={C - 3} y={C - 11} width={6} height={2} fill={INK} />
+          <rect x={C - 4} y={C - 1} width={8} height={9} fill={Config.C_STORAGE} />
+        </g>
+      );
+    case "line":
+    case "big_line":
+    case "cable": {
+      const big = kind === "big_line";
+      return (
+        <g>
+          <Line a={at(-10, 6)} b={at(10, -6)} color={big ? Config.C_CABLE[0] : Config.C_STICK[1]} w={big ? 5 : 3} />
+          <circle cx={C - 10} cy={C + 6} r={3.5} fill={INK} />
+          <circle cx={C + 10} cy={C - 6} r={3.5} fill={INK} />
+          {kind === "cable" && <Line a={at(-10, 6)} b={at(10, -6)} color={Config.C_DANGER} w={1.2} />}
+        </g>
+      );
+    }
+    case "hub": {
+      const spokes = [0, 1, 2].map((k) => {
+        const a = (k * Math.PI * 2) / 3 + 0.4;
+        return <Line key={k} a={at(Math.cos(a) * 7, Math.sin(a) * 7)} b={at(Math.cos(a) * 13, Math.sin(a) * 13)} color={INK} w={2} />;
+      });
+      return (
+        <g>
+          <circle cx={C} cy={C} r={7} fill={INK} />
+          <circle cx={C} cy={C} r={4} fill={Config.C_AMBER} />
+          {spokes}
+        </g>
+      );
+    }
+    case "roof":
+      return (
+        <g>
+          <polygon points={[at(-11, 0), at(0, -10), at(11, 0)].map((p) => p.join(",")).join(" ")} fill="#3d5a8a" />
+          <rect x={C - 8} y={C} width={16} height={10} fill="#d9b07a" />
+          <rect x={C - 2} y={C + 4} width={4} height={6} fill={INK} />
+        </g>
+      );
+    case "coin":
+      return (
+        <g>
+          <circle cx={C} cy={C} r={10} fill="#c99a3c" />
+          <circle cx={C} cy={C} r={7.5} fill="#e0b75a" />
+          <Line a={at(-3, -4)} b={at(-3, 4)} color={INK} w={2} round={false} />
+          <Line a={at(-5, -1)} b={at(2, -1)} color={INK} w={1.5} round={false} />
+          <Line a={at(-5, 1.5)} b={at(2, 1.5)} color={INK} w={1.5} round={false} />
+        </g>
+      );
+  }
+  return null;
+}
+
+export function CardIcon({ icon }: { icon: string }) {
+  const plus = icon.endsWith("+");
+  const kind = plus ? icon.slice(0, -1) : icon;
+  return (
+    <svg width={32} height={32} viewBox="0 0 32 32" aria-hidden="true" style={{ overflow: "visible" }}>
+      <circle cx={C} cy={C} r={15} fill={Config.C_CARD_EDGE} fill-opacity={0.35} />
+      <Shape kind={kind} />
+      {plus && (
+        <g>
+          <circle cx={C + 11} cy={C + 11} r={6} fill={Config.C_GREEN} />
+          <Line a={at(8, 11)} b={at(14, 11)} color="#fff" w={2} round={false} />
+          <Line a={at(11, 8)} b={at(11, 14)} color="#fff" w={2} round={false} />
+        </g>
+      )}
+    </svg>
+  );
+}

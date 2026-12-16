@@ -354,10 +354,8 @@ describe("run_tests.gd part 1", () => {
   // Entirely WorldView (label layout): test labels never overlap in the dense
   // numbers view, ported in map.test.ts.
 
-  // Entirely Selection (ui/selection.gd): see the deferred list at the end.
-  it.todo("test select mode picks and clears");
-  it.todo("test choosing a tool shows the tool not the old pick");
-  it.todo("test same tool again or escape goes back to select");
+  // Entirely Selection (ui/selection.gd): the three tests run_tests.gd:493-524
+  // are in game.test.ts.
 
   it("test a zone holds at most four parks", () => {
     const s = emptySim();
@@ -588,16 +586,9 @@ describe("run_tests.gd part 1", () => {
   });
 });
 
-// Deferred to the map/UI milestone:
+// Deferred to the map/UI milestone: nothing left.
 // (test_places_keep_a_minimum_distance and
-// test_labels_never_overlap_in_the_dense_numbers_view: ported in map.test.ts.)
-// - test_select_mode_picks_and_clears (493-506, whole test, ui/selection.gd):
-//   starts in select mode (496), card explains select mode (497), clicked node
-//   on the card (499), clicked line replaces the node (501), empty map clears
-//   the pick (503), demolished node is dropped by forget_missing (506).
-// - test_choosing_a_tool_shows_the_tool_not_the_old_pick (508-515, whole test):
-//   choose_tool("wind") returns "wind" (512), card shows the wind tool, not the
-//   old node (513), clicks while building do not pick (515).
-// - test_same_tool_again_or_escape_goes_back_to_select (517-524, whole test):
-//   the same tool again returns to select mode (521), Esc gives select mode
-//   with nothing picked (524).
+// test_labels_never_overlap_in_the_dense_numbers_view: ported in map.test.ts;
+// test_select_mode_picks_and_clears, test_choosing_a_tool_shows_the_tool_not_the_old_pick
+// and test_same_tool_again_or_escape_goes_back_to_select (493-524, ui/selection.gd):
+// ported in game.test.ts against src/game/selection.ts.)

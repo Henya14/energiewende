@@ -1,13 +1,20 @@
-// Port of the save/load tests in tests/meta_tests.gd, on the pure JSON part
-// (src/sim/save.ts: toJson / fromJson). Files, settings, credits, sound and
-// the menu come with later milestones: listed as it.todo.
+// Port of the save/load tests in tests/meta_tests.gd: the JSON part
+// (src/sim/save.ts: toJson / fromJson), the storage in localStorage
+// (src/game/storage.ts, a fake storage here), settings, credits and the menu
+// flow through the Game API. Sound is not part of the game logic: it.todo.
 import { describe, it } from "vitest";
+import { CREDITS } from "../src/game/credits";
+import { AUTOSAVE_SECONDS, Game } from "../src/game/game";
+import { DEFAULT_SETTINGS, SAVE_KEY, SETTINGS_KEY, loadGame, loadSettings, saveGame, saveSettings, writeText } from "../src/game/storage";
+import { MapView } from "../src/map/map_view";
+import creditsMd from "../../CREDITS.md?raw";
 import * as Config from "../src/sim/config";
 import { formatFixed } from "../src/sim/gdmath";
 import * as Geo from "../src/sim/geo";
 import { fromJson, toJson } from "../src/sim/save";
 import { Sim } from "../src/sim/sim";
 import { Vec2 } from "../src/sim/vec2";
+import { FakeStorage, seeded } from "./fakes";
 import { check, K } from "./gd_helpers";
 
 /** Array/Dictionary == in GDScript: compared by content. */
@@ -85,8 +92,10 @@ describe("meta_tests.gd: save and load", () => {
   it("test save round trip gives identical sim", () => {
     // save round trip
     const a = _playedSim();
-    // Godot writes a file here (SaveGame.save_game / load_game); storage comes later.
-    const b = fromJson(toJson(a));
+    // Godot writes a file (SaveGame.save_game / load_game); here localStorage.
+    const storage = new FakeStorage();
+    check(saveGame(storage, a), "save written");
+    const b = loadGame(storage);
     check(b !== null, "save loads");
     if (b === null) return;
     check(toJson(b) === toJson(a), "loaded sim serializes exactly like the original");
@@ -174,26 +183,135 @@ describe("meta_tests.gd: save and load", () => {
     check(good.includes('"obj":"PowerNode"'), "test strings match the format (class names)");
     for (const name in bad) {
       check(fromJson(bad[name]) === null, `${name} is ignored`);
-      // Godot also writes each one to a file and loads it (storage milestone).
+      const storage = new FakeStorage();
+      storage.setItem(SAVE_KEY, bad[name]);
+      check(loadGame(storage) === null, `${name} file is ignored`);
     }
+    check(loadGame(new FakeStorage()) === null, "missing file gives no game");
     // A field the current code does not know (save from a newer build of the
     // same version) is skipped, the rest loads.
     const extra = good.replaceAll('"props":{', '"props":{"from_the_future":1.5,');
     check(fromJson(extra) !== null, "unknown fields are skipped");
   });
 
-  // Later milestones (file storage via localStorage, settings, credits, sound, menu).
-  it.todo("test atomic write replaces old file and leaves no temp");
-  it.todo("test failed write keeps the old save");
-  it.todo("test settings round trip and defaults");
-  it.todo("test credits card and credits md agree");
+  // One localStorage.setItem replaces the whole value: there is no temp file.
+  it("test atomic write replaces old file and leaves no temp", () => {
+    // atomic write
+    const storage = new FakeStorage();
+    check(writeText(storage, SAVE_KEY, "alt"), "first write");
+    check(writeText(storage, SAVE_KEY, "neu"), "second write");
+    check(storage.getItem(SAVE_KEY) === "neu", "new content replaced the old");
+    check(storage.map.size === 1, "no temp file left");
+  });
+
+  // A write the browser refuses (quota, private mode) throws: the save itself is untouched.
+  it("test failed write keeps the old save", () => {
+    // failed write keeps the old save
+    const s = _playedSim();
+    const storage = new FakeStorage();
+    check(saveGame(storage, s), "save written");
+    const before = storage.getItem(SAVE_KEY)!;
+    storage.failing = true;
+    s.advance(1.0);
+    check(!saveGame(storage, s), "a refused write fails");
+    check(!writeText(null, SAVE_KEY, before), "no storage: the write fails");
+    check(storage.getItem(SAVE_KEY) === before, "old save unchanged");
+    storage.failing = false;
+    check(loadGame(storage) !== null, "old save still loads");
+  });
+
+  it("test settings round trip and defaults", () => {
+    // settings
+    const storage = new FakeStorage();
+    check(loadSettings(storage).sound === true, "sound on by default");
+    check(saveSettings(storage, { sound: false }), "settings written");
+    check(loadSettings(storage).sound === false, "sound off remembered");
+    storage.setItem(SETTINGS_KEY, '{"sound": "kaputt"');
+    check(loadSettings(storage).sound === true, "broken settings fall back to defaults");
+    storage.setItem(SETTINGS_KEY, '{"sound": "kaputt"}');
+    check(loadSettings(storage).sound === true, "a value of the wrong type falls back to its default");
+    check(loadSettings(null).sound === DEFAULT_SETTINGS.sound, "no storage: defaults");
+    // Through the game: the setting is kept apart from the save.
+    const g = new Game(new MapView(), { storage, channel: null, random: seeded(1) });
+    g.setSound(false);
+    check(new Game(new MapView(), { storage, channel: null, random: seeded(2) }).settings.sound === false, "a new tab reads the setting");
+    check(storage.getItem(SAVE_KEY) === null, "settings do not touch the save");
+  });
+
+  // The web build credits Preact and Vite instead of the Godot Engine;
+  // CREDITS.md (the Godot build's file) still has to agree on the rest.
+  it("test credits card and credits md agree", () => {
+    // credits in sync
+    const md = creditsMd;
+    const onCard = (name: string): boolean => CREDITS.some((section) => section.lines.some((line) => line.includes(name)));
+    for (const name of ["Fraunces", "Nunito", "SIL Open Font License", "Google Fonts", "MIT", "im Spiel erzeugt", "Henrik Élő"]) {
+      check(onCard(name), `credits card names ${name}`);
+      check(md.includes(name), `CREDITS.md names ${name}`);
+    }
+    for (const name of ["Preact", "Vite"]) check(onCard(name), `credits card names ${name}`);
+    check(!onCard("Godot"), "the web build does not credit the Godot Engine");
+  });
+
   it.todo("test sounds are built and effects follow the sim");
-  it.todo("test menu flow pauses saves and resumes");
+
+  // The menu driven like a player would, through the Game API.
+  it("test menu flow pauses saves and resumes", () => {
+    // menu flow
+    const storage = new FakeStorage();
+    const saved = _playedSim();
+    storage.setItem(SAVE_KEY, toJson(saved));
+    const g = new Game(new MapView(), { storage, channel: null, random: seeded(3) });
+    g.autosave = false;
+    check(g.overlay.kind === "start" && g.overlay.canContinue, "start menu offers the saved game");
+    check(g.continueGame(), "Weiterspielen");
+    check(g.sim !== null && g.sim.hourTotal === saved.hourTotal && g.overlay.kind === "none" && g.speed === 0, "Weiterspielen loads the save, paused");
+    g.selectSpeed(2);
+    g.openMenu();
+    check(g.overlay.kind === "menu" && g.speed === 0, "Menü pauses the game");
+    storage.removeItem(SAVE_KEY);
+    check(g.saveNow() === "saved", "Speichern");
+    check(loadGame(storage) !== null, "Speichern writes a loadable save");
+    g.resume();
+    check(g.overlay.kind === "none" && g.speed === 2, "Weiterspielen resumes at the old speed");
+    g.showOverlay({ kind: "credits", back: "game" });
+    check(g.overlay.kind === "credits" && g.speed === 0, "Credits during play pause too");
+    g.escape();
+    check(g.overlay.kind === "none" && g.speed === 2, "Zurück from credits resumes");
+    g.openMenu();
+    g.showOverlay({ kind: "start", canContinue: false, saveText: "" });
+    check(g.overlay.kind === "start", "mode choice is part of the menu");
+    g.startGame(Config.Mode.MONEY);
+    const sim = g.sim!;
+    check(g.overlay.kind === "none" && sim.mode === Config.Mode.MONEY && sim.hourTotal === Config.START_HOUR, "choosing a mode starts a new game");
+    storage.removeItem(SAVE_KEY);
+    g.autosave = true;
+    g.tick(0.1); // state seen for the first time: saved at once
+    const first = loadGame(storage);
+    check(first !== null && first.mode === Config.Mode.MONEY, "autosave writes the new game");
+    sim.advance(3.0);
+    g.tick(AUTOSAVE_SECONDS * 0.5);
+    check(loadGame(storage)!.hourTotal === first!.hourTotal, "no autosave before the interval");
+    g.tick(AUTOSAVE_SECONDS * 0.6);
+    check(loadGame(storage)!.hourTotal === sim.hourTotal, "autosave after the interval");
+    check(AUTOSAVE_SECONDS <= 2.0, "saves every 2 s (play-test 2: a reload after a hang lost too much)");
+    // Play-test 2: "a deleted solar park was still there". Build, delete and
+    // undo are saved in the same frame, not up to 2 s later.
+    sim.inventory.solar = 1;
+    const zone = Geo.zones().filter((z) => z.kind === Config.Kind.SOLAR)[0];
+    const built = sim.place(Config.Kind.SOLAR, zone.center);
+    check(built.ok, "a solar park is built");
+    g.tick(0.01);
+    check(loadGame(storage)!.nodes.has(built.nodeId!), "saved at once after building");
+    sim.removeNode(built.nodeId!);
+    g.tick(0.01);
+    check(!loadGame(storage)!.nodes.has(built.nodeId!), "a reload right after deleting does not bring the park back");
+    sim.undo();
+    g.tick(0.01);
+    check(loadGame(storage)!.nodes.has(built.nodeId!), "undo is saved at once too");
+  });
 });
 
-// Deferred to the map/UI milestone (here: the file storage milestone):
-// - meta_tests.gd:108 save round trip: "save written" (SaveGame.save_game to a file); the
-//   round trip uses toJson/fromJson instead of save_game/load_game (meta_tests.gd:109)
-// - meta_tests.gd:181-182 corrupt saves: each bad text written to a file is ignored by load_game
-// - meta_tests.gd:183 corrupt saves: a missing file gives no game
-// - meta_tests.gd:189-317 atomic write, failed write, settings, credits, sounds, menu flow: it.todo above
+// Deferred: meta_tests.gd test_sounds_are_built_and_effects_follow_the_sim
+// (scripts/audio.gd is not part of the game logic port): it.todo above.
+// Godot's save file and temp file are one localStorage key here (one setItem
+// is the atomic write), so "no temp file left" checks that only one key exists.

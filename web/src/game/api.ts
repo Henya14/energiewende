@@ -1,0 +1,150 @@
+// The contract between the game logic (src/game, port of main.gd, selection.gd,
+// menu.gd's save logic, feedback.gd's rules) and the HTML interface (src/ui).
+// The UI only reads this state and calls these methods; it never changes the
+// sim directly. Everything here runs without a browser, so it is tested in Node.
+import type { MapView } from "../map/map_view";
+import type { Sim } from "../sim/sim";
+import type { Vec2 } from "../sim/vec2";
+
+/** Tools in the order of Hud.TOOLS; the number keys 1-9 pick them, 0 = select. */
+export type Tool =
+  | "select" | "line_small" | "line_big" | "wind" | "solar" | "battery" | "hub" | "buerger_pv" | "coal" | "demolish";
+
+export interface Toast {
+  id: number;
+  text: string;
+  danger: boolean;
+  /** Real seconds since the toast came up (the UI fades it out). */
+  age: number;
+}
+
+/** One coloured part of the mix bar in the info card (main.gd _consumer_mix / _line_info). */
+export interface MixPart {
+  name: string;
+  /** e.g. "1.2 GW · 40 %" */
+  value: string;
+  amount: number;
+  /** css colour, e.g. "#4f9a8a" */
+  color: string;
+}
+
+export interface Info {
+  title: string;
+  body: string;
+  mix: { parts: MixPart[]; total: number } | null;
+}
+
+/** What covers the map (hud.gd overlays and menu.gd screens). */
+export type Overlay =
+  | { kind: "none" }
+  /** Start screen: mode choice; `canContinue` when a save exists. */
+  | { kind: "start"; canContinue: boolean; saveText: string }
+  /** In-game menu (Esc / "Menü"): resume, new game, save, sound, achievements, credits. */
+  | { kind: "menu" }
+  /** Day end: sim.upgradeChoices / sim.supplyChoices / sim.ecoShare / sim.ecoTier / sim.ecoCo2. */
+  | { kind: "upgrade"; finishedDay: number }
+  | { kind: "confirm"; title: string; body: string }
+  | { kind: "end"; won: boolean; reason: string; stats: string }
+  | { kind: "achievements"; back: "start" | "menu" | "game" }
+  | { kind: "credits"; back: "start" | "menu" | "game" }
+  | { kind: "feedback"; back: "start" | "menu" | "game" | "end" };
+
+export type FeedbackStatus =
+  | { kind: "idle" }
+  | { kind: "sending" }
+  | { kind: "sent" }
+  | { kind: "error"; message: string };
+
+export interface Settings {
+  sound: boolean;
+}
+
+/** Result of writing the save (localStorage can be full or blocked). */
+export type SaveResult = "saved" | "unchanged" | "failed" | "not_owner";
+
+export interface GameApi {
+  readonly sim: Sim | null;
+  readonly view: MapView;
+  readonly tool: Tool;
+  /** Speed index into Config.SPEEDS; 0 = paused. */
+  readonly speed: number;
+  readonly toasts: readonly Toast[];
+  readonly info: Info;
+  readonly overlay: Overlay;
+  readonly statsOpen: boolean;
+  readonly statsTab: number;
+  readonly settings: Settings;
+  readonly feedback: FeedbackStatus;
+  /** False while another tab owns the save (this tab stops autosaving and says so). */
+  readonly ownsSave: boolean;
+  /** Increases whenever anything the UI shows may have changed. */
+  readonly version: number;
+  /** Called after every change (the UI schedules a render). Returns unsubscribe. */
+  subscribe(fn: () => void): () => void;
+
+  /** One frame: advance the sim at the current speed, toasts, overlays, info card, autosave. */
+  tick(dtSeconds: number): void;
+
+  // Game flow
+  startGame(mode: number, seed?: number): void;
+  continueGame(): boolean;
+  openMenu(): void;
+  /** Esc / back inside overlays (menu.gd escape). */
+  escape(): void;
+  resume(): void;
+  showOverlay(o: Overlay): void;
+
+  // Controls
+  selectTool(t: Tool): void;
+  selectSpeed(i: number): void;
+  togglePause(): void;
+  undo(): void;
+  undoLabel(): string;
+  chooseUpgrade(index: number, supplyIndex: number): void;
+  confirm(yes: boolean): void;
+  toggleNumbers(): void;
+  setStatsOpen(open: boolean): void;
+  setStatsTab(i: number): void;
+  /** A row in the statistics panel: pick it like on the map. */
+  selectFromStats(nodeId: number, lineId: number): void;
+  setSound(on: boolean): void;
+  saveNow(): SaveResult;
+
+  /** Feedback (feedback.gd): sends once per message id; a retry after a failure reuses it. */
+  feedbackBlocker(category: string, text: string): string;
+  sendFeedback(category: string, text: string): Promise<void>;
+
+  // Map input, in design coordinates (MapView space). button: 0 left, 2 right.
+  pointerMove(p: Vec2): void;
+  pointerDown(p: Vec2, button: number): void;
+  pointerUp(p: Vec2, button: number): void;
+  /** A key from KeyboardEvent.key; returns true when the game used it. */
+  key(key: string): boolean;
+
+  toast(text: string, danger?: boolean): void;
+
+  // Optional additions (src/game/game.ts implements them).
+  /** True when the browser blocks storage: nothing is kept (menu.gd shows a hint). */
+  readonly storageBlocked?: boolean;
+  /** The mouse is over a statistics row: light that node or line up on the map (-1, -1 = none). */
+  statsHover?(nodeId: number, lineId: number): void;
+  /** Closes the BroadcastChannel and drops the subscribers (page unload, tests). */
+  dispose?(): void;
+}
+
+/** What the game needs from the outside; tests pass fakes. */
+export interface GameDeps {
+  /** localStorage, or null when the browser blocks it (the game runs without saving). */
+  storage: Pick<Storage, "getItem" | "setItem" | "removeItem"> | null;
+  /** new BroadcastChannel(name), or null where it does not exist. */
+  channel: ((name: string) => { postMessage(m: unknown): void; onmessage: ((e: { data: unknown }) => void) | null; close(): void }) | null;
+  fetch: typeof fetch;
+  feedbackUrl: string;
+  /** Seed for new games and message ids. */
+  random: () => number;
+  /** Milliseconds clock for the save ownership between tabs (default Date.now). */
+  now?: () => number;
+}
+
+// src/game/game.ts exports: class Game implements GameApi,
+// constructor(view: MapView, deps?: Partial<GameDeps>).

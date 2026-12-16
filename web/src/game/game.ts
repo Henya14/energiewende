@@ -1,0 +1,962 @@
+// Port of scripts/main.gd (game flow, time, tools, map input, info card),
+// the save and overlay logic of scripts/ui/menu.gd and the rules of
+// scripts/ui/feedback.gd. Owns the sim; the HTML interface (src/ui) only
+// reads this state and calls these methods. No DOM: runs in Node for tests.
+//
+// Saving: one localStorage.setItem is the atomic write (storage.ts). Two tabs
+// share one save; a BroadcastChannel decides which tab writes it: the tab that
+// started or continued a game last announces itself, an older tab stops
+// autosaving and says so.
+import * as Config from "../sim/config";
+import { Kind as K } from "../sim/config";
+import { lineMix } from "../sim/flow_solver";
+import { formatFixed, roundi } from "../sim/gdmath";
+import type { PowerLine } from "../sim/power_line";
+import type { PowerNode } from "../sim/power_node";
+import { toJson } from "../sim/save";
+import { Sim } from "../sim/sim";
+import type { Vec2 } from "../sim/vec2";
+import { PLACE_KINDS, simHoursForFrame } from "../map/demo";
+import type { MapView } from "../map/map_view";
+import type { FeedbackStatus, GameApi, GameDeps, Info, MixPart, Overlay, SaveResult, Settings, Toast, Tool } from "./api";
+import { FeedbackSender, blocker } from "./feedback";
+import { TOOLS, toolHelp } from "./hud_text";
+import { Selection } from "./selection";
+import { SAVE_KEY, loadContinuable, loadSettings, saveSettings, writeText } from "./storage";
+
+/** Real seconds between autosaves while a game is open (menu.gd). Play-test 2:
+ * after a hang the reload lost too much. An unchanged game is not written again. */
+export const AUTOSAVE_SECONDS = 2.0;
+/** A toast stays this long, then fades out over TOAST_FADE_SECONDS (hud.gd toast). */
+export const TOAST_HOLD_SECONDS = 3.2;
+export const TOAST_FADE_SECONDS = 0.6;
+/** At most this many toasts at once; a new one pushes out the oldest. */
+export const MAX_TOASTS = 3;
+/** BroadcastChannel name for the save ownership between tabs. */
+export const SAVE_CHANNEL = "energiewende.save";
+
+export const START_MESSAGE = "Pausiert: schau dir die Karte an, dann Leertaste oder 1×";
+export const LOADED_MESSAGE = "Spielstand geladen";
+export const SAVE_FAILED_MESSAGE = "Speichern geht gerade nicht";
+export const OTHER_TAB_MESSAGE = "Spiel ist in einem anderen Tab offen: hier wird nicht mehr gespeichert";
+
+/** Names of the power sources, in the order of PowerLine.Source. */
+export const MIX_NAMES: readonly string[] = ["Ökostrom (Wind, Sonne, Import)", "Speicher", "Kohle"];
+export const MIX_COLORS: readonly string[] = [Config.C_GREEN, Config.C_STORAGE, Config.C_COAL];
+/** "noch frei" in the line card: Color("e2d3b0"). */
+export const C_FREE = "#e2d3b0";
+
+/** Overlays that belong to the menu (menu.gd is_open): they pause the game and
+ * take only Esc from the keyboard. */
+const MENU_KINDS: ReadonlySet<Overlay["kind"]> = new Set(["start", "menu", "achievements", "credits", "feedback"]);
+
+type Back = "start" | "menu" | "game" | "end";
+
+interface Claim {
+  at: number;
+  tab: string;
+}
+
+type Channel = ReturnType<NonNullable<GameDeps["channel"]>>;
+
+/** Changes with every build, delete, upgrade and undo (menu.gd action_signature). */
+export function actionSignature(sim: Sim): string {
+  return `${sim.nodes.size}|${sim.lines.size}|${sim.journal.length}|${sim._nextId}`;
+}
+
+/** "Gespeichert: Tag 3 von 7 · Modus A" on the start screen (menu.gd _describe). */
+export function describeSave(s: Sim): string {
+  const mode = s.mode === Config.Mode.TOKENS ? "Modus A" : "Modus B";
+  return `Gespeichert: Tag ${Math.min(s.day(), Config.DAYS_TO_WIN)} von ${Config.DAYS_TO_WIN} · ${mode}`;
+}
+
+/** The numbers on the end screen (main.gd _stats_text). */
+export function statsText(sim: Sim): string {
+  let t =
+    `Erreicht: Tag ${Math.min(sim.day(), Config.DAYS_TO_WIN)}\n` +
+    `Ökostrom-Anteil: ${roundi(sim.greenShare() * 100)} %\n` +
+    `CO₂-Budget verbraucht: ${roundi(sim.co2Share() * 100)} %\n` +
+    `Abgeregelter Ökostrom: ${roundi(sim.totalCurtailed)} GWh\n` +
+    `Nicht gelieferter Strom: ${roundi(sim.totalUnserved)} GWh`;
+  t += `\nErfolge: ${sim.achieved.length} von ${Config.ACHIEVEMENTS.length}`;
+  if (sim.mode === Config.Mode.MONEY) t += `\nBudget am Ende: ${formatFixed(sim.money, 0)} Mio €`;
+  return t;
+}
+
+function defaultDeps(): GameDeps {
+  let storage: GameDeps["storage"] = null;
+  try {
+    // Reading the property itself throws where the browser blocks storage.
+    storage = globalThis.localStorage ?? null;
+  } catch {
+    storage = null;
+  }
+  const channel: GameDeps["channel"] =
+    typeof BroadcastChannel !== "undefined" ? (name) => new BroadcastChannel(name) as unknown as Channel : null;
+  const f: typeof fetch =
+    typeof globalThis.fetch === "function" ? globalThis.fetch.bind(globalThis) : () => Promise.reject(new Error("no fetch"));
+  return { storage, channel, fetch: f, feedbackUrl: Config.FEEDBACK_URL, random: Math.random, now: () => Date.now() };
+}
+
+export class Game implements GameApi {
+  sim: Sim | null = null;
+  readonly view: MapView;
+  /** Active tool; "select" means nothing gets built. Mirrors selection.tool. */
+  tool: Tool = "select";
+  /** Index into Config.SPEEDS (0 = pause). */
+  speed = 0;
+  toasts: Toast[] = [];
+  info: Info = { title: "", body: "", mix: null };
+  overlay: Overlay = { kind: "none" };
+  statsOpen = false;
+  statsTab = 0;
+  settings: Settings;
+  ownsSave = true;
+  version = 0;
+  /** Off for tests and screenshot runs that must not overwrite a real save. */
+  autosave = true;
+
+  selection = new Selection();
+  dragFrom = -1;
+  hoverLine = -1;
+  pendingCoal = -1;
+
+  private readonly deps: Required<GameDeps>;
+  private readonly fb: FeedbackSender;
+  private readonly listeners = new Set<() => void>();
+  private _speedBeforePause = 2;
+  /** Speed before the menu paused the game; menuPaused says it did. */
+  private _menuSpeed = 0;
+  private _menuPaused = false;
+  private _lastState = "";
+  private _nextToastId = 1;
+  // Autosave (menu.gd tick / save_now).
+  private _lastWritten = "";
+  private _sinceSave = 0.0;
+  private _seenState = "";
+  private _seenActions = "";
+  /** "Speichern geht gerade nicht" was shown and no write has worked since. */
+  private _saveFailShown = false;
+  // Save ownership between tabs.
+  private readonly _tab: string;
+  private _claim: Claim | null = null;
+  private _channel: Channel | null = null;
+
+  constructor(view: MapView, deps?: Partial<GameDeps>) {
+    this.view = view;
+    const d = { ...defaultDeps(), ...deps };
+    this.deps = { ...d, now: d.now ?? (() => Date.now()) };
+    this.fb = new FeedbackSender(this.deps, () => this._changed());
+    this._tab = Array.from({ length: 4 }, () => Math.floor(this.deps.random() * 0x10000).toString(16).padStart(4, "0")).join("");
+    if (this.deps.channel !== null) {
+      try {
+        this._channel = this.deps.channel(SAVE_CHANNEL);
+        this._channel.onmessage = (e) => this._onChannel(e.data);
+      } catch {
+        this._channel = null; // without a channel every tab owns its save
+      }
+    }
+    this.settings = loadSettings(this.deps.storage);
+    this._openStart();
+  }
+
+  get feedback(): FeedbackStatus {
+    return this.fb.status;
+  }
+
+  /** The browser keeps nothing (storage blocked): menu.gd shows a hint. */
+  get storageBlocked(): boolean {
+    return this.deps.storage === null;
+  }
+
+  subscribe(fn: () => void): () => void {
+    this.listeners.add(fn);
+    return () => this.listeners.delete(fn);
+  }
+
+  /** Closes the channel (page unload, tests). */
+  dispose(): void {
+    if (this._channel !== null) {
+      this._channel.onmessage = null;
+      this._channel.close();
+      this._channel = null;
+    }
+    this.listeners.clear();
+  }
+
+  private _changed(): void {
+    this.version += 1;
+    for (const fn of [...this.listeners]) fn();
+  }
+
+  // --- Game flow --------------------------------------------------------------------
+
+  startGame(mode: number, seed?: number): void {
+    const s = new Sim();
+    s.start(mode, seed ?? Math.floor(this.deps.random() * 2147483647));
+    this._useSim(s, START_MESSAGE);
+    this._claimSave();
+    this._changed();
+  }
+
+  /** "Weiterspielen" on the start screen: the save as it is now (another tab may have written it). */
+  continueGame(): boolean {
+    const s = loadContinuable(this.deps.storage);
+    if (s === null) {
+      if (this.sim === null) this._openStart();
+      this._changed();
+      return false;
+    }
+    this._useSim(s, LOADED_MESSAGE);
+    this._claimSave();
+    this._changed();
+    return true;
+  }
+
+  /** Puts a new or loaded sim on the board, paused. */
+  private _useSim(s: Sim, message: string): void {
+    this.sim = s;
+    this.view.sim = s;
+    this.overlay = { kind: "none" };
+    this._menuPaused = false;
+    this._reopenStateOverlay();
+    this.pendingCoal = -1;
+    this._cancelDrag();
+    // Start paused so the player can look at the map first.
+    this.speed = 0;
+    this.selection = new Selection();
+    this._onToolSelected("select");
+    this._setStatsOpen(this.statsOpen); // drops a highlight of the old game
+    // A new game is saved at once (state seen for the first time).
+    this._seenState = "";
+    this._sinceSave = 0.0;
+    this._updateInfo();
+    this.toast(message);
+  }
+
+  /** The menu is up: time stands still, a pending question is dropped. */
+  private _pauseForMenu(): void {
+    if (this._menuPaused) return;
+    this._menuSpeed = this.speed;
+    this._menuPaused = true;
+    this.pendingCoal = -1;
+    this._cancelDrag();
+    this.speed = 0;
+  }
+
+  /** After a load or the menu: the upgrade or end card comes back if the game
+   * is in that state ("running" needs none). */
+  private _reopenStateOverlay(): void {
+    this._lastState = this.sim !== null && this.sim.state === "running" ? "running" : "";
+  }
+
+  private _isMenuOpen(): boolean {
+    return MENU_KINDS.has(this.overlay.kind);
+  }
+
+  /** First screen: continue the saved game (if any), new game, credits, sound. */
+  private _openStart(): void {
+    if (this.sim !== null) {
+      // During a game the start card is the mode choice for a new game.
+      this.overlay = { kind: "start", canContinue: false, saveText: "" };
+      return;
+    }
+    const saved = loadContinuable(this.deps.storage);
+    this.overlay = { kind: "start", canContinue: saved !== null, saveText: saved === null ? "" : describeSave(saved) };
+  }
+
+  openMenu(): void {
+    if (this.sim === null || this._isMenuOpen()) return;
+    this._pauseForMenu();
+    this.overlay = { kind: "menu" };
+    this._changed();
+  }
+
+  showOverlay(o: Overlay): void {
+    switch (o.kind) {
+      case "none":
+        this.resume();
+        return;
+      // The game puts these up itself (day end, game end, coal question).
+      case "upgrade":
+      case "end":
+      case "confirm":
+        return;
+      case "start":
+        if (this.sim !== null) this._pauseForMenu();
+        this._openStart();
+        this._changed();
+        return;
+      case "feedback":
+        this.fb.reset();
+        break;
+    }
+    if (this.sim !== null) this._pauseForMenu();
+    this.overlay = o;
+    this._changed();
+  }
+
+  /** Back to the game: the old speed if the menu paused it, and the evening or
+   * end card again if the game is in that state. */
+  resume(): void {
+    if (this.sim === null) return;
+    this.overlay = { kind: "none" };
+    this.pendingCoal = -1;
+    if (this._menuPaused) {
+      this._menuPaused = false;
+      this._setSpeed(this._menuSpeed);
+    }
+    this._reopenStateOverlay();
+    if (this.sim.state !== this._lastState) this._onStateChanged();
+    this._changed();
+  }
+
+  /** Esc, and "Zurück" on the menu's cards (menu.gd escape / feedback.gd go_back). */
+  escape(): void {
+    const o = this.overlay;
+    switch (o.kind) {
+      case "feedback":
+      case "credits":
+      case "achievements":
+        this._goBack(o.back);
+        return;
+      case "menu":
+        if (this.sim !== null) this.resume();
+        else this._goBack("start");
+        return;
+      case "start":
+        // In a game the start card is the mode choice opened from the menu.
+        this._goBack(this.sim !== null ? "menu" : "start");
+        return;
+      case "confirm":
+        this.confirm(false);
+        return;
+      default:
+        return;
+    }
+  }
+
+  private _goBack(back: Back): void {
+    if (this.sim === null) {
+      this._openStart();
+    } else if (back === "game" || back === "end") {
+      this.resume();
+      return;
+    } else if (back === "menu") {
+      this.overlay = { kind: "menu" };
+    } else {
+      this._openStart();
+    }
+    this._changed();
+  }
+
+  // --- Time -------------------------------------------------------------------------
+
+  tick(dtSeconds: number): void {
+    const dt = Math.max(0, dtSeconds);
+    this._ageToasts(dt);
+    const sim = this.sim;
+    if (sim === null) {
+      this._changed();
+      return;
+    }
+    if (this.speed > 0 && sim.state === "running" && this.pendingCoal === -1 && !this._isMenuOpen()) {
+      // A long frame (slow machine, or a tab in the background) must not turn
+      // into hours of game time in one frame: the game just runs slower then.
+      sim.advance(simHoursForFrame(dt, Config.SPEEDS[this.speed]));
+    }
+    for (const e of sim.events) {
+      this.toast(e.text);
+      if (e.pos !== null) this.view.addPulse(e.pos);
+    }
+    sim.events.length = 0;
+    if (sim.state !== this._lastState && !this._isMenuOpen()) this._onStateChanged();
+    // After the step (menu.gd ticks before it): a day end is saved in the
+    // frame it happens, builds and deletes since the last frame as well.
+    this._autosaveTick(dt);
+    this._updateInfo();
+    this._changed();
+  }
+
+  private _onStateChanged(): void {
+    const sim = this.sim!;
+    this._lastState = sim.state;
+    this._cancelDrag();
+    switch (sim.state) {
+      case "upgrade":
+        this.pendingCoal = -1;
+        this.overlay = { kind: "upgrade", finishedDay: sim.day() - 1 };
+        break;
+      case "running":
+        this.overlay = { kind: "none" };
+        break;
+      case "lost":
+      case "won":
+        this.pendingCoal = -1;
+        this.overlay = { kind: "end", won: sim.state === "won", reason: sim.endReason, stats: statsText(sim) };
+        break;
+    }
+  }
+
+  private _setSpeed(i: number): void {
+    this.speed = i;
+    if (i > 0) this._speedBeforePause = i;
+  }
+
+  // --- Toasts -----------------------------------------------------------------------
+
+  toast(text: string, danger = false): void {
+    this.toasts.push({ id: this._nextToastId++, text, danger, age: 0 });
+    while (this.toasts.length > MAX_TOASTS) this.toasts.shift();
+    this._changed();
+  }
+
+  private _ageToasts(dt: number): void {
+    if (this.toasts.length === 0) return;
+    for (const t of this.toasts) t.age += dt;
+    this.toasts = this.toasts.filter((t) => t.age < TOAST_HOLD_SECONDS + TOAST_FADE_SECONDS);
+  }
+
+  // --- Controls ---------------------------------------------------------------------
+
+  /** Buttons under an open overlay cannot be reached (Godot: the overlay takes the mouse). */
+  private _blocked(): boolean {
+    return this.overlay.kind !== "none";
+  }
+
+  selectTool(t: Tool): void {
+    if (this._blocked()) return;
+    this._onToolSelected(t);
+    this._changed();
+  }
+
+  private _onToolSelected(t: Tool): void {
+    this.tool = this.selection.chooseTool(t);
+    this._cancelDrag();
+    // main.gd:189-191 sets these from the requested tool; with the same tool
+    // again (back to select) the zones stayed lit. Here: from the active tool.
+    this.view.placeKind = PLACE_KINDS[this.tool] ?? -1;
+    this.view.placePreview = {};
+    this.view.showZoneKind = this.tool === "wind" ? K.WIND : this.tool === "solar" ? K.SOLAR : -1;
+  }
+
+  selectSpeed(i: number): void {
+    if (this._blocked() || this.sim === null) return;
+    if (!Number.isInteger(i) || i < 0 || i >= Config.SPEEDS.length) return;
+    this._setSpeed(i);
+    this._changed();
+  }
+
+  /** Space: pause, or back to the speed before the pause. */
+  togglePause(): void {
+    this.selectSpeed(this.speed > 0 ? 0 : this._speedBeforePause);
+  }
+
+  undo(): void {
+    if (this._blocked()) return;
+    const sim = this.sim;
+    if (sim === null || sim.state !== "running" || this.pendingCoal !== -1) return;
+    this._cancelDrag();
+    const r = sim.undo();
+    this.toast(r.ok ? "Zurückgenommen: " + r.label : r.reason, !r.ok);
+  }
+
+  undoLabel(): string {
+    return this.sim === null ? "" : this.sim.undoLabel();
+  }
+
+  chooseUpgrade(index: number, supplyIndex: number): void {
+    const sim = this.sim;
+    if (sim === null || this.overlay.kind !== "upgrade" || sim.state !== "upgrade") return;
+    sim.chooseUpgrade(index, supplyIndex);
+    // At once, not next frame: a second click finds the card gone.
+    if (sim.state !== this._lastState) this._onStateChanged();
+    this._changed();
+  }
+
+  confirm(yes: boolean): void {
+    if (this.overlay.kind !== "confirm") return;
+    if (yes && this.pendingCoal !== -1 && this.sim !== null) this.sim.shutdownCoal(this.pendingCoal);
+    this.pendingCoal = -1;
+    this.overlay = { kind: "none" };
+    this._changed();
+  }
+
+  toggleNumbers(): void {
+    if (this._blocked() || this.sim === null) return;
+    this.view.showAllNumbers = !this.view.showAllNumbers;
+    this.toast(this.view.showAllNumbers ? "Zahlen-Ansicht an" : "Zahlen-Ansicht aus");
+  }
+
+  setStatsOpen(open: boolean): void {
+    if (this._blocked()) return;
+    this._setStatsOpen(open);
+    this._changed();
+  }
+
+  private _setStatsOpen(open: boolean): void {
+    this.statsOpen = open && this.sim !== null;
+    this.statsHover(-1, -1);
+  }
+
+  setStatsTab(i: number): void {
+    if (!Number.isInteger(i) || i < 0 || i > 2) return;
+    this.statsTab = i;
+    this.statsHover(-1, -1);
+    this._changed();
+  }
+
+  /** The mouse is over a row of the statistics window: light it up on the map. */
+  statsHover(nodeId: number, lineId: number): void {
+    this.view.focusNode = nodeId;
+    this.view.focusLine = lineId;
+  }
+
+  /** A row in the statistics window was clicked: select it like on the map. */
+  selectFromStats(nodeId: number, lineId: number): void {
+    if (this._blocked() || this.sim === null) return;
+    this._onToolSelected("select");
+    this.selection.click(nodeId, lineId);
+    this._updateInfo();
+    this._changed();
+  }
+
+  setSound(on: boolean): void {
+    this.settings = { ...this.settings, sound: on };
+    saveSettings(this.deps.storage, this.settings);
+    this._changed();
+  }
+
+  // --- Saving -----------------------------------------------------------------------
+
+  /** Writes the save unless it would be the same as the last one (paused game). */
+  saveNow(): SaveResult {
+    const sim = this.sim;
+    if (sim === null) return "unchanged";
+    this._sinceSave = 0.0;
+    this._seenActions = actionSignature(sim);
+    if (!this.ownsSave) return "not_owner";
+    const text = toJson(sim);
+    if (text === this._lastWritten) return "unchanged";
+    // One setItem: the whole save or (when it throws) the old one stays.
+    if (!writeText(this.deps.storage, SAVE_KEY, text)) {
+      if (!this._saveFailShown) {
+        this._saveFailShown = true;
+        this.toast(SAVE_FAILED_MESSAGE, true);
+      }
+      return "failed";
+    }
+    this._lastWritten = text;
+    this._saveFailShown = false;
+    return "saved";
+  }
+
+  /** menu.gd tick: a day end, a win or a loss and every build, delete and undo
+   * are saved in the same frame, the rest every AUTOSAVE_SECONDS. */
+  private _autosaveTick(dt: number): void {
+    const sim = this.sim;
+    if (sim === null || !this.autosave) return;
+    this._sinceSave += dt;
+    if (sim.state !== this._seenState) {
+      this._seenState = sim.state;
+      this.saveNow();
+    } else if (actionSignature(sim) !== this._seenActions) {
+      // Play-test 2: "a deleted solar park was still there" - a reload
+      // brought back the save from before the delete.
+      this.saveNow();
+    } else if (this._sinceSave >= AUTOSAVE_SECONDS) {
+      this.saveNow();
+    }
+  }
+
+  /** This tab started or continued a game: it writes the save from now on, and
+   * tells the other tabs. */
+  private _claimSave(): void {
+    this.ownsSave = true;
+    if (this._channel === null) return;
+    this._claim = { at: this.deps.now(), tab: this._tab };
+    this._post();
+  }
+
+  private _post(): void {
+    try {
+      this._channel?.postMessage({ type: "claim", at: this._claim!.at, tab: this._claim!.tab });
+    } catch {
+      // A closed channel: nothing to tell.
+    }
+  }
+
+  /** Total order of claims: later time first, the tab id breaks a tie, so two
+   * tabs that claim at the same moment agree on one owner. */
+  private static _newer(a: Claim, b: Claim): boolean {
+    return a.at !== b.at ? a.at > b.at : a.tab > b.tab;
+  }
+
+  private _onChannel(data: unknown): void {
+    if (data === null || typeof data !== "object") return;
+    const m = data as Record<string, unknown>;
+    if (m.type !== "claim" || typeof m.at !== "number" || typeof m.tab !== "string" || m.tab === this._tab) return;
+    if (this._claim === null || !this.ownsSave) return; // no game here, or already given up
+    const theirs: Claim = { at: m.at, tab: m.tab };
+    if (Game._newer(theirs, this._claim)) {
+      this.ownsSave = false;
+      this.toast(OTHER_TAB_MESSAGE, true);
+    } else {
+      // An older tab claims after ours (it had not heard us): tell it again.
+      this._post();
+    }
+  }
+
+  // --- Feedback ---------------------------------------------------------------------
+
+  feedbackBlocker(category: string, text: string): string {
+    return blocker(category, text, this.deps.feedbackUrl);
+  }
+
+  sendFeedback(category: string, text: string): Promise<void> {
+    return this.fb.send(category, text, this.sim);
+  }
+
+  /** The id the next send of the current message uses ("" = a new one). For tests. */
+  get feedbackMessageId(): string {
+    return this.fb.messageId;
+  }
+
+  // --- Map input ----------------------------------------------------------------------
+
+  /** Map input reaches the game only while it runs and nothing covers the map. */
+  private _mapInputOpen(): boolean {
+    return !this._blocked() && this.sim !== null && this.sim.state === "running" && this.pendingCoal === -1;
+  }
+
+  pointerMove(p: Vec2): void {
+    if (!this._mapInputOpen()) return;
+    this._onMove(p);
+    this._changed();
+  }
+
+  pointerDown(p: Vec2, button: number): void {
+    if (!this._mapInputOpen()) return;
+    if (button === 0) {
+      this._onLeftDown(p);
+    } else if (button === 2) {
+      this._cancelDrag();
+      this._demolishAt(p);
+    }
+    this._updateInfo();
+    this._changed();
+  }
+
+  pointerUp(p: Vec2, button: number): void {
+    if (!this._mapInputOpen() || button !== 0) return;
+    this._onLeftUp(p);
+    this._updateInfo();
+    this._changed();
+  }
+
+  key(key: string): boolean {
+    if (this._isMenuOpen()) {
+      if (key !== "Escape") return false;
+      this.escape();
+      return true;
+    }
+    if (this.overlay.kind === "confirm") {
+      if (key !== "Escape") return false;
+      this.confirm(false);
+      return true;
+    }
+    if (this._blocked() || this.sim === null) return false;
+    if (key === " " || key === "Spacebar") {
+      this.togglePause();
+    } else if (key.length === 1 && key >= "1" && key <= "9") {
+      this.selectTool(TOOLS[Number(key)].id);
+    } else if (key === "0") {
+      this.selectTool("select");
+    } else if (key === "z" || key === "Z") {
+      this.undo();
+    } else if (key === "s" || key === "S") {
+      this.setStatsOpen(!this.statsOpen);
+    } else if (key === "Tab") {
+      this.toggleNumbers();
+    } else if (key === "Escape") {
+      if (this.dragFrom !== -1) {
+        this._cancelDrag();
+      } else {
+        this.selection.escape();
+        this._onToolSelected("select");
+      }
+      this._updateInfo();
+      this._changed();
+    } else {
+      return false;
+    }
+    return true;
+  }
+
+  private _lineSize(): number {
+    return this.tool === "line_big" ? Config.LineSize.BIG : Config.LineSize.SMALL;
+  }
+
+  private _cancelDrag(): void {
+    this.dragFrom = -1;
+    this.view.dragFrom = -1;
+    this.view.dragPreview = {};
+  }
+
+  private _onMove(pos: Vec2): void {
+    const sim = this.sim!;
+    const view = this.view;
+    const n = view.nodeAt(pos);
+    view.hoverNode = n;
+    this.hoverLine = n === -1 ? view.lineAt(pos) : -1;
+    const upgradable = this.tool === "line_big" && this.hoverLine !== -1 && sim.upgradePreview(this.hoverLine).ok;
+    view.hoverLine = this.tool === "demolish" || upgradable ? this.hoverLine : -1;
+    view.hoverUpgrade = upgradable;
+    if (this.dragFrom !== -1) {
+      view.dragPos = pos;
+      if (n !== -1 && n !== this.dragFrom) view.dragPreview = sim.linePreview(this.dragFrom, n, this._lineSize());
+      else view.dragPreview = { reason: "Ziel wählen", ok: false };
+    }
+    if (this.tool in PLACE_KINDS) {
+      view.placePos = pos;
+      view.placePreview = sim.placePreview(PLACE_KINDS[this.tool], pos);
+    }
+  }
+
+  private _onLeftDown(pos: Vec2): void {
+    const sim = this.sim!;
+    const view = this.view;
+    const n = view.nodeAt(pos);
+    switch (this.tool) {
+      case "select":
+        this.selection.click(n, n === -1 ? view.lineAt(pos) : -1);
+        break;
+      case "line_small":
+      case "line_big":
+        if (n === -1 && this.tool === "line_big") {
+          const l = view.lineAt(pos);
+          if (l !== -1) {
+            const ru = sim.upgradeLine(l);
+            this.toast(ru.ok ? "Trasse aufgewertet: die kleine ist zurück im Vorrat" : ru.reason, !ru.ok);
+          }
+        }
+        if (n !== -1) {
+          this.dragFrom = n;
+          view.dragFrom = n;
+          view.dragPos = pos;
+          view.dragPreview = { reason: "Ziel wählen", ok: false };
+        }
+        break;
+      case "wind":
+      case "solar":
+      case "battery":
+      case "hub":
+      case "coal": {
+        const r = sim.place(PLACE_KINDS[this.tool], pos);
+        if (!r.ok) this.toast(r.reason, true);
+        view.placePreview = sim.placePreview(PLACE_KINDS[this.tool], pos);
+        break;
+      }
+      case "buerger_pv":
+        if (n !== -1) {
+          const r2 = sim.applyBuergerPv(n);
+          if (!r2.ok) this.toast(r2.reason, true);
+        }
+        break;
+      case "demolish":
+        this._demolishAt(pos);
+        break;
+    }
+  }
+
+  private _onLeftUp(pos: Vec2): void {
+    if (this.dragFrom === -1) return;
+    const target = this.view.nodeAt(pos);
+    if (target !== -1 && target !== this.dragFrom) {
+      const r = this.sim!.buildLine(this.dragFrom, target, this._lineSize());
+      if (!r.ok) this.toast(r.reason, true);
+    }
+    this._cancelDrag();
+  }
+
+  private _demolishAt(pos: Vec2): void {
+    const sim = this.sim!;
+    const n = this.view.nodeAt(pos);
+    if (n !== -1) {
+      const node = sim.nodes.get(n)!;
+      if (node.kind === K.COAL && !node.built) {
+        this.pendingCoal = n;
+        let reward = "+2 kleine Trassen und +1 Windpark";
+        if (sim.mode === Config.Mode.MONEY) reward += ` und ${formatFixed(Config.COAL_SHUTDOWN_MONEY, 0)} Mio €`;
+        this._cancelDrag();
+        this.overlay = {
+          kind: "confirm",
+          title: `${node.name} abschalten?`,
+          body: `Das Kraftwerk geht für immer vom Netz, seine Trassen kommen zurück in den Vorrat. Als Strukturhilfe bekommst du ${reward}.\n\nReicht die Versorgung ohne die Kohle?`,
+        };
+      } else if (sim.canRemoveNode(n)) {
+        sim.removeNode(n);
+      } else if (node.kind === K.HOUSING && node.rooftopPv > 0.001) {
+        sim.removeBuergerPv(n);
+      } else if (node.isConsumer()) {
+        this.toast("Städte und Industrie kann man nicht abreißen", true);
+      }
+      return;
+    }
+    const l = this.view.lineAt(pos);
+    if (l !== -1) {
+      if (sim.lines.get(l)!.auto) this.toast("Parkverbindung: verschwindet mit dem Park", true);
+      sim.removeLine(l);
+    }
+  }
+
+  // --- Info card ----------------------------------------------------------------------
+
+  /** The card shows the last explicit choice (picked node/line or tool), never
+   * what the mouse happens to hover: that was confusing in play-testing. */
+  private _updateInfo(): void {
+    const sim = this.sim;
+    if (sim === null) return;
+    const sel = this.selection;
+    sel.forgetMissing(sim.nodes.has(sel.node), sim.lines.has(sel.line));
+    this.view.selectedNode = sel.node;
+    this.view.infoLine = this.hoverLine !== -1 ? this.hoverLine : sel.line;
+    const src = sel.infoSource();
+    if (src[0] === "node") {
+      this.info = this._nodeInfo(sim.nodes.get(src[1])!);
+    } else if (src[0] === "line") {
+      this.info = this._lineInfo(sim.lines.get(src[1])!);
+    } else {
+      const h = toolHelp(src[1]);
+      this.info = { title: h.title, body: h.text, mix: null };
+    }
+  }
+
+  private _nodeInfo(n: PowerNode): Info {
+    const sim = this.sim!;
+    const f1 = (x: number): string => formatFixed(x, 1);
+    const title = n.name;
+    let body = "";
+    let mix: Info["mix"] = null;
+    switch (n.kind) {
+      case K.INDUSTRY:
+      case K.HOUSING:
+        body = n.kind === K.INDUSTRY ? "Industrie: braucht rund um die Uhr gleich viel Strom." : "Wohngebiet: braucht abends am meisten, nachts weniger.";
+        if (n.rooftopPv > 0.0) {
+          // Play-test 2: it was not visible how much came from the roofs.
+          const gross = sim.grossDemand(n);
+          const roof = sim.rooftopNow(n);
+          body += `\n\nBedarf: ${f1(gross)} GW\n· vom eigenen Dach (Bürger-PV): ${f1(Math.min(roof, gross))} GW\n· aus dem Netz: ${f1(n.demand)} GW, geliefert ${roundi(n.servedRatio() * 100)} %`;
+          if (roof > gross + 0.05) body += `\nÜberschuss vom Dach ins Netz: ${f1(roof - gross)} GW`;
+          body += `\nBürger-PV: ${formatFixed(n.rooftopPv, 2)} GW Spitze (Abreißen nimmt sie wieder ab)`;
+        } else {
+          body += `\n\nBedarf: ${f1(n.demand)} GW\nGeliefert: ${f1(n.delivered)} GW (${roundi(n.servedRatio() * 100)} %)`;
+        }
+        if (n.pressure > 0.01) body += `\nBlackout-Gefahr: ${roundi(n.pressure * 100)} %`;
+        if (n.demand > 0.05 || (n.rooftopPv > 0.0 && sim.rooftopNow(n) > 0.05)) {
+          body += "\n\nWoher der Strom kommt:";
+          mix = this._consumerMix(n);
+        }
+        break;
+      case K.COAL:
+        body = `Zuverlässig, aber jede GWh verbraucht CO₂-Budget. Läuft nur, wenn Ökostrom nicht reicht.\n\nLiefert ${f1(n.produced)} von ${f1(n.available)} GW`;
+        body += n.built ? "\n\nSelbst gebaut. Rechtsklick: abreißen (ohne Strukturhilfe)" : "\n\nRechtsklick: abschalten (Strukturhilfe)";
+        break;
+      case K.WIND:
+      case K.SOLAR:
+        body = `Standort-Ertrag: ${roundi(n.siteFactor * 100)} %\nVerfügbar: ${f1(n.available)} GW\nEingespeist: ${f1(n.produced)} GW\nAbgeregelt: ${f1(n.curtailed)} GW`;
+        if (n.curtailed > 0.2) body += "\n\nDer Strom kommt nicht weg: mehr Trassen oder ein Speicher helfen.";
+        break;
+      case K.BATTERY: {
+        // "lädt".capitalize() in Godot: first letter upper case.
+        const state = n.batteryFlow > 0.05 ? "Lädt" : n.batteryFlow < -0.05 ? "Entlädt" : "Wartet";
+        body = `Füllstand: ${formatFixed(n.stored, 0)} / ${formatFixed(Config.BATTERY_CAPACITY, 0)} GWh\n${state} mit ${f1(Math.abs(n.batteryFlow))} GW\n\nLädt nur mit Ökostrom-Überschuss.`;
+        break;
+      }
+      case K.IMPORT:
+        body = `Ökostrom aus den Nachbarländern (Wind und Wasser). Liefert bis ${f1(Config.RATED[K.IMPORT])} GW, Tag und Nacht, aber nur ${formatFixed(Config.IMPORT_DAY_GWH, 0)} GWh pro Tag. Läuft nach Wind, Sonne und Speicher, vor der Kohle.\n\nGerade: ${f1(n.produced)} GW\nHeute noch: ${formatFixed(n.stored, 0)} GWh (um Mitternacht wieder voll)\n\nBraucht eine Trasse zu deinem Netz.`;
+        break;
+      case K.HUB:
+        body = "Verteilt kostenlos: Städte in der Nähe und Parks direkt daneben hängen ohne eigene Trasse daran. Auch neue Gebiete, die hier auftauchen.\n\nAußerdem Knotenpunkt für Abzweige und Umwege um Gebirge.";
+        break;
+    }
+    if (n.kind === K.WIND || n.kind === K.SOLAR || n.kind === K.COAL || n.kind === K.BATTERY || n.kind === K.IMPORT) {
+      const dest = sim.destinations(n.id);
+      if (dest.length > 0) {
+        body += "\n\nWohin der Strom geht:";
+        for (const d of dest.slice(0, 5)) body += `\n· ${this._where(sim.nodes.get(d[0])!)}: ${f1(d[1])} GW`;
+      }
+    }
+    return { title, body, mix };
+  }
+
+  /** The power mix of a place as parts of its demand (they add up to 100 %). */
+  private _consumerMix(n: PowerNode): { parts: MixPart[]; total: number } {
+    const sim = this.sim!;
+    const parts: MixPart[] = [];
+    const part = (name: string, gw: number, total: number, color: string): MixPart => ({
+      name,
+      value: `${formatFixed(gw, 1)} GW · ${roundi((gw / Math.max(total, 0.001)) * 100)} %`,
+      amount: gw,
+      color,
+    });
+    // Shares of the whole demand, roofs included, so the parts add up to 100 %.
+    let total = n.demand;
+    if (n.rooftopPv > 0.0) {
+      const roof = Math.min(sim.rooftopNow(n), sim.grossDemand(n));
+      total = n.demand + roof;
+      parts.push(part("Bürger-PV (eigenes Dach)", roof, total, Config.C_SOLAR));
+    }
+    for (let i = 0; i < 3; i++) parts.push(part(MIX_NAMES[i], n.deliveredBy[i], total, MIX_COLORS[i]));
+    const missing = Math.max(0.0, n.demand - n.delivered);
+    if (missing > 0.05) parts.push(part("fehlt", missing, total, Config.C_DANGER));
+    return { parts, total };
+  }
+
+  /** A node's name for the line card. Parks the player built all share a
+   * generic name, so they get the nearest named place: "Windpark bei Hamburg". */
+  private _where(n: PowerNode): string {
+    if (n.name !== (Config.KIND_NAMES[n.kind] ?? "")) return n.name;
+    let best = "";
+    let bestD = Infinity;
+    for (const o of this.sim!.nodes.values()) {
+      if (o.name === (Config.KIND_NAMES[o.kind] ?? "") || o.name === "") continue;
+      const d = o.pos.distanceSquaredTo(n.pos);
+      if (d < bestD) {
+        bestD = d;
+        best = o.name;
+      }
+    }
+    return n.name + (best !== "" ? " bei " + best : "");
+  }
+
+  private _lineInfo(l: PowerLine): Info {
+    const sim = this.sim!;
+    const f1 = (x: number): string => formatFixed(x, 1);
+    const title = Config.LINE_NAMES[l.size];
+    const km = l.lengthPx * Config.KM_PER_PX;
+    const flow = Math.abs(l.flow);
+    let from = sim.nodes.get(l.a)!;
+    let to = sim.nodes.get(l.b)!;
+    if (l.flow < 0.0) [from, to] = [to, from];
+    let body: string;
+    let mix: Info["mix"] = null;
+    if (flow < 0.05) body = `Gerade fließt kein Strom.\nZwischen ${this._where(from)} und ${this._where(to)}`;
+    else body = `Von: ${this._where(from)}\nNach: ${this._where(to)}\nFließt gerade: ${f1(flow)} von ${f1(l.capacity)} GW möglich`;
+    body += `\nAuslastung: ${roundi(l.loadRatio() * 100)} %`;
+    body += `\nLänge: ${roundi(km)} km (−${roundi((1.0 - l.capacity / l.baseCapacity) * 100)} % Verlust)`;
+    if (l.loadRatio() >= 0.97) body += "\n\nEngpass! Eine zweite Trasse oder eine große Trasse hilft.";
+    if (flow >= 0.05) {
+      body += "\n\nWas die Trasse transportiert:";
+      const by = lineMix(l);
+      const parts: MixPart[] = [];
+      for (let i = 0; i < 3; i++) {
+        if (by[i] > 0.05) parts.push({ name: MIX_NAMES[i], value: `${f1(by[i])} GW · ${roundi((by[i] / flow) * 100)} %`, amount: by[i], color: MIX_COLORS[i] });
+      }
+      const free = Math.max(0.0, l.capacity - flow);
+      if (free > 0.05) parts.push({ name: "noch frei", value: `${f1(free)} GW`, amount: free, color: C_FREE });
+      mix = { parts, total: l.capacity };
+    }
+    return { title, body, mix };
+  }
+}

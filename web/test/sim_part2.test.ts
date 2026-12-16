@@ -14,6 +14,8 @@ import { fromJson, toJson } from "../src/sim/save";
 import { Sim } from "../src/sim/sim";
 import { Geometry2D, Vec2 } from "../src/sim/vec2";
 import { add, BIG, check, CO, emptySim, G, K, near, SMALL, ST } from "./gd_helpers";
+import { ecoSummary, fitFontSize, windForecast, windLevel } from "../src/game/hud_text";
+import * as Stats from "../src/game/stats";
 
 // --- Local helpers -------------------------------------------------------------
 
@@ -598,6 +600,7 @@ describe("run_tests.gd part 2", () => {
     check(Sim.ecoTierFor(0.5, 1.2) === Config.EcoTier.LOW, "corridor and too much CO2: low");
     check(Sim.ecoTierFor(0.3, 2.0) === Config.EcoTier.LOW, "never below low");
     check(Sim.ecoTierFor(0.8, 0.9) === Config.EcoTier.HIGH, "inside the daily CO2 share: no change");
+    check(ecoSummary(3, 0.8, Config.EcoTier.NORMAL, 1.3).includes("Zu viel CO₂"), "the dialog says why");
     // [finished day, share, upgrades offered, supply doubled, Grüner Tag reached]
     const cases: [number, number, number, boolean, boolean][] = [
       [1, 0.1, 3, false, false],
@@ -616,6 +619,8 @@ describe("run_tests.gd part 2", () => {
       check(s.achieved.includes("eco_day") === c[4], tag + `: Grüner Tag = ${c[4]}`);
       near(s.co2Budget, Config.CO2_BUDGET_GWH + (c[4] ? 150.0 : 0.0), tag + ": CO2 budget", 0.001);
       check(s.dayDelivered === 0.0 && s.dayGreen === 0.0, tag + ": new day starts at zero");
+      const text = ecoSummary(c[0], s.ecoShare, s.ecoTier);
+      check(text.includes(`${roundi(c[1] * 100)} %`) && (c[0] === 1) === text.includes("Ab Tag 2"), tag + ": dialog line: " + text);
     }
     check(Config.DAILY_SUPPLY[0].give.wind === 1, "the doubled pick does not change the config");
     // Choosing on a green day: the doubled supply item really arrives.
@@ -695,12 +700,47 @@ describe("run_tests.gd part 2", () => {
     check(back.supplyChoices[0].give.wind === 2, "doubled supply still offered after loading");
   });
 
-  // Entirely Hud.fit_font_size and font metrics.
-  it.todo("test long words shrink instead of breaking");
+  it("test long words shrink instead of breaking", () => {
+    // text: a word too wide for its card gets a smaller font, not a break.
+    // Godot measures with the heading font; here a fixed-width stand-in.
+    const measure = (w: string, size: number): number => [...w].length * size * 0.55;
+    const word = "Hochtemperaturseile";
+    const wide = measure(word, 17);
+    const width = wide - 20.0;
+    const size = fitFontSize(measure, "+1 " + word, width, 17, 11);
+    check(size < 17, `smaller than 17 (got ${size})`);
+    check(measure(word, size) <= width, `the word fits in one line at ${size}`);
+    check(fitFontSize(measure, "Größere Rotoren", width, 17, 11) === 17, "short words keep the size");
+    check(fitFontSize(measure, word, 5.0, 17, 11) === 11, "never below the minimum");
+  });
 
-  // Every check goes through StatsPanel (place_name, busiest_lines,
-  // curtailed_parks, week_rows).
-  it.todo("test stats lists busiest lines and curtailed parks");
+  it("test stats lists busiest lines and curtailed parks", () => {
+    // statistics window: busiest lines, curtailed parks, week
+    const s = emptySim(Config.Mode.TOKENS, 12.0);
+    const ind = add(s, K.INDUSTRY, 400, 4.0);
+    ind.name = "Rhein-Ruhr";
+    const sol = add(s, K.SOLAR, 380, 0.0, 1.0);
+    sol.name = Config.KIND_NAMES[K.SOLAR];
+    const w = add(s, K.WIND, 430, 0.0, 1.0);
+    w.name = Config.KIND_NAMES[K.WIND];
+    const small = s.buildLine(sol.id, ind.id, SMALL);
+    s.buildLine(w.id, ind.id, BIG);
+    s.solve(0.0);
+    check(Stats.placeName(s, sol) === "Solarpark bei Rhein-Ruhr", `a park is named after the nearest area (${Stats.placeName(s, sol)})`);
+    check(Stats.placeName(s, ind) === "Rhein-Ruhr", "an area keeps its own name");
+    const rows = Stats.busiestLines(s);
+    check(rows.length === 2, "both working lines listed");
+    for (let i = 0; i < rows.length - 1; i++) {
+      check(s.lines.get(rows[i].line!)!.loadRatio() >= s.lines.get(rows[i + 1].line!)!.loadRatio(), "fullest line first");
+    }
+    const full = rows.filter((r) => r.alert);
+    check(full.length === 1 && full[0].line === small.lineId, "the small line from the 5 GW park is full");
+    const parks = Stats.curtailedParks(s);
+    check(parks.length > 0 && parks[0].node === sol.id, "the solar park behind the full line is curtailed first");
+    for (const r of parks) check(s.nodes.get(r.node!)!.curtailed > 0.05, "only parks that really lose power");
+    const week = Stats.weekRows(s);
+    check(week.some((r) => r.title === "Gebiete versorgt"), "week tab says how many areas are served");
+  });
 
   it("test new area moves off a line", () => {
     // play-test 2: a new area does not appear on top of a line
@@ -767,6 +807,11 @@ describe("run_tests.gd part 2", () => {
       biggestDaySwing = maxf(biggestDaySwing, hi - lo);
     }
     check(biggestDaySwing < 0.7, `no day swings from calm to storm (largest ${formatFixed(biggestDaySwing, 2)})`);
+    check(windForecast(0.6, 0.2).includes("flaut ab"), "a coming calm is named");
+    check(windForecast(0.3, 0.7).includes("frischt auf"), "rising wind is named");
+    check(windForecast(0.5, 0.52).includes("bleibt"), "steady wind");
+    check(windLevel(0.8).word === "stark" && windLevel(0.5).word === "mittel" && windLevel(0.2).word === "schwach", "wind is named in words");
+    check(windLevel(0.2).color !== windLevel(0.8).color, "weak and strong wind have different colours");
     near(s.wind(), s.windAt(s.hourTotal), "the forecast uses the same weather", 0.0001);
   });
 
@@ -896,8 +941,6 @@ describe("run_tests.gd part 2", () => {
 // - run_tests.gd:1274 background: Background shows a new game's own hour at once (daylight(); the WorldView half is in map.test.ts)
 // - run_tests.gd:1278 background: Background: no jump to night after the clock jumps to midnight (WorldView half in map.test.ts)
 // - run_tests.gd:1281 background: Background: night after ten seconds of eased frames (WorldView half in map.test.ts)
-// - run_tests.gd:1440 eco corridor: the dialog says why ("Zu viel CO₂", Hud.eco_summary)
-// - run_tests.gd:1454 eco corridor: dialog line names the share and "Ab Tag 2" on day 1 (Hud.eco_summary)
-// - run_tests.gd:1536-1539 long words: Hud.fit_font_size shrinks a long word, keeps short words, never below the minimum
-// - run_tests.gd:1554-1567 stats: StatsPanel.place_name, busiest_lines (order, full small line), curtailed_parks, week_rows
-// - run_tests.gd:1626-1630 wind forecast: Hud.wind_forecast ("flaut ab", "frischt auf", "bleibt") and Hud.wind_level words and colours
+// (Hud.eco_summary, Hud.fit_font_size, Hud.wind_forecast / wind_level and the
+// StatsPanel data checks are ported above against src/game/hud_text.ts and
+// src/game/stats.ts; fit_font_size measures with a fixed-width stand-in for the font.)

@@ -1,0 +1,348 @@
+// Modal cards over the map (hud.gd show_start, show_upgrades, show_confirm,
+// show_end; menu.gd _show_menu, show_achievements, show_credits;
+// feedback.gd open). Every button calls the game; the game decides what
+// comes next (GameApi.overlay).
+import type { ComponentChildren } from "preact";
+import { useEffect, useRef, useState } from "preact/hooks";
+import * as Config from "../sim/config";
+import type { FeedbackStatus, GameApi, Overlay } from "../game/api";
+import { CREDITS } from "../game/credits";
+import * as FB from "../game/feedback";
+import { CARD_ICONS, ecoSummary, ecoSummaryColor, fitFontSize, upgradeHeads } from "../game/hud_text";
+import { CardIcon } from "./card_icon";
+import { measureText } from "./measure";
+
+/** Overlay card: dim layer, centred card with heading and body (hud.gd _open_overlay). */
+function Sheet(props: { title: string; body?: string; width: number; children?: ComponentChildren }) {
+  return (
+    <div class="ov" role="dialog" aria-modal="true" aria-label={props.title}>
+      <div class="ov-center">
+        <div class="ov-card" style={{ width: `${props.width}px` }}>
+          <h1>{props.title}</h1>
+          {props.body !== undefined && props.body !== "" && <p class="ov-body">{props.body}</p>}
+          {props.children}
+        </div>
+      </div>
+    </div>
+  );
+}
+
+/** Font size of a card title so its widest word fits (hud.gd _wrap_words). */
+export function titleSize(text: string, width: number, base = 17, min = 12): number {
+  return fitFontSize((w, s) => measureText(w, s, 750, true), text, width, base, min);
+}
+
+export function textSize(text: string, width: number, base = 12, min = 10): number {
+  return fitFontSize((w, s) => measureText(w, s, 700), text, width, base, min);
+}
+
+/** Inner text width of one of `n` cards in a row of an overlay `width` wide. */
+export function cardTextWidth(width: number, n: number, gap = 12): number {
+  const row = width - 52; // the overlay card's padding
+  return (row - gap * Math.max(0, n - 1)) / Math.max(1, n) - 30; // the pick card's padding and border
+}
+
+/** A big clickable card: title, text, optional icon (hud.gd _card). */
+function Pick(props: { title: string; text: string; onClick: () => void; on?: boolean; icon?: string; minHeight?: number; textWidth?: number }) {
+  const tw = props.textWidth ?? 0;
+  const ts = tw > 0 ? titleSize(props.title, tw) : 17;
+  const ds = tw > 0 ? textSize(props.text, props.icon ? tw - 38 : tw) : 12;
+  return (
+    <button class={props.on ? "pick on" : "pick"} style={props.minHeight ? { minHeight: `${props.minHeight}px` } : undefined} onClick={props.onClick} aria-pressed={props.on}>
+      <span class="pick-title" style={ts !== 17 ? { fontSize: `${ts}px` } : undefined}>
+        {props.title}
+      </span>
+      <span class="pick-text" style={ds !== 12 ? { fontSize: `${ds}px` } : undefined}>
+        <span>{props.text}</span>
+        {props.icon && <CardIcon icon={props.icon} />}
+      </span>
+    </button>
+  );
+}
+
+function BackButton({ onClick, label = "Zurück" }: { onClick: () => void; label?: string }) {
+  return (
+    <button class="btn big" onClick={onClick}>
+      {label}
+    </button>
+  );
+}
+
+function SoundButton({ game }: { game: GameApi }) {
+  return (
+    <button class="btn big" onClick={() => game.setSound(!game.settings.sound)}>
+      {game.settings.sound ? "Ton: an" : "Ton: aus"}
+    </button>
+  );
+}
+
+// --- Start: mode choice ---------------------------------------------------------------
+
+function StartSheet({ game, o }: { game: GameApi; o: Extract<Overlay, { kind: "start" }> }) {
+  const w = 640;
+  const tw = cardTextWidth(w, 2, 14);
+  const inGame = game.sim !== null && (game.sim.state === "running" || game.sim.state === "upgrade");
+  return (
+    <Sheet
+      title="Energiewende: Prototyp"
+      width={w}
+      body={
+        "Versorge Deutschland eine Woche lang mit Strom. Neue Städte und Industrie tauchen auf, " +
+        "Trassen haben begrenzte Kapazität. Kohle ist zuverlässig, verbraucht aber das CO₂-Budget. " +
+        "Wind weht vor allem im Norden, die Sonne scheint vor allem im Süden – und nachts gar nicht.\n\n" +
+        "Wähle, wie das Bauen bezahlt wird:"
+      }>
+      {o.canContinue && <Pick title="Weiterspielen" text={o.saveText} onClick={() => game.continueGame()} minHeight={62} />}
+      <div class="ov-row" style={{ gap: "14px" }}>
+        <Pick title="A: Trassen-Kontingent" text="Wie bei Metro-Spielen: Du hast einen Vorrat an Trassen und Kraftwerken. Nach jedem Tag wählst du Nachschub." onClick={() => game.startGame(Config.Mode.TOKENS)} minHeight={140} textWidth={tw} />
+        <Pick title="B: Budget in Mio €" text="Städte zahlen für Strom, Kohle kostet Brennstoff. Du kaufst Trassen (nach Länge) und Kraftwerke selbst." onClick={() => game.startGame(Config.Mode.MONEY)} minHeight={140} textWidth={tw} />
+      </div>
+      <p class="ov-small">Ziehen von Punkt zu Punkt baut eine Trasse. Rechtsklick reißt ab. Rechtsklick auf ein Kohlekraftwerk schaltet es ab.</p>
+      <div class="ov-row">
+        {inGame && <BackButton onClick={() => game.escape()} />}
+        <button class="btn big" onClick={() => game.showOverlay({ kind: "credits", back: "start" })}>
+          Credits
+        </button>
+        <button class="btn big" onClick={() => game.showOverlay({ kind: "feedback", back: "start" })}>
+          Feedback
+        </button>
+        <SoundButton game={game} />
+      </div>
+      {!game.ownsSave && <p class="ov-small danger">Das Spiel ist in einem anderen Tab offen: dieser Tab speichert nicht.</p>}
+    </Sheet>
+  );
+}
+
+// --- In-game menu ---------------------------------------------------------------------
+
+/** Title of the save card after a click (menu.gd _save_pressed). */
+export function saveTitle(r: ReturnType<GameApi["saveNow"]> | null): string {
+  if (r === null) return "Speichern";
+  if (r === "failed") return "Speichern fehlgeschlagen";
+  if (r === "not_owner") return "Nicht gespeichert: anderer Tab";
+  return "Gespeichert";
+}
+
+function MenuSheet({ game }: { game: GameApi }) {
+  const [saved, setSaved] = useState<ReturnType<GameApi["saveNow"]> | null>(null);
+  const sim = game.sim;
+  return (
+    <Sheet title="Energiewende" body={sim !== null ? "Das Spiel ist pausiert." : "Versorge Deutschland eine Woche lang mit Strom."} width={440}>
+      {sim !== null && <Pick title="Weiterspielen" text="Zurück zum Spiel" onClick={() => game.resume()} minHeight={62} />}
+      {sim !== null && <Pick title={saveTitle(saved)} text="Sichert den Spielstand (auch automatisch alle 2 s)" onClick={() => setSaved(game.saveNow())} minHeight={62} />}
+      {sim !== null && (
+        <Pick title="Erfolge" text={`${sim.achieved.length} von ${Config.ACHIEVEMENTS.length} erreicht`} onClick={() => game.showOverlay({ kind: "achievements", back: "menu" })} minHeight={62} />
+      )}
+      <Pick title="Neues Spiel" text="Modus A (Trassen-Kontingent) oder B (Budget) wählen" onClick={() => game.showOverlay({ kind: "start", canContinue: false, saveText: "" })} minHeight={62} />
+      <Pick title="Credits" text="Schriften, Klänge, Bibliotheken" onClick={() => game.showOverlay({ kind: "credits", back: "menu" })} minHeight={62} />
+      <SoundButton game={game} />
+      {!game.ownsSave && <p class="ov-small danger">Das Spiel ist in einem anderen Tab offen: dieser Tab speichert nicht.</p>}
+      {storageBlocked(game) && <p class="ov-small danger">Hinweis: Der Browser erlaubt hier kein dauerhaftes Speichern (privates Fenster?).</p>}
+    </Sheet>
+  );
+}
+
+/** Game.storageBlocked (not part of GameApi): the browser keeps nothing. */
+function storageBlocked(game: GameApi): boolean {
+  return (game as Partial<{ storageBlocked: boolean }>).storageBlocked === true;
+}
+
+// --- Evening: supply and upgrade --------------------------------------------------------
+
+function UpgradeSheet({ game, finishedDay }: { game: GameApi; finishedDay: number }) {
+  const sim = game.sim;
+  const [picked, setPicked] = useState<[number, number]>([-1, -1]); // [supply, upgrade]
+  if (sim === null) return null;
+  const w = 720;
+  const heads = upgradeHeads(finishedDay, sim.ecoTier);
+  const sections = [sim.supplyChoices, sim.upgradeChoices];
+  return (
+    <Sheet title={`Tag ${finishedDay} geschafft`} body="Wähle Nachschub und eine Verbesserung für morgen." width={w}>
+      <p class="ov-body" style={{ color: ecoSummaryColor(finishedDay, sim.ecoTier) }}>
+        {ecoSummary(finishedDay, sim.ecoShare, sim.ecoTier, sim.ecoCo2)}
+      </p>
+      {sections.map((items, section) => (
+        <div key={section} style={{ display: "flex", flexDirection: "column", gap: "8px" }}>
+          <div class="section-head">{heads[section]}</div>
+          <div class="ov-row">
+            {items.map((it, i) => (
+              <Pick key={it.id} title={it.title} text={it.text} icon={CARD_ICONS[it.id]} on={picked[section] === i} minHeight={section === 0 ? 96 : 132}
+                textWidth={cardTextWidth(w, items.length)}
+                onClick={() => setPicked(section === 0 ? [i, picked[1]] : [picked[0], i])} />
+            ))}
+          </div>
+        </div>
+      ))}
+      <button class="btn big" disabled={picked[0] === -1 || picked[1] === -1} onClick={() => game.chooseUpgrade(picked[1], picked[0])}>
+        Weiter
+      </button>
+    </Sheet>
+  );
+}
+
+// --- Confirm, end -------------------------------------------------------------------------
+
+function ConfirmSheet({ game, o }: { game: GameApi; o: Extract<Overlay, { kind: "confirm" }> }) {
+  return (
+    <Sheet title={o.title} body={o.body} width={460}>
+      <div class="ov-row">
+        <button class="btn big" onClick={() => game.confirm(false)}>
+          Abbrechen
+        </button>
+        <button class="btn big" onClick={() => game.confirm(true)}>
+          Ja, abschalten
+        </button>
+      </div>
+    </Sheet>
+  );
+}
+
+function EndSheet({ game, o }: { game: GameApi; o: Extract<Overlay, { kind: "end" }> }) {
+  return (
+    <Sheet title={o.won ? "Woche geschafft!" : "Spiel vorbei"} body={`${o.reason}\n\n${o.stats}`} width={520}>
+      <div class="ov-row">
+        <Pick title="Nochmal: A" text="Trassen-Kontingent" onClick={() => game.startGame(Config.Mode.TOKENS)} minHeight={64} />
+        <Pick title="Nochmal: B" text="Budget in Mio €" onClick={() => game.startGame(Config.Mode.MONEY)} minHeight={64} />
+      </div>
+      <Pick title="Wie war's?" text="Feedback an das Team schicken" onClick={() => game.showOverlay({ kind: "feedback", back: "end" })} minHeight={56} />
+    </Sheet>
+  );
+}
+
+// --- Achievements, credits ---------------------------------------------------------------
+
+function AchievementsSheet({ game }: { game: GameApi }) {
+  const reached = game.sim !== null ? game.sim.achieved : [];
+  return (
+    <Sheet title="Erfolge" body="Jeder Erfolg zählt einmal pro Spiel und bringt sofort eine Belohnung." width={480}>
+      {Config.ACHIEVEMENTS.map((a) => {
+        const done = reached.includes(a.id);
+        return (
+          <div key={a.id} class="ach">
+            <svg width={18} height={18} viewBox="0 0 18 18" aria-label={done ? "erreicht" : "offen"}>
+              {done ? <circle cx={9} cy={9} r={8} fill={Config.C_GREEN} /> : <circle cx={9} cy={9} r={7} fill="none" stroke={Config.C_INK_SOFT} stroke-width={1.5} />}
+            </svg>
+            <div>
+              <h4>{a.title}</h4>
+              <div style={{ color: done ? "var(--green)" : "var(--ink-soft)" }}>{`${a.text} · Belohnung: ${a.reward}`}</div>
+            </div>
+          </div>
+        );
+      })}
+      <BackButton onClick={() => game.escape()} />
+    </Sheet>
+  );
+}
+
+function CreditsSheet({ game }: { game: GameApi }) {
+  return (
+    <Sheet title="Credits" width={560}>
+      {CREDITS.map((s) => (
+        <div key={s.heading} class="credits-sec">
+          <div class="section-head">{s.heading.toUpperCase()}</div>
+          {s.lines.map((l) => (
+            <div key={l}>{l}</div>
+          ))}
+        </div>
+      ))}
+      <BackButton onClick={() => game.escape()} />
+    </Sheet>
+  );
+}
+
+// --- Feedback ---------------------------------------------------------------------------
+
+/** What was typed survives closing the window (feedback.gd _draft). */
+const draft = { category: "", text: "" };
+
+/** The line under the text field (feedback.gd _update, _show): [text, colour]. */
+export function feedbackStatusLine(status: FeedbackStatus, asked: boolean, blocker: string, text: string): [string, string] {
+  if (status.kind === "sending") return [FB.SENDING_TEXT, "var(--ink-soft)"];
+  if (asked && status.kind === "sent") return [FB.SENT_TEXT, "var(--green)"];
+  if (asked && status.kind === "error") return [status.message, "var(--danger)"];
+  if (blocker !== "") return [blocker, "var(--ink-soft)"];
+  return [FB.countText(text), "var(--ink-soft)"];
+}
+
+function FeedbackSheet({ game }: { game: GameApi }) {
+  const [category, setCategory] = useState(draft.category);
+  const [text, setText] = useState(draft.text);
+  /** True from a click on "Senden" until the text changes: show the outcome. */
+  const [asked, setAsked] = useState(false);
+  const status = game.feedback;
+  const field = useRef<HTMLTextAreaElement>(null);
+  // Ready to type at once (feedback.gd grab_focus).
+  useEffect(() => field.current?.focus(), []);
+  // Stored on the server: only now forget the text.
+  useEffect(() => {
+    if (asked && status.kind === "sent") {
+      draft.text = "";
+      setText("");
+    }
+  }, [asked, status.kind]);
+  const blocker = game.feedbackBlocker(category, text);
+  const [line, color] = feedbackStatusLine(status, asked, blocker, text);
+  const send = (): void => {
+    if (status.kind === "sending" || blocker !== "") return;
+    setAsked(true);
+    void game.sendFeedback(category, text).catch(() => undefined);
+  };
+  return (
+    <Sheet title={FB.TITLE} body={FB.INTRO} width={560}>
+      <div class="section-head">{FB.HEADING}</div>
+      <div class="ov-row" style={{ gap: "8px" }}>
+        {FB.CATEGORIES.map((c) => (
+          <button key={c.key} class={category === c.key ? "btn big on" : "btn big"} data-tip={c.hint}
+            onClick={() => {
+              setCategory(c.key);
+              draft.category = c.key;
+              setAsked(false);
+            }}>
+            {c.label}
+          </button>
+        ))}
+      </div>
+      <textarea ref={field} class="fb-text" placeholder={FB.PLACEHOLDER} value={text}
+        onInput={(e) => {
+          const v = (e.currentTarget as HTMLTextAreaElement).value;
+          draft.text = v;
+          setText(v);
+          setAsked(false);
+        }} />
+      <p class="fb-status" style={{ color }}>
+        {line}
+      </p>
+      <div class="ov-row">
+        <BackButton onClick={() => game.escape()} />
+        <button class="btn big" disabled={status.kind === "sending" || blocker !== ""} onClick={send}>
+          Senden
+        </button>
+      </div>
+    </Sheet>
+  );
+}
+
+export function Overlays({ game }: { game: GameApi }) {
+  const o = game.overlay;
+  switch (o.kind) {
+    case "none":
+      return null;
+    case "start":
+      return <StartSheet game={game} o={o} />;
+    case "menu":
+      return <MenuSheet game={game} />;
+    case "upgrade":
+      // Keyed by day: the picks start fresh every evening.
+      return <UpgradeSheet key={o.finishedDay} game={game} finishedDay={o.finishedDay} />;
+    case "confirm":
+      return <ConfirmSheet game={game} o={o} />;
+    case "end":
+      return <EndSheet game={game} o={o} />;
+    case "achievements":
+      return <AchievementsSheet game={game} />;
+    case "credits":
+      return <CreditsSheet game={game} />;
+    case "feedback":
+      return <FeedbackSheet game={game} />;
+  }
+}
