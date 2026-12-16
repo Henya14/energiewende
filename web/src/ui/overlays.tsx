@@ -194,8 +194,19 @@ function storageBlocked(game: GameApi): boolean {
 
 function UpgradeSheet({ game, finishedDay }: { game: GameApi; finishedDay: number }) {
   const sim = game.sim;
+  // Kept while the card is folded away: the picks survive a look at the map.
   const [picked, setPicked] = useState<[number, number]>([-1, -1]); // [supply, upgrade]
   if (sim === null) return null;
+  if (game.peeking) {
+    return (
+      <div class="peek-bar" role="region" aria-label="Abendkarte eingeklappt">
+        <span>Tag {finishedDay} geschafft · Karte ansehen, dann wählen</span>
+        <button class="btn big on" onClick={() => game.peek(false)}>
+          Upgrades zeigen
+        </button>
+      </div>
+    );
+  }
   const w = 720;
   const heads = upgradeHeads(finishedDay, sim.ecoTier);
   const sections = [sim.supplyChoices, sim.upgradeChoices];
@@ -216,9 +227,14 @@ function UpgradeSheet({ game, finishedDay }: { game: GameApi; finishedDay: numbe
           </div>
         </div>
       ))}
-      <button class="btn big" disabled={picked[0] === -1 || picked[1] === -1} onClick={() => game.chooseUpgrade(picked[1], picked[0])}>
-        Weiter
-      </button>
+      <div class="ov-row">
+        <button class="btn big" onClick={() => game.peek(true)} data-tip="Die Karte zeigen, ohne zu wählen. Danach holt „Upgrades zeigen“ (oder Esc) diese Karte zurück.">
+          Karte ansehen
+        </button>
+        <button class="btn big" disabled={picked[0] === -1 || picked[1] === -1} onClick={() => game.chooseUpgrade(picked[1], picked[0])}>
+          Weiter
+        </button>
+      </div>
     </Sheet>
   );
 }

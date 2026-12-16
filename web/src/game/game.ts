@@ -366,6 +366,9 @@ export class Game implements GameApi {
       case "confirm":
         this.confirm(false);
         return;
+      case "upgrade":
+        if (this.peeking) this.peek(false); // Esc brings the card back
+        return;
       default:
         return;
     }
@@ -510,9 +513,24 @@ export class Game implements GameApi {
 
   // --- Controls ---------------------------------------------------------------------
 
-  /** Buttons under an open overlay cannot be reached (Godot: the overlay takes the mouse). */
+  /** Buttons under an open overlay cannot be reached (Godot: the overlay takes the mouse).
+   * Peeking at the map from the evening card frees them: building still waits
+   * for the running state, so only looking (info cards, tools) is possible. */
   private _blocked(): boolean {
-    return this.overlay.kind !== "none";
+    return this.overlay.kind !== "none" && !this.peeking;
+  }
+
+  private _peek = false;
+
+  /** True only while the evening card is up and folded away. */
+  get peeking(): boolean {
+    return this._peek && this.overlay.kind === "upgrade";
+  }
+
+  peek(on: boolean): void {
+    if (this.overlay.kind !== "upgrade") return;
+    this._peek = on;
+    this._changed();
   }
 
   selectTool(t: Tool): void {
@@ -601,6 +619,7 @@ export class Game implements GameApi {
     const sim = this.sim;
     if (sim === null || this.overlay.kind !== "upgrade" || sim.state !== "upgrade") return;
     sim.chooseUpgrade(index, supplyIndex);
+    this._peek = false; // the next evening card opens unfolded
     // At once, not next frame: a second click finds the card gone.
     if (sim.state !== this._lastState) this._onStateChanged();
     this._changed();
