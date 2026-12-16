@@ -1,6 +1,8 @@
 // Top bar over the map (balance_bar.gd): supply against demand for the whole
 // country right now and what is left unused. Title with the status and the
 // "?" help toggle, zone labels, the bar with the demand wedge, the legend.
+// Compact (phones): status and demand in one line, the bar, and the legend
+// wrapping onto a second line when needed; no title, no zone labels.
 import { useEffect, useRef, useState } from "preact/hooks";
 import type { Sim } from "../sim/sim";
 import { type BalanceValues, HELP_LINES, TIP_DEMAND, TIP_GENERAL, TIP_HELP, TIP_UNUSED, TITLE, balanceValues, status } from "../game/balance";
@@ -19,7 +21,7 @@ function Wedge({ x }: { x: number }) {
   );
 }
 
-export function BalanceBar({ sim, helpOpen, setHelpOpen }: { sim: Sim | null; helpOpen: boolean; setHelpOpen: (on: boolean) => void }) {
+export function BalanceBar({ sim, helpOpen, setHelpOpen, compact = false }: { sim: Sim | null; helpOpen: boolean; setHelpOpen: (on: boolean) => void; compact?: boolean }) {
   const inner = useRef<HTMLDivElement>(null);
   const [width, setWidth] = useState(540);
   useEffect(() => {
@@ -31,11 +33,62 @@ export function BalanceBar({ sim, helpOpen, setHelpOpen }: { sim: Sim | null; he
     const ro = new ResizeObserver(read);
     ro.observe(el);
     return () => ro.disconnect();
-  }, []);
+  }, [compact]);
 
   const v = sim !== null ? balanceValues(sim) : ZERO;
   const st = status(v);
   const lay = layoutBalance(v, width, measureText);
+  const helpButton = (
+    <button class={helpOpen ? "bb-help on" : "bb-help"} data-tip={helpOpen ? "" : TIP_HELP} aria-label="Hilfe zur Leiste" aria-expanded={helpOpen}
+      onClick={(e) => {
+        e.stopPropagation();
+        setHelpOpen(!helpOpen);
+      }}>
+      {helpOpen ? "×" : "?"}
+    </button>
+  );
+  const helpBox = helpOpen && (
+    <div class="bb-helpbox" data-tip="">
+      {HELP_LINES.map((l, i) => (
+        <p key={i}>{l}</p>
+      ))}
+    </div>
+  );
+  if (compact) {
+    return (
+      <div class="bbar compact" data-tip={TIP_GENERAL} onClick={() => helpOpen && setHelpOpen(false)}>
+        <div class="bbc-top">
+          <span class="bb-status" style={{ color: st.color }}>
+            {st.text}
+          </span>
+          {/* Short of power, the status needs the room (it names the GW). */}
+          {v.missing <= 0.05 && (
+            <span class="bbc-demand" data-tip={TIP_DEMAND}>
+              {lay.demand.text}
+            </span>
+          )}
+          {helpButton}
+        </div>
+        <div class="bbc-bar" ref={inner}>
+          <div class="bb-track">
+            {lay.segments.map((s, i) => (
+              <div key={i} class={s.hatch ? "bb-seg hatch" : "bb-seg"} style={{ left: `${s.x}px`, width: `${s.w}px`, backgroundColor: s.color }} data-tip={s.tip} />
+            ))}
+          </div>
+          <Wedge x={lay.dx} />
+        </div>
+        <div class="bbc-legend">
+          {lay.legend.map((it, i) => (
+            <span key={i} class={`bb-legend ${it.tone}`} style={{ color: it.tone === "danger" ? "var(--danger)" : it.tone === "soft" ? "var(--ink-soft)" : undefined }} data-tip={it.tip}>
+              <span class={it.hatch ? "swatch hatch" : "swatch"} style={{ backgroundColor: it.color }} />
+              {it.text}
+            </span>
+          ))}
+        </div>
+        {helpBox}
+      </div>
+    );
+  }
   return (
     <div class="bbar" data-tip={TIP_GENERAL} onClick={() => helpOpen && setHelpOpen(false)}>
       <div class="bb-title">
@@ -45,13 +98,7 @@ export function BalanceBar({ sim, helpOpen, setHelpOpen }: { sim: Sim | null; he
           {st.text}
         </span>
       </div>
-      <button class={helpOpen ? "bb-help on" : "bb-help"} data-tip={helpOpen ? "" : TIP_HELP}
-        onClick={(e) => {
-          e.stopPropagation();
-          setHelpOpen(!helpOpen);
-        }}>
-        {helpOpen ? "×" : "?"}
-      </button>
+      {helpButton}
       <div class="bb-inner" ref={inner}>
         <div class="bb-zone" style={{ left: 0, width: `${lay.dx}px` }} data-tip={TIP_DEMAND} />
         <span class="bb-zone-label demand" style={{ left: `${lay.demand.x - 4}px` }} data-tip={TIP_DEMAND}>
@@ -78,13 +125,7 @@ export function BalanceBar({ sim, helpOpen, setHelpOpen }: { sim: Sim | null; he
           </span>
         ))}
       </div>
-      {helpOpen && (
-        <div class="bb-helpbox" data-tip="">
-          {HELP_LINES.map((l, i) => (
-            <p key={i}>{l}</p>
-          ))}
-        </div>
-      )}
+      {helpBox}
     </div>
   );
 }

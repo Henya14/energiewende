@@ -213,6 +213,11 @@ export class LabelLayout {
   hardHits = 0;
   solidSeen = 0;
 
+  /** Where labels may go: the board, or on a phone in portrait the part of
+   * the board the screen shows at zoom 1 (the camera fits the land there, so
+   * the board's left and right edges are off screen). */
+  area: Rect = HARD_AREA;
+
   constructor(public measure: Measure) {}
 
   /** Labels are laid out again when something visible changed, else every
@@ -446,7 +451,7 @@ export class LabelLayout {
   hardHit(rc: Rect, placed: readonly Rect[], solid: readonly Solid[]): boolean {
     this.hardHits += 1;
     this.solidSeen += solid.length;
-    if (!encloses(HARD_AREA, rc)) return true;
+    if (!encloses(this.area, rc)) return true;
     const padded = grow(rc, 4.0);
     if (intersects(padded, BALANCE)) return true;
     for (const p of placed) if (intersects(padded, p)) return true;

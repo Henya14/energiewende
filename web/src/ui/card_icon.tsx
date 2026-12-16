@@ -1,7 +1,9 @@
 // Small pictures on the upgrade and supply cards (hud.gd CardIcon), redrawn
 // as inline SVG in a 32x32 box. Which card gets which icon: game/hud_text.ts
-// CARD_ICONS.
+// CARD_ICONS. The phone tool bar draws its tools with the same shapes
+// (ToolIcon), plus a few that only tools need (select, coal, demolish, undo).
 import * as Config from "../sim/config";
+import type { Tool } from "../game/api";
 
 const INK = Config.C_INK;
 const C = 16;
@@ -82,6 +84,36 @@ function Shape({ kind }: { kind: string }) {
           <rect x={C - 2} y={C + 4} width={4} height={6} fill={INK} />
         </g>
       );
+    case "select":
+      return (
+        <polygon points={[at(-6, -11), at(-6, 8), at(-1, 3), at(3, 11), at(6, 9.5), at(2, 2), at(8, 2)].map((p) => p.join(",")).join(" ")}
+          fill="#fff8e6" stroke={INK} stroke-width={2} stroke-linejoin="round" />
+      );
+    case "coal":
+      return (
+        <g>
+          <rect x={C - 11} y={C - 1} width={22} height={11} fill={Config.C_COAL} />
+          <rect x={C + 3} y={C - 12} width={5} height={12} fill={INK} />
+          <circle cx={C + 7} cy={C - 14} r={2.5} fill="#9a8f84" />
+          <circle cx={C + 11} cy={C - 15} r={2} fill="#b5aca2" />
+          <rect x={C - 8} y={C + 2} width={4} height={4} fill="#f2c66d" />
+          <rect x={C - 1} y={C + 2} width={4} height={4} fill="#f2c66d" />
+        </g>
+      );
+    case "demolish":
+      return (
+        <g>
+          <Line a={at(-8, -8)} b={at(8, 8)} color={Config.C_DANGER} w={4} />
+          <Line a={at(8, -8)} b={at(-8, 8)} color={Config.C_DANGER} w={4} />
+        </g>
+      );
+    case "undo":
+      return (
+        <g fill="none" stroke={INK} stroke-width={2.5} stroke-linecap="round" stroke-linejoin="round">
+          <path d={`M ${C - 8} ${C - 4} H ${C + 3} A 7 7 0 0 1 ${C + 3} ${C + 10} H ${C - 4}`} />
+          <path d={`M ${C - 4} ${C - 9} L ${C - 9} ${C - 4} L ${C - 4} ${C + 1}`} />
+        </g>
+      );
     case "coin":
       return (
         <g>
@@ -94,6 +126,21 @@ function Shape({ kind }: { kind: string }) {
       );
   }
   return null;
+}
+
+/** Shape name of each tool's picture. */
+const TOOL_SHAPES: Readonly<Record<Tool, string>> = {
+  select: "select", line_small: "line", line_big: "big_line", wind: "wind", solar: "solar",
+  battery: "battery", hub: "hub", buerger_pv: "roof", coal: "coal", demolish: "demolish",
+};
+
+/** A tool's picture (or "undo") for the phone tool bar, `size` CSS px. */
+export function ToolIcon({ tool, size = 26 }: { tool: Tool | "undo"; size?: number }) {
+  return (
+    <svg width={size} height={size} viewBox="0 0 32 32" aria-hidden="true" style={{ overflow: "visible" }}>
+      <Shape kind={tool === "undo" ? "undo" : TOOL_SHAPES[tool]} />
+    </svg>
+  );
 }
 
 export function CardIcon({ icon }: { icon: string }) {

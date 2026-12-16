@@ -21,7 +21,8 @@ import { clockText, dayText, dialLook, isWide, moneyText, signed, toolStock } fr
 import { RenderScheduler, SLOW_RENDER_MS, uiSignature } from "../src/ui/schedule";
 import { rowClickable, rowKey } from "../src/ui/right_column";
 import { cardTextWidth, feedbackStatusLine, saveTitle } from "../src/ui/overlays";
-import { drawsLines } from "../src/ui/canvas_input";
+import { FINGER_PAD_PX, TOUCH_PAD, drawsLines, touchPadFor } from "../src/ui/canvas_input";
+import { pickLayout } from "../src/ui/layout";
 import { demoFrame, memoryStorage, speedIndex, startDemo } from "../src/ui/demo_start";
 import { FakeStorage } from "./fakes";
 
@@ -286,6 +287,65 @@ describe("overlays", () => {
   it("four narrow supply cards get less text width than two", () => {
     expect(cardTextWidth(720, 4)).toBeLessThan(cardTextWidth(720, 2));
     expect(cardTextWidth(720, 4)).toBeGreaterThan(100);
+  });
+});
+
+describe("phone layouts", () => {
+  it("desktop only on a wide window without a phone's finger", () => {
+    expect(pickLayout(1280, 720, false)).toBe("desktop");
+    expect(pickLayout(1000, 700, false)).toBe("desktop");
+    expect(pickLayout(999, 700, false)).toBe("landscape");
+    // A big touch screen (tablet, touch laptop) keeps the desktop page.
+    expect(pickLayout(1180, 820, true)).toBe("desktop");
+    // Phones, both ways round, also the wide ones.
+    expect(pickLayout(390, 844, true)).toBe("portrait");
+    expect(pickLayout(360, 780, true)).toBe("portrait");
+    expect(pickLayout(844, 390, true)).toBe("landscape");
+    expect(pickLayout(1100, 500, true)).toBe("landscape");
+    // Upright windows never get the three columns.
+    expect(pickLayout(1080, 1920, false)).toBe("portrait");
+  });
+
+  it("a sheet over the canvas lifts the board so a place stays above it, and lowers it again", () => {
+    const cam = new Camera(380, 600, 2);
+    const bottom: [number, number] = [Config.BOARD.x + 350, Config.BOARD.y + Config.BOARD.h - 20];
+    const [, y0] = cam.toScreen(...bottom);
+    cam.setInsetBottom(250);
+    const lift = cam.liftFor(...bottom, 24);
+    expect(lift).toBeCloseTo(y0 - (600 - 250 - 24), 6);
+    cam.setLift(lift);
+    const [, y1] = cam.toScreen(...bottom);
+    expect(y1).toBeCloseTo(600 - 250 - 24, 6);
+    // Screen <-> design still round-trips, the device transform follows.
+    const [dx, dy] = cam.toDesign(100, 200);
+    expect(cam.toScreen(dx, dy)[1]).toBeCloseTo(200, 9);
+    expect(cam.deviceTransform()[5]).toBeCloseTo((cam.oy - lift) * 2, 9);
+    // A place higher up needs no more lift, and the lift never drops while the sheet stays.
+    expect(cam.liftFor(Config.BOARD.x + 350, Config.BOARD.y + 20)).toBe(lift);
+    // Never more than the sheet covers.
+    cam.setLift(10000);
+    expect(cam.lift).toBe(250);
+    cam.setInsetBottom(0);
+    expect(cam.lift).toBe(0);
+    expect(cam.toScreen(...bottom)[1]).toBeCloseTo(y0, 6);
+  });
+
+  it("zooming under a lifted board keeps the point under the fingers", () => {
+    const cam = new Camera(380, 400, 1);
+    cam.setInsetBottom(150);
+    cam.setLift(60);
+    const [dx, dy] = cam.toDesign(190, 180);
+    cam.zoomAt(190, 180, 2);
+    const [sx, sy] = cam.toScreen(dx, dy);
+    expect(sx).toBeCloseTo(190, 6);
+    expect(sy).toBeCloseTo(180, 6);
+    expect(cam.lift).toBe(60);
+  });
+
+  it("a finger reaches at least a fingertip on screen, never less than Godot's pad", () => {
+    expect(touchPadFor(2.0)).toBe(TOUCH_PAD);
+    expect(touchPadFor(0.5)).toBeCloseTo(FINGER_PAD_PX / 0.5, 9);
+    expect(touchPadFor(3.0)).toBe(TOUCH_PAD);
   });
 });
 

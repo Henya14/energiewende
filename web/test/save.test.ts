@@ -1,7 +1,8 @@
 // Port of the save/load tests in tests/meta_tests.gd: the JSON part
 // (src/sim/save.ts: toJson / fromJson), the storage in localStorage
 // (src/game/storage.ts, a fake storage here), settings, credits and the menu
-// flow through the Game API. Sound is not part of the game logic: it.todo.
+// flow through the Game API. Sound: the generated samples (src/audio/synth.ts)
+// and the effect decisions (src/audio/director.ts) with a fake output.
 import { describe, it } from "vitest";
 import { CREDITS } from "../src/game/credits";
 import { AUTOSAVE_SECONDS, Game } from "../src/game/game";
@@ -14,7 +15,9 @@ import * as Geo from "../src/sim/geo";
 import { fromJson, toJson } from "../src/sim/save";
 import { Sim } from "../src/sim/sim";
 import { Vec2 } from "../src/sim/vec2";
-import { FakeStorage, seeded } from "./fakes";
+import { SOUND_NAMES, make } from "../src/audio/synth";
+import { SoundDirector } from "../src/audio/director";
+import { FakeStorage, fakeOutput, seeded } from "./fakes";
 import { check, K } from "./gd_helpers";
 
 /** Array/Dictionary == in GDScript: compared by content. */
@@ -252,7 +255,47 @@ describe("meta_tests.gd: save and load", () => {
     check(!onCard("Godot"), "the web build does not credit the Godot Engine");
   });
 
-  it.todo("test sounds are built and effects follow the sim");
+  it("test sounds are built and effects follow the sim", () => {
+    // sounds
+    for (const sound of SOUND_NAMES) {
+      const w = make(sound, seeded(7));
+      check(w.samples.length > 1000, `${sound} has samples`);
+      let peak = 0;
+      for (const v of w.samples) {
+        check(Number.isFinite(v), `${sound}: every sample is a number`);
+        peak = Math.max(peak, Math.abs(v));
+      }
+      // Godot: 16 bit peak > 3000 and < 32767 (32767 = clamped, clipping).
+      check(peak > 3000 / 32767 && peak < 1.0, `${sound} is audible and does not clip (peak ${formatFixed(peak, 3)})`);
+    }
+    check(make("pad").loop, "pad loops");
+    const effects: string[] = [];
+    const a = new SoundDirector(fakeOutput(effects), seeded(1));
+    const s = new Sim();
+    s.start(Config.Mode.TOKENS, 3);
+    a.observe(s);
+    check(a.lastEffect === "", "a new game is only the baseline");
+    const w = s.place(K.WIND, Geo.project(8.3, 53.55));
+    a.observe(s);
+    check(a.lastEffect === "place", "placing a park knocks");
+    const any = [...s.nodes.keys()].filter((id) => s.nodes.get(id)!.isConsumer())[0];
+    s.buildLine(w.nodeId!, any, Config.LineSize.SMALL);
+    a.lastEffect = "";
+    a.observe(s);
+    check(a.lastEffect === "line", "building a line plucks");
+    s.removeNode(w.nodeId!);
+    a.observe(s);
+    check(a.lastEffect === "demolish", "demolishing thuds");
+    a.lastEffect = "";
+    s.nodes.get(any)!.pressure = 0.5;
+    a.observe(s);
+    check(a.lastEffect === "warning", "a consumer near blackout warns");
+    a.lastEffect = "";
+    a.observe(s);
+    check(a.lastEffect === "", "it warns once, not every frame");
+    check(!a.unlocked, "nothing is unlocked without user input");
+    check(effects.length === 0, "and nothing was played");
+  });
 
   // The menu driven like a player would, through the Game API.
   it("test menu flow pauses saves and resumes", () => {
@@ -311,7 +354,5 @@ describe("meta_tests.gd: save and load", () => {
   });
 });
 
-// Deferred: meta_tests.gd test_sounds_are_built_and_effects_follow_the_sim
-// (scripts/audio.gd is not part of the game logic port): it.todo above.
 // Godot's save file and temp file are one localStorage key here (one setItem
 // is the atomic write), so "no temp file left" checks that only one key exists.

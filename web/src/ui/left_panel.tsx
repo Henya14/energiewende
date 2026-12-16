@@ -10,8 +10,8 @@ import { clockText, dayText, dialLook, moneyText, pct, toolStock } from "./forma
 import * as T from "./texts";
 
 /** Day/night dial (hud.gd Dial): the sky follows the light, the sun sinks and the moon rises. */
-export function Dial({ light }: { light: number }) {
-  const s = 46;
+export function Dial({ light, size = 46 }: { light: number; size?: number }) {
+  const s = size;
   const c = s / 2;
   const r = s / 2 - 2;
   const look = dialLook(light);
@@ -22,7 +22,7 @@ export function Dial({ light }: { light: number }) {
       const a = (i * Math.PI * 2) / 8;
       rays.push(
         <line key={i} x1={c + Math.cos(a) * r * 0.5} y1={sy + Math.sin(a) * r * 0.5} x2={c + Math.cos(a) * r * 0.72} y2={sy + Math.sin(a) * r * 0.72}
-          stroke="#ffe08a" stroke-opacity={look.sun.rays} stroke-width={2} stroke-linecap="round" />,
+          stroke="#ffe08a" stroke-opacity={look.sun.rays} stroke-width={(2 * s) / 46} stroke-linecap="round" />,
       );
     }
   }
@@ -33,7 +33,7 @@ export function Dial({ light }: { light: number }) {
           <circle cx={c} cy={c} r={r} />
         </clipPath>
       </defs>
-      <circle cx={c} cy={c + 3} r={r} fill={look.deep} />
+      <circle cx={c} cy={c + (3 * s) / 46} r={r} fill={look.deep} />
       <circle cx={c} cy={c} r={r} fill={look.sky} />
       <circle cx={c - r * 0.25} cy={c - r * 0.3} r={r * 0.6} fill="rgba(255,255,255,0.06)" />
       <g clip-path="url(#ew-dial-clip)">
@@ -72,7 +72,7 @@ export function WindStrip({ now, hours }: { now: number; hours: readonly number[
   );
 }
 
-function Meter(props: { name: string; share: number; color: string; tip: string; corridor?: boolean }) {
+export function Meter(props: { name: string; share: number; color: string; tip: string; corridor?: boolean }) {
   const v = Math.min(1, Math.max(0, props.share));
   return (
     <div class="meter" data-tip={props.tip}>

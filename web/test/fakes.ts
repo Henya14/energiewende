@@ -1,5 +1,6 @@
 // Fakes for the browser APIs the game uses (localStorage, BroadcastChannel,
-// Math.random), shared by the game and storage tests.
+// Math.random) and the sound output, shared by the tests.
+import type { SoundOutput } from "../src/audio/director";
 import type { GameDeps } from "../src/game/api";
 
 /** localStorage in memory; `failing` makes setItem throw like a full quota. */
@@ -52,3 +53,26 @@ export function seeded(seed: number): () => number {
   };
 }
 
+
+/** A SoundOutput that writes down what it was told to play (as "effect:place",
+ * "ambient:on", "chord:2" ...); effects go into `played` too. */
+export function fakeOutput(played: string[] = [], log: string[] = []): SoundOutput & { log: string[]; wind: (db: number, pitch: number) => void; lastWind: [number, number] } {
+  const out = {
+    log,
+    lastWind: [NaN, NaN] as [number, number],
+    effect(name: string) {
+      played.push(name);
+      log.push(`effect:${name}`);
+    },
+    ambient(on: boolean) {
+      log.push(`ambient:${on ? "on" : "off"}`);
+    },
+    chord(index: number) {
+      log.push(`chord:${index}`);
+    },
+    wind(db: number, pitch: number) {
+      out.lastWind = [db, pitch];
+    },
+  };
+  return out;
+}

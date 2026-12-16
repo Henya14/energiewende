@@ -388,6 +388,19 @@ export class MapView implements LayoutState {
   }
 
   /** world_view.gd _make_layout(): a fresh layout (also used by tests). */
+  /** The board minus 6 px (Godot's HARD_AREA), cut to what the screen shows
+   * at zoom 1 (phone portrait shows only the land, see Camera.fitRect). */
+  private _labelArea(): { x: number; y: number; w: number; h: number } {
+    const hard = { x: BOARD.x + 6, y: BOARD.y + 6, w: BOARD.w - 12, h: BOARD.h - 12 };
+    if (this.camera === null) return hard;
+    const v = this.camera.fitView();
+    const x0 = Math.max(hard.x, v.x + 4);
+    const y0 = Math.max(hard.y, v.y + 4);
+    const x1 = Math.min(hard.x + hard.w, v.x + v.w - 4);
+    const y1 = Math.min(hard.y + hard.h, v.y + v.h - 4);
+    return x1 > x0 && y1 > y0 ? { x: x0, y: y0, w: x1 - x0, h: y1 - y0 } : hard;
+  }
+
   makeLayout(): Placed[] {
     this.paths.ensure(this.sim!);
     return this.labels.makeLayout(this, this.paths);
@@ -431,8 +444,9 @@ export class MapView implements LayoutState {
       this._paint(layers.over, tf, (c) => {
         if (sim !== null) {
           for (const n of sim.nodes.values()) this._drawNode(c, n, sim);
-          const sig = LabelLayout.signature(this);
           const lab = this.labels;
+          lab.area = this._labelArea();
+          const sig = `${LabelLayout.signature(this)}|${lab.area.x.toFixed(1)},${lab.area.w.toFixed(1)}`;
           if (lab.layoutDue(sig)) {
             lab.layout = lab.makeLayout(this, this.paths);
             lab.layoutAge = 0.0;

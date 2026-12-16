@@ -58,7 +58,7 @@ export function rowClickable(r: StatsRow): boolean {
 
 /** Statistics window: tabs and rows. `refresh` changes twice a second
  * (stats_panel.gd REFRESH_SECONDS), so the rows are not rebuilt every frame. */
-export function StatsPanel({ game, refresh }: { game: GameApi; refresh: number }) {
+export function StatsPanel({ game, refresh, onPicked }: { game: GameApi; refresh: number; onPicked?: () => void }) {
   const sim = game.sim;
   const tab = game.statsTab;
   const rows = useMemo(() => (sim !== null ? tabRows(sim, tab) : []), [sim, tab, refresh]);
@@ -101,7 +101,14 @@ export function StatsPanel({ game, refresh }: { game: GameApi; refresh: number }
                   : undefined
               }
               onClick={
-                !link ? undefined : r.action === "achievements" ? () => game.showOverlay({ kind: "achievements", back: "game" }) : () => game.selectFromStats(node, line)
+                !link
+                  ? undefined
+                  : r.action === "achievements"
+                    ? () => game.showOverlay({ kind: "achievements", back: "game" })
+                    : () => {
+                        game.selectFromStats(node, line);
+                        onPicked?.();
+                      }
               }>
               <div class="srow-top">
                 <span class="srow-title">{r.title}</span>
@@ -129,19 +136,21 @@ function ToastItem({ t }: { t: Toast }) {
   );
 }
 
-/** The game keeps at most three and drops them when faded (game.ts _ageToasts). */
-export function Toasts({ toasts }: { toasts: readonly Toast[] }) {
+/** The game keeps at most three and drops them when faded (game.ts _ageToasts).
+ * `latestOnly` (phones): only the newest, a thin strip that never covers much. */
+export function Toasts({ toasts, latestOnly = false }: { toasts: readonly Toast[]; latestOnly?: boolean }) {
+  const shown = latestOnly ? toasts.slice(-1) : toasts;
   return (
-    <div class="toasts" aria-live="polite">
-      {toasts.map((t) => (
+    <div class={latestOnly ? "toasts latest" : "toasts"} aria-live="polite">
+      {shown.map((t) => (
         <ToastItem key={t.id} t={t} />
       ))}
     </div>
   );
 }
 
-export function MixBar({ mix }: { mix: NonNullable<Info["mix"]> }) {
-  const lay = layoutMix(mix.parts, mix.total, INFO_TEXT_W, measureText);
+export function MixBar({ mix, width = INFO_TEXT_W }: { mix: NonNullable<Info["mix"]>; width?: number }) {
+  const lay = layoutMix(mix.parts, mix.total, width, measureText);
   if (mix.parts.length === 0) return null;
   return (
     <div>
@@ -164,20 +173,21 @@ export function MixBar({ mix }: { mix: NonNullable<Info["mix"]> }) {
   );
 }
 
-export function InfoCard({ info }: { info: Info }) {
+/** `width`: inner text width in CSS px (the phone layouts are not 266 wide). */
+export function InfoCard({ info, width = INFO_TEXT_W, bare = false }: { info: Info; width?: number; bare?: boolean }) {
   if (info.title === "") return null;
   // Play-testing: "Hochtemperaturseile" broke mid-word. A long word makes
   // the text smaller instead (hud.gd _wrap_words).
-  const size = fitFontSize((w, s) => measureText(w, s, 700), info.body, INFO_TEXT_W, 12, 10);
+  const size = fitFontSize((w, s) => measureText(w, s, 700), info.body, width, 12, 10);
   return (
-    <div class="card info">
+    <div class={bare ? "info" : "card info"}>
       <h3>{info.title}</h3>
       {info.body !== "" && (
         <div class="info-body" style={size !== 12 ? { fontSize: `${size}px` } : undefined}>
           {info.body}
         </div>
       )}
-      {info.mix !== null && <MixBar mix={info.mix} />}
+      {info.mix !== null && <MixBar mix={info.mix} width={width} />}
     </div>
   );
 }

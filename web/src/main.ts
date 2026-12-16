@@ -1,5 +1,6 @@
-// The page: the HTML interface (src/ui, Preact) around the map canvas, and
-// one requestAnimationFrame loop for everything: game.tick, the map, and a
+// The page: the HTML interface (src/ui, Preact) around the map canvas, the
+// landscape behind it (src/scenery), the sound (src/audio), and one
+// requestAnimationFrame loop for everything: game.tick, sound, scenery, the map, and a
 // Preact render only when the RenderScheduler says so (a discrete change at
 // once, moving numbers about four times a second).
 //
@@ -10,10 +11,12 @@
 import "./fonts.css";
 import "./ui/style.css";
 import { h, render } from "preact";
+import { GameAudio } from "./audio/audio";
 import { Game } from "./game/game";
 import { Camera } from "./map/camera";
 import { parseArgs } from "./map/demo";
-import { CLEAR_COLOR, MapView, canvasMeasure } from "./map/map_view";
+import { MapView, canvasMeasure } from "./map/map_view";
+import { Scenery, createSceneryCanvas } from "./scenery/scenery";
 import type { Sim } from "./sim/sim";
 import { App } from "./ui/app";
 import { setupCanvasInput, setupKeys } from "./ui/canvas_input";
@@ -27,7 +30,7 @@ const MAX_CANVAS_PIXELS = 3840 * 2160;
 interface FrameStats {
   /** Frames drawn since the last reset. */
   count: number;
-  /** Slowest frame's own work (tick + map + UI), ms. */
+  /** Slowest frame's own work (tick + sound + scenery + map + UI), ms. */
   worst: number;
   /** Average frame work, ms. */
   avgMs: number;
@@ -39,10 +42,22 @@ interface FrameStats {
   reset(): void;
 }
 
+/** The scenery's share of the frame work (also counted in __frames). */
+interface SceneryStats {
+  count: number;
+  avgMs: number;
+  worst: number;
+  /** Frames in which sky and hills were drawn again (light or size changed). */
+  redraws: number;
+  reset(): void;
+}
+
 declare global {
   interface Window {
     __map: { view: MapView; sim: Sim | null; camera: Camera; game: Game };
     __frames: FrameStats;
+    __scenery: SceneryStats;
+    __audio: GameAudio;
   }
 }
 
@@ -60,6 +75,14 @@ async function main(): Promise<void> {
   } catch {
     // Without the fonts the fallback font is measured; the game still works.
   }
+
+  // The landscape behind the page (background.gd) and the sound (audio.gd).
+  const scenery = new Scenery(createSceneryCanvas());
+  if ("bg" in args && Number.isFinite(Number(args.bg))) scenery.model.phaseOffset = Number(args.bg);
+  const resizeScenery = (): void => scenery.resize(window.innerWidth, window.innerHeight, window.devicePixelRatio || 1);
+  resizeScenery();
+  scenery.frame(0, null); // at once: a fresh opaque canvas is black until drawn
+  window.addEventListener("resize", resizeScenery);
 
   const view = new MapView(canvasMeasure());
   const camera = new Camera(800, 600, window.devicePixelRatio || 1);
@@ -97,12 +120,31 @@ async function main(): Promise<void> {
     },
   };
   window.__frames = stats;
+  let sceneryTotal = 0;
+  const sceneryStats: SceneryStats = {
+    count: 0,
+    avgMs: 0,
+    worst: 0,
+    redraws: 0,
+    reset() {
+      sceneryStats.count = 0;
+      sceneryStats.avgMs = 0;
+      sceneryStats.worst = 0;
+      sceneryStats.redraws = 0;
+      sceneryTotal = 0;
+    },
+  };
+  window.__scenery = sceneryStats;
+  const audio = new GameAudio(() => game.settings.sound);
+  window.__audio = audio;
 
   renderApp(performance.now());
   const canvas = root.querySelector<HTMLCanvasElement>(".ew-stage canvas");
   const stage = root.querySelector<HTMLElement>(".ew-stage");
   if (canvas === null || stage === null) throw new Error("no map canvas");
-  const ctx = canvas.getContext("2d", { alpha: false });
+  // Transparent around the board: the scenery behind the page shows through,
+  // as in Godot, where the board is drawn over the background.
+  const ctx = canvas.getContext("2d");
   if (ctx === null) throw new Error("no 2d canvas");
   window.__map = {
     view,
@@ -153,10 +195,17 @@ async function main(): Promise<void> {
     const before = game.sim !== null ? game.sim.nodes.size : 0;
     game.tick(dt);
     if (demo && game.sim !== null && game.speed > 0) demoFrame(game, game.sim, before, endless);
+    audio.frame(dt, game.sim);
+    const s0 = performance.now();
+    if (scenery.frame(dt, game.sim)) sceneryStats.redraws += 1;
+    const sceneryMs = performance.now() - s0;
+    sceneryStats.count += 1;
+    sceneryTotal += sceneryMs;
+    sceneryStats.avgMs = sceneryTotal / sceneryStats.count;
+    sceneryStats.worst = Math.max(sceneryStats.worst, sceneryMs);
     view.update(dt);
     ctx.setTransform(1, 0, 0, 1, 0, 0);
-    ctx.fillStyle = CLEAR_COLOR;
-    ctx.fillRect(0, 0, canvas.width, canvas.height);
+    ctx.clearRect(0, 0, canvas.width, canvas.height);
     view.draw(ctx);
     refresh = Math.floor(now / 500);
     if (scheduler.due(game, now)) renderApp(now);

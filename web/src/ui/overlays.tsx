@@ -78,7 +78,7 @@ function SoundButton({ game }: { game: GameApi }) {
 
 // --- Start: mode choice ---------------------------------------------------------------
 
-function StartSheet({ game, o }: { game: GameApi; o: Extract<Overlay, { kind: "start" }> }) {
+function StartSheet({ game, o, phone }: { game: GameApi; o: Extract<Overlay, { kind: "start" }>; phone: boolean }) {
   const w = 640;
   const tw = cardTextWidth(w, 2, 14);
   const inGame = game.sim !== null && (game.sim.state === "running" || game.sim.state === "upgrade");
@@ -93,11 +93,15 @@ function StartSheet({ game, o }: { game: GameApi; o: Extract<Overlay, { kind: "s
         "Wähle, wie das Bauen bezahlt wird:"
       }>
       {o.canContinue && <Pick title="Weiterspielen" text={o.saveText} onClick={() => game.continueGame()} minHeight={62} />}
-      <div class="ov-row" style={{ gap: "14px" }}>
+      <div class="ov-row picks" style={{ gap: "14px" }}>
         <Pick title="A: Trassen-Kontingent" text="Wie bei Metro-Spielen: Du hast einen Vorrat an Trassen und Kraftwerken. Nach jedem Tag wählst du Nachschub." onClick={() => game.startGame(Config.Mode.TOKENS)} minHeight={140} textWidth={tw} />
         <Pick title="B: Budget in Mio €" text="Städte zahlen für Strom, Kohle kostet Brennstoff. Du kaufst Trassen (nach Länge) und Kraftwerke selbst." onClick={() => game.startGame(Config.Mode.MONEY)} minHeight={140} textWidth={tw} />
       </div>
-      <p class="ov-small">Ziehen von Punkt zu Punkt baut eine Trasse. Rechtsklick reißt ab. Rechtsklick auf ein Kohlekraftwerk schaltet es ab.</p>
+      <p class="ov-small">
+        {phone
+          ? "Ziehen von Punkt zu Punkt baut eine Trasse. Lange drücken reißt ab. Lange drücken auf ein Kohlekraftwerk schaltet es ab."
+          : "Ziehen von Punkt zu Punkt baut eine Trasse. Rechtsklick reißt ab. Rechtsklick auf ein Kohlekraftwerk schaltet es ab."}
+      </p>
       <div class="ov-row">
         {inGame && <BackButton onClick={() => game.escape()} />}
         <button class="btn big" onClick={() => game.showOverlay({ kind: "credits", back: "start" })}>
@@ -123,7 +127,14 @@ export function saveTitle(r: ReturnType<GameApi["saveNow"]> | null): string {
   return "Gespeichert";
 }
 
-function MenuSheet({ game }: { game: GameApi }) {
+function toggleFullscreen(): void {
+  if (document.fullscreenElement) void document.exitFullscreen().catch(() => undefined);
+  else void document.documentElement.requestFullscreen().catch(() => undefined);
+}
+
+/** `phone`: the phone layouts have no top buttons, so feedback and full
+ * screen are in the menu there. */
+function MenuSheet({ game, phone, fullscreen }: { game: GameApi; phone: boolean; fullscreen: boolean }) {
   const [saved, setSaved] = useState<ReturnType<GameApi["saveNow"]> | null>(null);
   const sim = game.sim;
   return (
@@ -135,7 +146,17 @@ function MenuSheet({ game }: { game: GameApi }) {
       )}
       <Pick title="Neues Spiel" text="Modus A (Trassen-Kontingent) oder B (Budget) wählen" onClick={() => game.showOverlay({ kind: "start", canContinue: false, saveText: "" })} minHeight={62} />
       <Pick title="Credits" text="Schriften, Klänge, Bibliotheken" onClick={() => game.showOverlay({ kind: "credits", back: "menu" })} minHeight={62} />
-      <SoundButton game={game} />
+      {phone && <Pick title="Feedback" text="Fehler, Ideen, Balancing an das Team schicken" onClick={() => game.showOverlay({ kind: "feedback", back: "menu" })} minHeight={62} />}
+      {phone && fullscreen ? (
+        <div class="ov-row">
+          <SoundButton game={game} />
+          <button class="btn big" onClick={toggleFullscreen}>
+            Vollbild
+          </button>
+        </div>
+      ) : (
+        <SoundButton game={game} />
+      )}
       {!game.ownsSave && <p class="ov-small danger">Das Spiel ist in einem anderen Tab offen: dieser Tab speichert nicht.</p>}
       {storageBlocked(game) && <p class="ov-small danger">Hinweis: Der Browser erlaubt hier kein dauerhaftes Speichern (privates Fenster?).</p>}
     </Sheet>
@@ -164,7 +185,7 @@ function UpgradeSheet({ game, finishedDay }: { game: GameApi; finishedDay: numbe
       {sections.map((items, section) => (
         <div key={section} style={{ display: "flex", flexDirection: "column", gap: "8px" }}>
           <div class="section-head">{heads[section]}</div>
-          <div class="ov-row">
+          <div class="ov-row picks">
             {items.map((it, i) => (
               <Pick key={it.id} title={it.title} text={it.text} icon={CARD_ICONS[it.id]} on={picked[section] === i} minHeight={section === 0 ? 96 : 132}
                 textWidth={cardTextWidth(w, items.length)}
@@ -200,7 +221,7 @@ function ConfirmSheet({ game, o }: { game: GameApi; o: Extract<Overlay, { kind: 
 function EndSheet({ game, o }: { game: GameApi; o: Extract<Overlay, { kind: "end" }> }) {
   return (
     <Sheet title={o.won ? "Woche geschafft!" : "Spiel vorbei"} body={`${o.reason}\n\n${o.stats}`} width={520}>
-      <div class="ov-row">
+      <div class="ov-row picks">
         <Pick title="Nochmal: A" text="Trassen-Kontingent" onClick={() => game.startGame(Config.Mode.TOKENS)} minHeight={64} />
         <Pick title="Nochmal: B" text="Budget in Mio €" onClick={() => game.startGame(Config.Mode.MONEY)} minHeight={64} />
       </div>
@@ -322,15 +343,15 @@ function FeedbackSheet({ game }: { game: GameApi }) {
   );
 }
 
-export function Overlays({ game }: { game: GameApi }) {
+export function Overlays({ game, phone = false, fullscreen = false }: { game: GameApi; phone?: boolean; fullscreen?: boolean }) {
   const o = game.overlay;
   switch (o.kind) {
     case "none":
       return null;
     case "start":
-      return <StartSheet game={game} o={o} />;
+      return <StartSheet game={game} o={o} phone={phone} />;
     case "menu":
-      return <MenuSheet game={game} />;
+      return <MenuSheet game={game} phone={phone} fullscreen={fullscreen} />;
     case "upgrade":
       // Keyed by day: the picks start fresh every evening.
       return <UpgradeSheet key={o.finishedDay} game={game} finishedDay={o.finishedDay} />;

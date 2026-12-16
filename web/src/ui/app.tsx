@@ -1,11 +1,19 @@
-// The page: left panel | balance bar over the map canvas | right column, and
-// the overlays above. main.ts renders <App> again when the RenderScheduler
-// says so; the canvas element stays the same across renders.
+// The page, in one of three layouts (layout.ts):
+//  - desktop: left panel | balance bar over the map canvas | right column;
+//  - portrait phone: status strip, balance bar, map (toast strip on top,
+//    info sheet at the bottom), tool bar;
+//  - landscape phone: tool rail | map | status, balance bar, info card.
+// The overlays sit above. main.ts renders <App> again when the
+// RenderScheduler says so; the canvas element stays the same across renders
+// and layouts: it is always the first child of .ew-stage, the second child of
+// the root's <main> (the slot before it may be empty, never removed).
 import { useState } from "preact/hooks";
 import type { GameApi } from "../game/api";
 import { BalanceBar } from "./balance_bar";
+import { useLayout } from "./layout";
 import { LeftPanel } from "./left_panel";
 import { Overlays } from "./overlays";
+import { InfoSheet, StatsSheet, StatusBlock, StatusStrip, ToolBar } from "./phone";
 import { InfoCard, StatsPanel, Toasts, TopButtons } from "./right_column";
 
 export interface AppProps {
@@ -18,30 +26,44 @@ export interface AppProps {
   helpOpen?: boolean;
 }
 
+/** Inner text width of the info card in the landscape status column. */
+const COLUMN_TEXT_W = 214;
+
 export function App({ game, refresh, fullscreen, helpOpen = false }: AppProps) {
   const [help, setHelp] = useState(helpOpen);
-  const [drawer, setDrawer] = useState(false);
+  const layout = useLayout();
+  const desktop = layout === "desktop";
+  const portrait = layout === "portrait";
+  const landscape = layout === "landscape";
+  const bar = <BalanceBar sim={game.sim} helpOpen={help} setHelpOpen={setHelp} compact={!desktop} />;
   return (
-    <div class="ew-root">
-      <aside class="ew-left">
-        <LeftPanel game={game} />
-      </aside>
+    <div class={`ew-root ${layout}`}>
+      <aside class="ew-left">{desktop ? <LeftPanel game={game} /> : portrait ? <StatusStrip game={game} /> : <ToolBar game={game} rail />}</aside>
       <main class="ew-center">
-        <BalanceBar sim={game.sim} helpOpen={help} setHelpOpen={setHelp} />
+        {landscape ? null : bar}
         <div class="ew-stage">
           <canvas aria-label="Karte" />
+          {portrait && <Toasts toasts={game.toasts} latestOnly />}
+          {portrait && <InfoSheet game={game} />}
         </div>
       </main>
-      <button class="btn ew-drawer-toggle" onClick={() => setDrawer(!drawer)} aria-expanded={drawer}>
-        {drawer ? "Schließen" : "Info"}
-      </button>
-      <aside class={drawer ? "ew-right open" : "ew-right"}>
-        <TopButtons game={game} fullscreen={fullscreen} />
-        {game.statsOpen && game.sim !== null && <StatsPanel game={game} refresh={refresh} />}
-        <Toasts toasts={game.toasts} />
-        <InfoCard info={game.info} />
+      <aside class="ew-right">
+        {desktop && <TopButtons game={game} fullscreen={fullscreen} />}
+        {desktop && game.statsOpen && game.sim !== null && <StatsPanel game={game} refresh={refresh} />}
+        {desktop && <Toasts toasts={game.toasts} />}
+        {desktop && <InfoCard info={game.info} />}
+        {landscape && <StatusBlock game={game} />}
+        {landscape && bar}
+        {landscape && (
+          <div class="ph-info">
+            <InfoCard info={game.info} width={COLUMN_TEXT_W} />
+          </div>
+        )}
+        {landscape && <Toasts toasts={game.toasts} latestOnly />}
+        {portrait && <ToolBar game={game} rail={false} />}
       </aside>
-      <Overlays game={game} />
+      {!desktop && game.statsOpen && game.sim !== null && <StatsSheet game={game} refresh={refresh} />}
+      <Overlays game={game} phone={!desktop} fullscreen={fullscreen} />
     </div>
   );
 }

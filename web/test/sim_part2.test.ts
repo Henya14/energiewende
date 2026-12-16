@@ -15,6 +15,8 @@ import { Sim } from "../src/sim/sim";
 import { Geometry2D, Vec2 } from "../src/sim/vec2";
 import { add, BIG, check, CO, emptySim, G, K, near, SMALL, ST } from "./gd_helpers";
 import { ecoSummary, fitFontSize, windForecast, windLevel } from "../src/game/hud_text";
+import { gameDaylight, rotorSpeed } from "../src/map/weather";
+import { SceneryModel } from "../src/scenery/model";
 import * as Stats from "../src/game/stats";
 
 // --- Local helpers -------------------------------------------------------------
@@ -562,10 +564,27 @@ describe("run_tests.gd part 2", () => {
 
   // Play-testing: nobody could tell day from night, because the scenery ran its
   // own clock. Now it follows the game hour, but eases over a few seconds.
-  // (Entirely Background/WorldView; game_daylight, rotor_speed and the
-  // WorldView half are ported in map.test.ts as "test board light follows
-  // the game clock smoothly".)
-  it.todo("test background follows the game clock smoothly");
+  // The Background half (src/scenery/model.ts); the curves and the WorldView
+  // half are in map.test.ts ("test board light follows the game clock smoothly").
+  it("test background follows the game clock smoothly", () => {
+    // background and board light follow the game clock, eased
+    near(gameDaylight(12.0), 1.0, "noon is day");
+    near(gameDaylight(0.0), 0.0, "midnight is night");
+    near(gameDaylight(23.0), 0.0, "late evening is night");
+    near(gameDaylight(18.0), 0.5, "18:00 is dusk", 0.05);
+    check(gameDaylight(7.0) > gameDaylight(6.0) && gameDaylight(6.0) > gameDaylight(5.0), "dawn brightens step by step");
+    check(rotorSpeed(0.08) === 0.0, "rotors stand still in a calm");
+    check(rotorSpeed(1.0) > rotorSpeed(0.5) && rotorSpeed(0.5) > 0.5, "more wind, faster rotors");
+    const s = emptySim(Config.Mode.TOKENS, 12.0);
+    const bg = new SceneryModel();
+    bg.update(0.016, s);
+    near(bg.daylight(), 1.0, "Background: a new game shows its own hour at once");
+    s.hourTotal = 24.0; // midnight
+    bg.update(0.1, s);
+    check(bg.daylight() > 0.9, `Background: no jump to night (${formatFixed(bg.daylight(), 2)})`);
+    for (let i = 0; i < 300; i++) bg.update(1.0 / 30.0, s);
+    check(bg.daylight() < 0.05, `Background: night after ten seconds (${formatFixed(bg.daylight(), 2)})`);
+  });
 
   // Play-testing: the browser build ground to a halt around the end of day 2.
   // Grouping shared stretches compares every segment pair (O(n²)) and ran
@@ -937,10 +956,6 @@ describe("run_tests.gd part 2", () => {
   });
 });
 
-// Deferred to the map/UI milestone (the WorldView checks are ported in map.test.ts):
-// - run_tests.gd:1274 background: Background shows a new game's own hour at once (daylight(); the WorldView half is in map.test.ts)
-// - run_tests.gd:1278 background: Background: no jump to night after the clock jumps to midnight (WorldView half in map.test.ts)
-// - run_tests.gd:1281 background: Background: night after ten seconds of eased frames (WorldView half in map.test.ts)
 // (Hud.eco_summary, Hud.fit_font_size, Hud.wind_forecast / wind_level and the
 // StatsPanel data checks are ported above against src/game/hud_text.ts and
 // src/game/stats.ts; fit_font_size measures with a fixed-width stand-in for the font.)

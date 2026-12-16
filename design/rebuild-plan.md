@@ -152,3 +152,22 @@ Owner and key: one save slot per browser origin, key `energiewende.save.v2`. Old
 - **Hour 30 matches Godot exactly** in the top bar: demand 13.7 GW, wind 4.5, sun 2.7, coal 5.3, reserve 12.7.
 - **Godot bug found:** the statistics window counted every achievement as reached. Fixed in the new version.
 - **Still open, M4:** scenery (`background.gd`), sounds (`audio.gd`), phone layout (portrait/landscape, rotate hint), then M5.
+
+### M4 done (2026-12-16)
+
+- **Scenery (`web/src/scenery/`):** sky, sun and moon, stars, hills with turbines, in a full-window canvas behind the page.
+  - Cached; per frame only the rotors are drawn.
+  - 0.2 ms per frame on average, 1.3 ms at worst.
+- **Sounds (`web/src/audio/`):** the procedural sounds of `audio.gd` in WebAudio.
+  - They start after the first click or key.
+  - Sound off suspends the AudioContext, and a hidden tab suspends it too.
+- **Phone layout (`web/src/ui/phone.tsx`, `layout.ts`):**
+  - **Portrait:** status strip, compact balance bar, toast strip, map, tool bar and info sheet. The map lifts so the selected place stays above the sheet.
+  - **Landscape:** tool rail on the left and a status/info column on the right.
+  - **Touch:** long press works as a right click, with a ring. The hit radius is larger for fingers.
+  - **Portrait fit:** the camera fits the land and the zones instead of the square board, so the map is about 35 % larger. Labels stay inside the visible area.
+- **Smooth beads (`web/src/map/beads.ts`, also in Godot):** beads travel at constant speed and keep their colour. Play-test: "the beads jump at 2×".
+- **Checks:**
+  - `npm run e2e` (desktop) and `npm run e2e:phone` (390×844 touch, about 40 checks) pass.
+  - 196 unit tests pass.
+- **Open for M5:** one frame with ~23 ms of work per day at 2× (frame gaps still 16.8 ms in headless Chrome); find what it is. Tool help texts still say "Klicke"/"Rechtsklick" on phones.

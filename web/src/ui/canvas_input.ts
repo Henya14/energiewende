@@ -7,12 +7,23 @@
 //  - middle button drag and two fingers always pan (and pinch zooms);
 //  - right button: the game's right click (demolish), no context menu.
 // The mouse wheel zooms at the cursor.
+// A finger works the same, with three differences:
+//  - a long press (LONG_PRESS_MS, no movement) is the right click, with a
+//    ring under the finger that fills while it is held;
+//  - with a line tool only a drag that starts on a place draws a line,
+//    elsewhere it pans (a finger has no middle button);
+//  - the hit radius grows by about a fingertip (touchPadFor).
 import type { GameApi, Tool } from "../game/api";
 import type { Camera } from "../map/camera";
 import { Vec2 } from "../sim/vec2";
 
-/** main.gd TOUCH_PAD: extra reach for a finger. */
+/** main.gd TOUCH_PAD: extra reach for a finger (design px). */
 export const TOUCH_PAD = 10.0;
+/** A finger also reaches at least this far on screen (CSS px), however
+ * small the map is drawn (Godot's pad shrank with its half-size page). */
+export const FINGER_PAD_PX = 12;
+/** Touch: holding this long without moving is a right click (demolish). */
+export const LONG_PRESS_MS = 500;
 /** Movement (CSS px) after which a press is a drag, not a click. */
 export const DRAG_SLOP_MOUSE = 4;
 export const DRAG_SLOP_TOUCH = 8;
@@ -21,6 +32,45 @@ const NOWHERE = new Vec2(-1e5, -1e5);
 
 export function drawsLines(tool: Tool): boolean {
   return tool === "line_small" || tool === "line_big";
+}
+
+/** Extra hit reach of a finger in design px at camera `scale` (CSS px per design px). */
+export function touchPadFor(scale: number): number {
+  return Math.max(TOUCH_PAD, scale > 0 ? FINGER_PAD_PX / scale : TOUCH_PAD);
+}
+
+/** The ring under a long-pressing finger (one element, outside Preact's tree). */
+function pressRing(): { charge(x: number, y: number): void; fire(): void; stop(): void } {
+  let el: HTMLDivElement | null = null;
+  const get = (): HTMLDivElement => {
+    if (el === null || !el.isConnected) {
+      el = document.createElement("div");
+      el.className = "touch-ring";
+      el.setAttribute("aria-hidden", "true");
+      document.body.appendChild(el);
+    }
+    return el;
+  };
+  const restart = (cls: string): void => {
+    const r = get();
+    r.className = "touch-ring";
+    void r.offsetWidth; // restart the CSS animation
+    r.className = `touch-ring ${cls}`;
+  };
+  return {
+    charge(x, y) {
+      const r = get();
+      r.style.left = `${x}px`;
+      r.style.top = `${y}px`;
+      restart("charging");
+    },
+    fire() {
+      restart("fired");
+    },
+    stop() {
+      if (el !== null && el.classList.contains("charging")) el.className = "touch-ring";
+    },
+  };
 }
 
 type Mode = "none" | "pending" | "pan" | "line" | "pinch";
@@ -37,6 +87,13 @@ export function setupCanvasInput({ canvas, camera, game }: CanvasInputDeps): () 
   let downAt = { x: 0, y: 0 };
   let pinch: { dist: number; mx: number; my: number } | null = null;
   let rect = canvas.getBoundingClientRect();
+  let pressTimer = 0;
+  const ring = pressRing();
+  const cancelPress = (): void => {
+    if (pressTimer !== 0) window.clearTimeout(pressTimer);
+    pressTimer = 0;
+    ring.stop();
+  };
 
   /** Canvas-local CSS px. The rect is read once per press or hover entry,
    * not on every move (reading it can force a layout). */
@@ -59,7 +116,9 @@ export function setupCanvasInput({ canvas, camera, game }: CanvasInputDeps): () 
     const p = local(e);
     canvas.setPointerCapture(e.pointerId);
     pointers.set(e.pointerId, p);
-    game.view.touchPad = e.pointerType === "touch" ? TOUCH_PAD : 0.0;
+    const touch = e.pointerType === "touch";
+    game.view.touchPad = touch ? touchPadFor(camera.scale) : 0.0;
+    cancelPress();
     if (pointers.size === 2) {
       abortLine();
       mode = "pinch";
@@ -76,14 +135,32 @@ export function setupCanvasInput({ canvas, camera, game }: CanvasInputDeps): () 
       game.pointerMove(design(p));
       game.pointerDown(design(p), 2);
     } else if (e.button === 0) {
-      if (drawsLines(game.tool)) {
+      // A finger has no middle button: with a line tool, a drag from an
+      // empty spot pans.
+      if (drawsLines(game.tool) && (!touch || game.view.nodeAt(design(p)) !== -1)) {
         mode = "line";
         game.pointerMove(design(p));
         game.pointerDown(design(p), 0);
       } else {
         mode = "pending";
       }
+      if (touch) {
+        const id = e.pointerId;
+        ring.charge(e.clientX, e.clientY);
+        pressTimer = window.setTimeout(() => longPress(id), LONG_PRESS_MS);
+      }
     }
+  };
+
+  /** The finger stayed put: the game's right click where it went down. */
+  const longPress = (id: number): void => {
+    pressTimer = 0;
+    if (pointers.size !== 1 || !pointers.has(id) || (mode !== "pending" && mode !== "line")) return ring.stop();
+    abortLine();
+    mode = "none";
+    ring.fire();
+    game.pointerMove(design(downAt));
+    game.pointerDown(design(downAt), 2);
   };
 
   const onMove = (e: PointerEvent): void => {
@@ -94,6 +171,7 @@ export function setupCanvasInput({ canvas, camera, game }: CanvasInputDeps): () 
       return;
     }
     pointers.set(e.pointerId, p);
+    if (pressTimer !== 0 && Math.hypot(p.x - downAt.x, p.y - downAt.y) > DRAG_SLOP_TOUCH) cancelPress();
     switch (mode) {
       case "pinch":
         if (pointers.size >= 2 && pinch !== null) {
@@ -125,6 +203,7 @@ export function setupCanvasInput({ canvas, camera, game }: CanvasInputDeps): () 
     const p = local(e);
     const had = pointers.delete(e.pointerId);
     if (!had) return;
+    cancelPress();
     if (mode === "pinch") {
       if (pointers.size === 0) {
         mode = "none";
@@ -148,6 +227,7 @@ export function setupCanvasInput({ canvas, camera, game }: CanvasInputDeps): () 
 
   const onCancel = (e: PointerEvent): void => {
     if (!pointers.delete(e.pointerId)) return;
+    cancelPress();
     abortLine();
     if (pointers.size === 0) {
       mode = "none";
@@ -180,6 +260,7 @@ export function setupCanvasInput({ canvas, camera, game }: CanvasInputDeps): () 
   canvas.addEventListener("wheel", onWheel, { passive: false });
   canvas.addEventListener("contextmenu", noMenu);
   return () => {
+    cancelPress();
     canvas.removeEventListener("pointerdown", onDown);
     canvas.removeEventListener("pointermove", onMove);
     canvas.removeEventListener("pointerup", onUp);

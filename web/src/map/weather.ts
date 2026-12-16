@@ -1,6 +1,6 @@
 // The two weather curves of scripts/background.gd that the board shares with
 // the scenery (Background.game_daylight, Background.rotor_speed). The scenery
-// itself (background.gd) comes in a later milestone and will import these.
+// itself (background.gd) is src/scenery/.
 import { clampf, smoothstep } from "../sim/gdmath";
 
 /** Weather changes are eased over this many seconds (Background.EASE_SECONDS). */

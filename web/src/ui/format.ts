@@ -109,7 +109,7 @@ export function dialLook(light: number): DialLook {
 
 // --- Layout -------------------------------------------------------------------------
 
-/** Below this window width (or upright) the right column becomes a drawer. */
+/** Below this window width (or upright) the page uses a phone layout (layout.ts). */
 export const WIDE_MIN_WIDTH = 1000;
 
 export function isWide(w: number, h: number): boolean {

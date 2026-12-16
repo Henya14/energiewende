@@ -240,7 +240,7 @@ describe("run_tests.gd map checks (world_view.gd)", () => {
   });
 
   // run_tests.gd 1255-1282: the curves and the WorldView half (the Background
-  // half stays open until background.gd is ported).
+  // half is in sim_part2.test.ts, against src/scenery/model.ts).
   it("test board light follows the game clock smoothly", () => {
     // background and board light follow the game clock, eased
     near(gameDaylight(12.0), 1.0, "noon is day");
