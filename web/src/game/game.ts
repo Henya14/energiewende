@@ -101,12 +101,14 @@ export function statsText(sim: Sim): string {
       `CO₂-Budget verbraucht: ${co2} %\n` +
       `Abgeregelter Ökostrom: ${curtailed} GWh\n` +
       `Nicht gelieferter Strom: ${unserved} GWh\n` +
+      (shed > 0 ? `Lastabwurf: ${shed} GWh\n` : "") +
       `Erfolge: ${done} von ${all}`,
     `Reached: day ${day}\n` +
       `Green power share: ${green} %\n` +
       `CO₂ budget used: ${co2} %\n` +
       `Curtailed green power: ${curtailed} GWh\n` +
       `Unserved power: ${unserved} GWh\n` +
+      (shed > 0 ? `Load shedding: ${shed} GWh\n` : "") +
       `Achievements: ${done} of ${all}`,
   );
 }
@@ -1445,7 +1447,10 @@ export class Game implements GameApi {
     else body = L(`Von: ${a}\nNach: ${b}\nFließt gerade: ${f1(flow)} von ${f1(l.capacity)} GW möglich`, `From: ${a}\nTo: ${b}\nFlowing now: ${f1(flow)} of ${f1(l.capacity)} GW possible`);
     body += L(`\nAuslastung: ${roundi(l.loadRatio() * 100)} %`, `\nLoad: ${roundi(l.loadRatio() * 100)} %`);
     const hub = sim.endsAtHub(l.a, l.b) && !sim.classicRules;
-    const loss = roundi((1.0 - l.capacity / l.baseCapacity) * 100);
+    // A storm (roadmap r1) sets the capacity to 0 for a while: the loss is the
+    // line's own, as without the storm (else the card said "−100 % Verlust").
+    const storm = activeOn(sim, "storm", l.id) !== null;
+    const loss = roundi((1.0 - (storm ? sim.lineEfficiency(l.size, l.lengthPx, sim.endsAtHub(l.a, l.b)) : l.capacity / l.baseCapacity)) * 100);
     body += L(
       `\nLänge: ${roundi(km)} km (−${loss} % Verlust${hub ? ", halbiert durch Umspannwerk" : ""})`,
       `\nLength: ${roundi(km)} km (−${loss} % loss${hub ? ", halved by substation" : ""})`,

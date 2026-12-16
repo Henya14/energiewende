@@ -92,10 +92,15 @@ export function score(sim: Sim): Score {
   const lasted = weekLasted(sim);
   const green = sim.greenShare();
   const left = clampf(1.0 - sim.co2Share(), 0.0, 1.0);
-  const asked = sim.totalDelivered + sim.totalUnserved;
-  const missing = asked <= 0.01 ? 0.0 : sim.totalUnserved / asked;
+  // The same missing power as supplyShare (Lastabwurf included), so the hint
+  // explains the points next to it.
+  const asked = sim.totalDelivered + sim.totalUnserved + sim.totalShed;
+  const missing = asked <= 0.01 ? 0.0 : (sim.totalUnserved + sim.totalShed) / asked;
+  const shed = asked <= 0.01 ? 0.0 : sim.totalShed / asked;
   const coalTotal = sim.coalShutdowns + sim.oldCoalLeft();
-  const missingText = missing < 0.0005 ? "0" : L((missing * 100).toFixed(1).replace(".", ","), (missing * 100).toFixed(1));
+  const pct1 = (x: number): string => (x < 0.0005 ? "0" : L((x * 100).toFixed(1).replace(".", ","), (x * 100).toFixed(1)));
+  const missingText = pct1(missing);
+  const shedText = shed < 0.0005 ? "" : L(`, davon ${pct1(shed)} % durch Lastabwurf`, `, ${pct1(shed)} % of it by load shedding`);
   const raw: ScorePart[] = [
     {
       title: L("Ökostrom-Anteil", "Green power share"),
@@ -113,7 +118,7 @@ export function score(sim: Sim): Score {
       title: L("Versorgung", "Supply"),
       points: WEIGHTS.supply * supplyShare(sim),
       max: WEIGHTS.supply,
-      hint: L(`${missingText} % fehlte · null Punkte ab ${pct(UNSERVED_FOR_ZERO)}`, `${missingText} % missing · zero points from ${pct(UNSERVED_FOR_ZERO)}`),
+      hint: L(`${missingText} % fehlte${shedText} · null Punkte ab ${pct(UNSERVED_FOR_ZERO)}`, `${missingText} % missing${shedText} · zero points from ${pct(UNSERVED_FOR_ZERO)}`),
     },
     {
       title: L("Kohleausstieg", "Coal phase-out"),
