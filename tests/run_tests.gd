@@ -105,6 +105,7 @@ func _initialize() -> void:
 		"test_buerger_pv_can_be_removed_and_undone",
 		"test_wind_is_calmer_and_has_a_forecast",
 		"test_storage_carries_an_evening",
+		"test_flow_beads_move_smoothly_at_2x",
 	]:
 		call(t)
 	preload("res://tests/meta_tests.gd").new().run(self) # save/load, settings, credits, sound
@@ -1761,3 +1762,41 @@ func test_map_redraws_when_the_grid_changes() -> void:
 	for i in range(1, sigs.size()):
 		check(sigs[i] != sigs[i - 1], "change %d gives a new signature" % i)
 	view.free()
+
+## Play-test: "at 2x the energy balls jump". 30 s at 60 frames per second,
+## the line load and mix change with every flow solve as at 2x: every bead
+## moves exactly one frame of speed, never back, never changes colour.
+func test_flow_beads_move_smoothly_at_2x() -> void:
+	var fps := 60.0
+	var dt := 1.0 / fps
+	var solve_every := 75.0 / 24.0 / 16.0
+	var total_len := 400.0
+	var t: Dictionary = WorldView.new_bead_track(1, 0.0)
+	var prev := {}
+	var max_step := 0.0
+	var backwards := 0
+	var recolored := 0
+	for f in int(fps * 30):
+		var solve := int(floor(f * dt / solve_every))
+		var load := 0.55 + 0.35 * sin(solve * 1.7) * cos(solve * 0.45)
+		var comps := [3.0 + sin(solve), 1.0 + 0.8 * cos(solve * 0.7), 2.0]
+		WorldView.step_beads(t, dt, load, 1, total_len, comps)
+		var now := {}
+		var first: int = t.next_id - t.beads.size()
+		for i in t.beads.size():
+			var id: int = first + i
+			now[id] = t.beads[i]
+			if prev.has(id):
+				var step: float = t.beads[i][0] - prev[id][0]
+				if step < -1e-9:
+					backwards += 1
+				max_step = maxf(max_step, absf(step))
+				if prev[id][1] != t.beads[i][1]:
+					recolored += 1
+		prev = {}
+		for id in now:
+			prev[id] = now[id].duplicate()
+	check(backwards == 0, "no bead runs backwards (%d did)" % backwards)
+	check(recolored == 0, "no bead changes colour on the way (%d did)" % recolored)
+	near(max_step, WorldView.BEAD_SPEED / fps, "every bead moves one frame of speed per frame", 1e-4)
+	check(t.beads.size() < total_len / 16.0 + 2, "the bead list stays small")

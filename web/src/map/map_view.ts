@@ -68,6 +68,7 @@ import {
   shifted,
 } from "./geometry";
 import { type FontSpec, LabelLayout, type LayoutState, type Measure, type Placed, ROW_GAP, type Row, rowFont } from "./layout";
+import { type BeadTrack, newTrack, stepBeads } from "./beads";
 import { EASE_SECONDS, gameDaylight, rotorSpeed } from "./weather";
 
 /** Night tint over the board at full night (pieces and labels stay untinted). */
@@ -275,6 +276,7 @@ export class MapView implements LayoutState {
 
   update(delta: number): void {
     this.time += delta;
+    this._beadDt += delta;
     this.labels.layoutAge += delta;
     this._updateWeather(delta);
     this.labels.layoutFrames += 1;
@@ -469,6 +471,11 @@ export class MapView implements LayoutState {
         const path = this.paths.drawnPaths.get(l.id);
         if (path !== undefined) this._drawFlowBeads(ctx, l, path);
       }
+      // Beads advance by the time since the last draw, once per frame.
+      this._beadDt = 0.0;
+      if (this._beadTracks.size > sim.lines.size) {
+        for (const id of this._beadTracks.keys()) if (!sim.lines.has(id)) this._beadTracks.delete(id);
+      }
       ctx.setTransform(1, 0, 0, 1, 0, 0);
     }
     ctx.drawImage(layers.over.canvas, 0, 0);
@@ -642,27 +649,33 @@ export class MapView implements LayoutState {
     return e;
   }
 
+  /** One smooth bead track per line (src/map/beads.ts explains why). */
+  private _beadTracks = new Map<number, BeadTrack>();
+  private _beadDt = 0.0;
+
   private _drawFlowBeads(c: Ctx, l: PowerLine, path: Vec2[]): void {
     const f = l.flow;
-    if (Math.abs(f) < 0.05 || path.length < 2) return;
+    if (Math.abs(f) < 0.05 || path.length < 2) {
+      this._beadTracks.delete(l.id);
+      return;
+    }
     const dir = f > 0 ? 1 : -1;
     const load = clampf(l.loadRatio(), 0.0, 1.0);
     const { lens, total } = this._segLens(path);
-    const spacing = lerpf(46.0, 16.0, load);
-    const travelled = this.time * 38.0;
-    const offset = fmod(travelled, spacing);
-    const c0 = Math.max(0.0, l.flowBySource[0] * dir);
-    const c1 = Math.max(0.0, l.flowBySource[1] * dir);
-    const c2 = Math.max(0.0, l.flowBySource[2] * dir);
-    const compTotal = c0 + c1 + c2;
+    const mix = [Math.max(0.0, l.flowBySource[0] * dir), Math.max(0.0, l.flowBySource[1] * dir), Math.max(0.0, l.flowBySource[2] * dir)];
+    let track = this._beadTracks.get(l.id);
+    if (track === undefined) {
+      // A new track starts at a line-specific phase, so parallel lines do not march in step.
+      track = newTrack(dir, fposmod(l.id * 0.37, 1.0));
+      this._beadTracks.set(l.id, track);
+    }
+    const beads = stepBeads(track, this._beadDt, load, dir, total, mix);
     const r = l.size === LineSize.BIG ? 4.0 : 3.4;
     const half = (BEAD_R + BEAD_PAD) * (r / BEAD_R);
     const sprites = [this._beadSprites.get(Config.C_GREEN)!, this._beadSprites.get(Config.C_STORAGE)!, this._beadSprites.get(Config.C_COAL)!];
-    const base = Math.floor(travelled / spacing);
-    let k = 0;
-    for (let d = offset; d < total; d += spacing, k++) {
+    for (const b of beads) {
       // _point_along
-      let rest = dir > 0 ? d : total - d;
+      let rest = dir > 0 ? b.d : total - b.d;
       let i = 0;
       for (; i < lens.length; i++) {
         if (rest <= lens[i] || i === lens.length - 1) break;
@@ -670,16 +683,10 @@ export class MapView implements LayoutState {
       }
       const t = clampf(rest / Math.max(lens[i], 0.001), 0.0, 1.0);
       const a = path[i];
-      const b = path[i + 1];
-      const x = a.x + (b.x - a.x) * t;
-      const y = a.y + (b.y - a.y) * t;
-      const dotId = k - base;
-      const pick = fposmod(dotId * 0.618034, 1.0) * compTotal;
-      let s = 2;
-      if (pick <= c0) s = 0;
-      else if (pick <= c0 + c1) s = 1;
-      else if (pick <= c0 + c1 + c2) s = 2;
-      c.drawImage(sprites[s], x - half, y - half, half * 2, half * 2);
+      const bb = path[i + 1];
+      const x = a.x + (bb.x - a.x) * t;
+      const y = a.y + (bb.y - a.y) * t;
+      c.drawImage(sprites[b.color], x - half, y - half, half * 2, half * 2);
     }
   }
 

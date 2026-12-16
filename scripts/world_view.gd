@@ -148,6 +148,7 @@ func _ready() -> void:
 
 func _process(delta: float) -> void:
 	time += delta
+	_bead_dt += delta
 	_layout_age += delta
 	_update_weather(delta)
 	_layout_frames += 1
@@ -317,6 +318,12 @@ func _draw_layer(key: String, layer: CanvasItem) -> void:
 				_ensure_paths()
 				for line in sim.lines.values():
 					_draw_flow_beads(line, drawn_paths[line.id])
+				# Beads advance by the time since the last draw, once per frame.
+				_bead_dt = 0.0
+				if _bead_tracks.size() > sim.lines.size():
+					for id in _bead_tracks.keys():
+						if not sim.lines.has(id):
+							_bead_tracks.erase(id)
 		"over":
 			if sim != null:
 				for n in sim.nodes.values():
@@ -747,44 +754,84 @@ static func load_color(ratio: float) -> Color:
 func _shifted(path: PackedVector2Array, d: Vector2) -> PackedVector2Array:
 	return Transform2D(0.0, d) * path
 
+# --- Flow beads ----------------------------------------------------------------
+# Play-test: "at 2x the energy balls jump / are choppy". Before, bead k sat at
+# fmod(time * 38, spacing) + k * spacing with spacing = lerp(46, 16, load), and
+# its colour came from k - floor(time * 38 / spacing). The load changes with
+# every flow solve (twice as often per second at 2x), so every solve moved all
+# beads at once (far along the line by many pixels) and re-coloured them.
+# Now each bead is a small record: it enters at the start of the line and
+# travels at constant speed to the end, with the colour of the mix when it
+# entered. The load only decides how often a new bead enters. A bead never
+# jumps, never runs back and never changes colour (same rule as the web
+# rebuild, web/src/map/beads.ts, with its tests).
+const BEAD_SPEED := 38.0
+var _bead_tracks := {} # line id -> { beads: [[d, colour index]], since, next_id, dir, filled }
+var _bead_dt := 0.0
+
+static func bead_spacing(load: float) -> float:
+	return lerpf(46.0, 16.0, clampf(load, 0.0, 1.0))
+
+static func bead_color(id: int, comps: Array) -> int:
+	var total: float = comps[0] + comps[1] + comps[2]
+	if total <= 0.0:
+		return 0
+	var pick := fposmod(id * 0.618034, 1.0) * total
+	if pick <= comps[0]:
+		return 0
+	if pick <= comps[0] + comps[1]:
+		return 1
+	return 2
+
+## Moves one line's beads by dt real seconds (pure, tested).
+static func step_beads(t: Dictionary, dt: float, load: float, dir: int, total_len: float, comps: Array) -> void:
+	var spacing := bead_spacing(load)
+	if dir != t.dir or not t.filled:
+		# A new line, or the flow turned around: start filled, the line was busy.
+		t.dir = dir
+		t.filled = true
+		t.beads = []
+		var n := maxi(0, int(floor((total_len - t.since) / spacing)))
+		for k in range(n, -1, -1):
+			t.beads.append([t.since + k * spacing, bead_color(t.next_id, comps)])
+			t.next_id += 1
+	var move := maxf(dt, 0.0) * BEAD_SPEED
+	for b in t.beads:
+		b[0] += move
+	while not t.beads.is_empty() and t.beads[0][0] >= total_len:
+		t.beads.pop_front()
+	t.since += move
+	while t.since >= spacing:
+		t.since -= spacing
+		t.beads.append([t.since, bead_color(t.next_id, comps)])
+		t.next_id += 1
+
+static func new_bead_track(dir: int, offset: float) -> Dictionary:
+	return { "beads": [], "since": offset * 16.0, "next_id": 0, "dir": dir, "filled": false }
+
 func _draw_flow_beads(line, path: PackedVector2Array) -> void:
 	var f: float = line.flow
 	if absf(f) < 0.05:
+		_bead_tracks.erase(line.id)
 		return
-	var dir := signf(f)
-	var load: float = clampf(line.load_ratio(), 0.0, 1.0)
+	var dir := 1 if f > 0.0 else -1
 	var seg_lens := _seg_lens(path)
 	var total_len := 0.0
 	for l in seg_lens:
 		total_len += l
-	var spacing := lerpf(46.0, 16.0, load)
-	var travelled := time * 38.0
-	var offset := fmod(travelled, spacing)
 	var comps := []
-	var comp_total := 0.0
 	for s in 3:
-		var v := maxf(0.0, line.flow_by_source[s] * dir)
-		comps.append(v)
-		comp_total += v
+		comps.append(maxf(0.0, line.flow_by_source[s] * dir))
+	if not _bead_tracks.has(line.id):
+		# Parallel lines start at different points, so they do not march in step.
+		_bead_tracks[line.id] = new_bead_track(dir, fposmod(line.id * 0.37, 1.0))
+	var t: Dictionary = _bead_tracks[line.id]
+	step_beads(t, _bead_dt, clampf(line.load_ratio(), 0.0, 1.0), dir, total_len, comps)
 	var colors := [Config.C_GREEN, Config.C_STORAGE, Config.C_COAL]
 	var r := 4.0 if line.size == Config.LineSize.BIG else 3.4
-	var k := 0
-	var d := offset
-	while d < total_len:
-		var along := d if dir > 0 else total_len - d
-		var pos := _point_along(path, seg_lens, along)
-		var dot_id := k - int(floor(travelled / spacing))
-		var pick := fposmod(dot_id * 0.618034, 1.0) * comp_total
-		var col: Color = colors[2]
-		var acc := 0.0
-		for s in 3:
-			acc += comps[s]
-			if pick <= acc:
-				col = colors[s]
-				break
-		_bead(pos, r, col)
-		d += spacing
-		k += 1
+	for b in t.beads:
+		var along: float = b[0] if dir > 0 else total_len - b[0]
+		_bead(_point_along(path, seg_lens, along), r, colors[b[1]])
 
 ## Glass bead: shadow, body, lighter core and a small highlight.
 ## Play-test 2 ("laggt bei 2x mit vielen Städten"): beads were four circles
