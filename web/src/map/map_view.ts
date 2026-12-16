@@ -1044,7 +1044,8 @@ export class MapView implements LayoutState {
       if (n === undefined) continue;
       const col = MapView.kindColor(n.kind);
       arc(c, n.pos.x, n.pos.y, nodeExtent(n) + 5.0 + 2.0 * pulse, 0.0, TAU, col, 3.0);
-      this._drawTag(c, n.pos.x + nodeExtent(n) + 8, n.pos.y - 4, `${formatFixed(gw, 1)} GW`, true);
+      // Below the piece: the name labels sit beside or above it (screenshot: the tag covered "Rhein-Ruhr").
+      this._drawTag(c, n.pos.x - 14, n.pos.y + nodeExtent(n) + 18, `${formatFixed(gw, 1)} GW`, true);
     }
   }
 

@@ -278,7 +278,8 @@ function EndSheet({ game, o }: { game: GameApi; o: Extract<Overlay, { kind: "end
   return (
     <Sheet title={o.won ? "Woche geschafft!" : "Spiel vorbei"} body={`${o.reason}\n\n${o.stats}`} width={520}>
       <ScoreBox o={o} />
-      {o.record.list.length > 1 && <HighscoreTable list={o.record.list.slice(0, 5)} mark={o.record.rank > 0 ? o.record.list[o.record.rank - 1].id : undefined} />}
+      {/* Top three only: with five rows the sheet was taller than a 720 px laptop screen. */}
+      {o.record.list.length > 1 && <HighscoreTable list={o.record.list.slice(0, 3)} mark={o.record.rank > 0 ? o.record.list[o.record.rank - 1].id : undefined} />}
       <div class="ov-row picks">
         <Pick title="Nochmal: A" text="Trassen-Kontingent" onClick={() => game.startGame(Config.Mode.TOKENS)} minHeight={64} />
         <Pick title="Nochmal: B" text="Budget in Mio €" onClick={() => game.startGame(Config.Mode.MONEY)} minHeight={64} />
