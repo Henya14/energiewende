@@ -16,17 +16,55 @@ export const NEWS_KEY = "energiewende.news.v1";
 export interface NewsItem {
   title: string;
   text: string;
+  /** Heading above this item and the ones after it, in a long entry. */
+  group?: string;
 }
 
 export interface NewsEntry {
   /** Sorts by date: a newer entry has a larger id. */
   id: string;
   date: string;
+  /** A big release: shown as the card's title. */
+  headline?: string;
+  /** Older entries this one repeats in full: not shown again next to it. */
+  covers?: readonly string[];
   items: NewsItem[];
 }
 
 /** Newest first. Add a new entry on top for the next update. */
 export const NEWS: readonly NewsEntry[] = [
+  {
+    // Henrik, 2026-12-16: one big release note with everything from today,
+    // German and English, scrollable when it is long. It covers the two
+    // earlier entries of today, so a player who missed them sees each change
+    // once (unseenNews drops covered entries).
+    id: "2026-12-16c",
+    date: L("16. Dezember 2026", "December 16, 2026"),
+    headline: L("Großes Update", "Big update"),
+    covers: ["2026-12-16b", "2026-12-16"],
+    items: [
+      { group: L("Neu heute Abend", "New tonight"), title: L("Zwischenfälle", "Incidents"), text: L("Ab Tag 2: Ein Sturm kappt eine Trasse, ein Kraftwerk fällt aus oder eine Stadt braucht plötzlich mehr Strom. Jeder Zwischenfall wird 1–2 Stunden vorher auf der Karte angesagt.", "From day 2: a storm cuts a line, a plant breaks down or a city suddenly needs more power. Each incident is announced on the map 1–2 hours ahead.") },
+      { group: L("Neu heute Abend", "New tonight"), title: L("Blackout mit Vorwarnung", "Blackout with a warning"), text: L("Eine Stadt mit zu wenig Strom blinkt erst gelb, dann rot mit „Blackout in … h“. Notbremse: „Lastabwurf“ in der Info-Karte einer Industrie nimmt sie 3 Stunden vom Netz.", "A city short of power first flashes yellow, then red with “Blackout in … h”. Emergency brake: “Shed load” on an industry's info card takes it off the grid for 3 hours.") },
+      { group: L("Neu heute Abend", "New tonight"), title: L("Elektrolyseur", "Electrolyser"), text: L("Macht aus Ökostrom-Überschuss Wasserstoff. Gaskraftwerke verbrennen ihn zuerst, ohne CO₂. Jedes Land startet mit einem. Taste E.", "Turns surplus green power into hydrogen. Gas plants burn it first, with no CO₂. Every country starts with one. Key E.") },
+      { group: L("Neu heute Abend", "New tonight"), title: L("Herausforderung des Tages", "Daily challenge"), text: L("Jeden Tag ein Land und eine Karte, für alle gleich. Eigene Bestenliste und ein Ergebnis zum Teilen.", "One country and one map a day, the same for everyone. Its own leaderboard and a result to share.") },
+      { group: L("Neu heute Abend", "New tonight"), title: L("Kampagne mit Sternen", "Campaign with stars"), text: L("Bis zu 3 Sterne je Land für deinen Bestwert. Ein Vorschlag zeigt das nächste Land, und Sterne bringen ein paar Extra-Teile zum Start.", "Up to 3 stars per country for your best score. A suggestion shows the next country, and stars bring a few extra pieces to start.") },
+      { group: L("Neu heute Abend", "New tonight"), title: L("Abendangebote mit Haken", "Evening deals with a catch"), text: L("Jeden Abend eine starke Karte, die etwas kostet: Vorrat, CO₂-Budget oder weniger Leistung.", "Every evening one strong card that costs something: stock, CO₂ budget or less output.") },
+      { group: L("Neu heute Abend", "New tonight"), title: L("24-Stunden-Prognose", "24-hour forecast"), text: L("Wind und Sonne für die nächsten 24 Stunden, die Dunkelflaute in Grau. So lassen sich Speicher und Reserven planen.", "Wind and sun for the next 24 hours, the dark lull in gray. Plan storage and reserves with it.") },
+      { group: L("Neu heute Abend", "New tonight"), title: L("Tagesrückblick", "Day review"), text: L("Am Abend: der Tag Stunde für Stunde, die schwierigste Stunde und ein Tipp.", "In the evening: the day hour by hour, the hardest hour and one tip.") },
+      { group: L("Neu heute Abend", "New tonight"), title: L("Kohle abschalten", "Shut down coal"), text: L("Die Info-Karte eines Kohlekraftwerks hat jetzt einen Knopf „Abschalten“ und zeigt, wie viel es gestern lief.", "A coal plant's info card now has a “Shut down” button and shows how much it ran yesterday.") },
+      { group: L("Neu heute Abend", "New tonight"), title: L("Länder neu abgestimmt", "Countries rebalanced"), text: L("Alle Länder sind jetzt ungefähr gleich schwer. Frankreich, Italien und Polen starten mit einem anderen Vorrat.", "All countries are now about equally hard. France, Italy and Poland start with a different stock.") },
+      { group: L("Heute schon gekommen", "Earlier today"), title: L("Englisch", "English"), text: L("Das Spiel gibt es jetzt auch auf Englisch. Umschalten mit dem Knopf „English“ auf dem Startbildschirm oder im Menü.", "The game now speaks English too. Switch with the “Deutsch” button on the start screen or in the menu.") },
+      { group: L("Heute schon gekommen", "Earlier today"), title: L("Gaskraftwerk", "Gas plant"), text: L("Flüssiggas (LNG), 3 GW: springt vor der Kohle ein und hat halb so viel CO₂. Jedes Land startet mit einem. Taste G.", "Liquefied gas (LNG), 3 GW: steps in before coal with half the CO₂. Every country starts with one. Key G.") },
+      { group: L("Heute schon gekommen", "Earlier today"), title: L("Dunkelflaute an Tag 5", "Dark lull on day 5"), text: L("36 Stunden kaum Wind und Sonne, vorher angekündigt. Speicher und Reserven einplanen.", "36 hours with hardly any wind or sun, announced ahead. Plan storage and reserves.") },
+      { group: L("Heute schon gekommen", "Earlier today"), title: L("Kleine Trassen tragen mehr", "Small lines carry more"), text: L("Eine kleine Trasse reicht für jede kleine Stadt. Zwei kleine lassen sich gegen eine HGÜ tauschen.", "One small line is enough for any small city. Trade two small lines for one HVDC.") },
+      { group: L("Heute schon gekommen", "Earlier today"), title: L("Bauwerke verschieben", "Move buildings"), text: L("Ein eigenes Bauwerk anfassen und an den neuen Platz ziehen. Oder in der Info-Karte auf „Verschieben“ und dann auf den neuen Platz tippen.", "Grab one of your buildings and drag it to its new spot. Or tap “Move” on the info card, then tap the new spot.") },
+      { group: L("Heute schon gekommen", "Earlier today"), title: L("Umspannwerk", "Substation"), text: L("Halbiert den Verlust auf langen Trassen und bindet Speicher daneben an.", "Halves the loss on long lines and connects storage next to it.") },
+      { group: L("Heute schon gekommen", "Earlier today"), title: L("Exportweltmeister", "Export Champion"), text: L("Neuer Erfolg: Liefere an einem Tag die Hälfte des Export-Limits ins Ausland. Bronze für 1 Exporttag, Silber für 3, Gold für 5.", "New achievement: deliver half the export limit abroad in one day. Bronze for 1 export day, Silver for 3, Gold for 5.") },
+      { group: L("Heute schon gekommen", "Earlier today"), title: L("Härtere Bewertung", "Tougher rating"), text: L("Die volle Punktzahl gibt es nur noch für eine richtig gute Woche. Jeder Teil zeigt, wo die vollen Punkte anfangen.", "Full points now only for a really good week. Each part shows where full points start.") },
+      { group: L("Heute schon gekommen", "Earlier today"), title: L("Länder", "Countries"), text: L("Deutschland: Import aus Frankreich und Benelux. Österreich: Kohle in Voitsberg, Pumpspeicher im Gebirge lassen sich anschließen. Jedes Land startet mit einem eigenen Vorrat.", "Germany: imports from France and Benelux. Austria: coal in Voitsberg, and you can connect pumped storage in the mountains. Every country starts with its own stock.") },
+      { group: L("Heute schon gekommen", "Earlier today"), title: L("Mehr Gefühl", "More feel"), text: L("Erfolge erscheinen groß über der Karte, mit Klang. Versorgungsringe und Strom auf den Trassen leuchten. Die Musik wechselt zwischen mehreren Stücken.", "Achievements show up big over the map, with sound. Supply rings and power on the lines glow. The music switches between several tracks.") },
+    ],
+  },
   {
     // Same day as the entry below, which was already live: a new id, so
     // players who saw that one still get this card.
@@ -63,7 +101,9 @@ export function unseenNews(storage: StorageLike | null): NewsEntry[] {
     if (!played) return [];
     return NEWS.slice(0, 1);
   }
-  return NEWS.filter((e) => e.id > seen);
+  const fresh = NEWS.filter((e) => e.id > seen);
+  const covered = new Set(fresh.flatMap((e) => e.covers ?? []));
+  return fresh.filter((e) => !covered.has(e.id));
 }
 
 /** At page start: the entries to show (none on a first visit), and every

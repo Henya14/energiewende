@@ -94,19 +94,19 @@ export const DK: Country = {
   places: [
   { name: "Nordjyllandsværket", kind: Kind.COAL, lon: 10.1, lat: 57.1, tier: 0, label: "right" },
   { name: "Asnæs", kind: Kind.COAL, lon: 11.12, lat: 55.67, tier: 0, label: "left" },
-  { name: "København", kind: Kind.HOUSING, lon: 12.55, lat: 55.68, demand: 6.0, tier: 0 },
-  { name: "Aarhus", kind: Kind.HOUSING, lon: 10.15, lat: 56.16, demand: 3.0, tier: 0 },
-  { name: "Aalborg", kind: Kind.HOUSING, lon: 9.68, lat: 56.95, demand: 2.5, tier: 1, label: "left" },
-  { name: "Odense", kind: Kind.HOUSING, lon: 10.39, lat: 55.4, demand: 2.5, tier: 1 },
+  { name: "København", kind: Kind.HOUSING, lon: 12.55, lat: 55.68, demand: 6.5, tier: 0 },
+  { name: "Aarhus", kind: Kind.HOUSING, lon: 10.15, lat: 56.16, demand: 3.5, tier: 0 },
+  { name: "Aalborg", kind: Kind.HOUSING, lon: 9.68, lat: 56.95, demand: 3.0, tier: 1, label: "left" },
+  { name: "Odense", kind: Kind.HOUSING, lon: 10.39, lat: 55.4, demand: 3.0, tier: 1 },
   // Vejle, Fredericia, Kolding
-  { name: "Trekantområdet", kind: Kind.INDUSTRY, lon: 9.55, lat: 55.6, demand: 4.0, tier: 1, label: "left" },
+  { name: "Trekantområdet", kind: Kind.INDUSTRY, lon: 9.55, lat: 55.6, demand: 4.5, tier: 1, label: "left" },
   { name: "Roskilde", kind: Kind.HOUSING, lon: 12.08, lat: 55.64, demand: 2.0, tier: 1 },
   // Harbour and offshore industry
-  { name: "Esbjerg", kind: Kind.INDUSTRY, lon: 8.5, lat: 55.48, demand: 3.0, tier: 1, label: "right" },
+  { name: "Esbjerg", kind: Kind.INDUSTRY, lon: 8.5, lat: 55.48, demand: 3.5, tier: 1, label: "right" },
   { name: "Herning", kind: Kind.INDUSTRY, lon: 8.97, lat: 56.14, demand: 2.0, tier: 2 },
-  { name: "Sønderborg", kind: Kind.INDUSTRY, lon: 9.72, lat: 54.97, demand: 2.5, tier: 2 },
+  { name: "Sønderborg", kind: Kind.INDUSTRY, lon: 9.72, lat: 54.97, demand: 3.0, tier: 2 },
   { name: "Randers", kind: Kind.HOUSING, lon: 10.04, lat: 56.46, demand: 1.5, tier: 2 },
-  { name: "Nordsjælland", kind: Kind.HOUSING, lon: 12.15, lat: 55.93, demand: 2.5, tier: 2 },
+  { name: "Nordsjælland", kind: Kind.HOUSING, lon: 12.15, lat: 55.93, demand: 3.0, tier: 2 },
   { name: "Holstebro", kind: Kind.INDUSTRY, lon: 8.62, lat: 56.36, demand: 2.0, tier: 2 },
   { name: "Viborg", kind: Kind.HOUSING, lon: 9.4, lat: 56.45, demand: 1.5, tier: 3 },
   { name: "Frederikshavn", kind: Kind.HOUSING, lon: 10.3, lat: 57.42, demand: 1.5, tier: 3 },
@@ -130,7 +130,10 @@ export const DK: Country = {
   climate: { northLat: 57.75, southLat: 54.56, windSouth: 0.85, windNorth: 1.0, sunSouth: 0.75, sunNorth: 0.65 },
   // The islands need HGÜ from the first day; exports take a little more.
   // Islands: 3 HGÜ more for the sea cables. Play-test 4: windy, one Windpark more, one Solarpark less.
-  balance: { startInventory: { line_big: 3, wind: 1, solar: -1 }, exportDayGwh: 25 },
+  // Roadmap r9 (measured with test/bot_smart.ts, see test/roadmap_r9.test.ts):
+  // the easiest country (bot 89 against 63 in Germany): the three border points
+  // share what 2.5 would bring, and the bigger towns need +0.5 GW each.
+  balance: { startInventory: { line_big: 3, wind: 1, solar: -1 }, exportDayGwh: 25, sharedDayPoints: 2.5 },
 };
 
 // English names for the German zone, region and place names on the map.

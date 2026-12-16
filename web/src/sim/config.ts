@@ -13,7 +13,7 @@ import { L, addPlaceNames } from "../i18n";
 export const Mode = { TOKENS: 0, MONEY: 1 } as const;
 export type Mode = (typeof Mode)[keyof typeof Mode];
 
-export const Kind = { INDUSTRY: 0, HOUSING: 1, COAL: 2, WIND: 3, SOLAR: 4, BATTERY: 5, HUB: 6, IMPORT: 7, NUCLEAR: 8, GAS: 9 } as const;
+export const Kind = { INDUSTRY: 0, HOUSING: 1, COAL: 2, WIND: 3, SOLAR: 4, BATTERY: 5, HUB: 6, IMPORT: 7, NUCLEAR: 8, GAS: 9, ELECTROLYSER: 10 } as const;
 export type Kind = (typeof Kind)[keyof typeof Kind];
 
 export const LineSize = { SMALL: 0, BIG: 1 } as const;
@@ -33,6 +33,7 @@ export const KIND_NAMES: Readonly<Record<number, string>> = {
   [Kind.IMPORT]: "Import",
   [Kind.NUCLEAR]: "Atomkraftwerk",
   [Kind.GAS]: "Gaskraftwerk",
+  [Kind.ELECTROLYSER]: "Elektrolyseur",
 };
 
 /** English display names of the kinds (for the English side of L()). */
@@ -47,6 +48,7 @@ export const KIND_NAMES_EN: Readonly<Record<number, string>> = {
   [Kind.IMPORT]: "Import",
   [Kind.NUCLEAR]: "Nuclear plant",
   [Kind.GAS]: "Gas plant",
+  [Kind.ELECTROLYSER]: "Electrolyser",
 };
 // A place the player built carries its German kind name: show it in English.
 addPlaceNames({
@@ -59,6 +61,7 @@ addPlaceNames({
   Umspannwerk: "Substation",
   Atomkraftwerk: "Nuclear plant",
   Gaskraftwerk: "Gas plant",
+  Elektrolyseur: "Electrolyser",
 });
 
 /** Inventory: item key -> count. Insertion order matters (undo journal). */
@@ -113,6 +116,7 @@ export const RATED: Readonly<Record<number, number>> = {
   [Kind.IMPORT]: 2.5,
   [Kind.NUCLEAR]: 6.0,
   [Kind.GAS]: 3.0,
+  [Kind.ELECTROLYSER]: 3.0, // GW of surplus it can take in
 };
 /** Play-test 4: "damit man doch Kohle-Kraftwerke, LNG-Tower oder Atomkraftwerke
  * nutzen muss". A gas plant (LNG) runs after the imports and before coal,
@@ -198,6 +202,9 @@ export const START_INVENTORY_TOKENS: Readonly<Inventory> = {
 };
 
 /** Reward when the player shuts a coal plant down. */
+/** Roadmap 6: an old coal plant that ran below this share of its full power
+ * yesterday gets a hint in the evening that shutting it down looks safe. */
+export const COAL_IDLE_SHARE = 0.25;
 export const COAL_SHUTDOWN_REWARD: Readonly<Inventory> = { line_small: 2, wind: 1 };
 
 /** Play-test 4: "Kleine Trassen in größere Trassen umtauschen können". This
@@ -330,6 +337,15 @@ export interface Upgrade {
   bigBonus?: number;
   /** Not in the Godot game: left out of the pool under classic rules (golden traces). */
   newRules?: boolean;
+  /** Roadmap 2, "Abendkarten mit Haken": a deal is stronger than a plain card
+   * but has a catch. Every evening offers at least one (new rules only). */
+  deal?: boolean;
+  /** The catch, as shown on the card ("CO₂-Budget −10 %"). */
+  catchText?: string;
+  /** Tokens it costs; the deal is only offered when the stock has them. */
+  take?: Inventory;
+  /** Share of the CO₂ budget it costs (0.1 = the budget shrinks by 10 %). */
+  co2BudgetCut?: number;
 }
 
 /** Three of these are offered each day. */
@@ -346,6 +362,14 @@ export const UPGRADES: readonly Upgrade[] = [
   // Play-test 4: "Verbesserung von HGÜ-Trassen ermöglichen".
   { id: "gas", title: L("+1 Gaskraftwerk", "+1 gas plant"), text: L("Flüssiggas (LNG): springt sofort an, halb so viel CO₂ wie Kohle. Für die Dunkelflaute.", "Liquefied gas (LNG): starts at once, half the CO₂ of coal. For the dark lull."), give: { gas: 1 }, newRules: true },
   { id: "superconductor", title: L("Supraleiter", "Superconductors"), text: L("HGÜ-Trassen +3 GW Kapazität.", "HVDC lines +3 GW capacity."), bigBonus: 3.0, newRules: true },
+  // Roadmap 2: deals. The simulation showed the evening pick moved the score by
+  // only ±3 points; a strong card with a real price makes the pick matter.
+  { id: "deal_coal", title: L("Kohle-Deal", "Coal deal"), text: L("+1 Kohlekraftwerk und +3 kleine Trassen.", "+1 coal plant and +3 small lines."), catchText: L("CO₂-Budget −10 %", "CO₂ budget −10 %"), give: { coal: 1, line_small: 3 }, co2BudgetCut: 0.1, deal: true, newRules: true },
+  { id: "deal_modules", title: L("Billig-Module", "Cheap modules"), text: L("+4 Solarparks auf einmal.", "+4 solar farms at once."), catchText: L("Alle Solarparks −10 %", "All solar farms −10 %"), give: { solar: 4 }, solarMult: -0.1, deal: true, newRules: true },
+  { id: "deal_offshore", title: L("Offshore-Paket", "Offshore package"), text: L("+3 Windparks und +1 HGÜ-Trasse.", "+3 wind farms and +1 HVDC line."), catchText: L("Kostet 2 kleine Trassen", "Costs 2 small lines"), give: { wind: 3, line_big: 1 }, take: { line_small: 2 }, deal: true, newRules: true },
+  { id: "deal_lease", title: L("Speicher-Leasing", "Storage lease"), text: L("+3 Speicher.", "+3 storage."), catchText: L("Kostet 1 Windpark", "Costs 1 wind farm"), give: { battery: 3 }, take: { wind: 1 }, deal: true, newRules: true },
+  { id: "deal_gas", title: L("Gas-Vertrag", "Gas contract"), text: L("+2 Gaskraftwerke.", "+2 gas plants."), catchText: L("CO₂-Budget −8 %", "CO₂ budget −8 %"), give: { gas: 2 }, co2BudgetCut: 0.08, deal: true, newRules: true },
+  { id: "deal_permit", title: L("Eilgenehmigung Netz", "Fast-track grid"), text: L("+2 HGÜ-Trassen und +2 Umspannwerke.", "+2 HVDC lines and +2 substations."), catchText: L("Alle Windparks −10 % (Auflagen)", "All wind farms −10 % (conditions)"), give: { line_big: 2, hub: 2 }, windMult: -0.1, deal: true, newRules: true },
 ];
 
 // --- Colors: flat map (game look) + wooden board-game pieces (style 6a) ----
@@ -383,6 +407,7 @@ export const PIECE: Readonly<Record<number, readonly [string, string]>> = {
   [Kind.IMPORT]: ["#4f9a8a", "#2f6157"],
   [Kind.NUCLEAR]: ["#d9d4c7", "#9d9789"],
   [Kind.GAS]: ["#dfe7ee", "#9aa8b5"],
+  [Kind.ELECTROLYSER]: ["#e4f3ee", "#9cc2b6"],
 };
 export const C_STICK = ["#d9b07a", "#9c7244"] as const;
 export const C_CABLE = ["#34363f", "#6a6e7c"] as const;
@@ -417,3 +442,70 @@ export const INFO_CARD: Rect2 = { x: 1000, y: 0, w: 266, h: 0 };
 /** Day-night loop of the scenery on the start screen (no game yet; "--bg" sets
  * its phase). In a game the scenery follows the game clock. */
 export const BG_CYCLE_SECONDS = 480.0;
+
+// --- Roadmap r1 ---
+// Zwischenfälle am Tag (new rules only): a storm cuts a line, a plant fails,
+// a city needs more power. Announced ahead so the player can react.
+/** First day with incidents (day 1 is for learning the map). */
+export const INCIDENT_FROM_DAY = 2;
+/** Incidents per day: day INCIDENT_FROM_DAY gets one, later days one or two. */
+export const INCIDENT_MAX_PER_DAY = 2;
+/** Start hour of the day's first and second incident: [from, to], both included. */
+export const INCIDENT_SLOTS: readonly (readonly [number, number])[] = [
+  [10, 12],
+  [15, 17],
+];
+/** Hours of warning before an incident starts: [from, to]. */
+export const INCIDENT_LEAD_HOURS: readonly [number, number] = [1, 2];
+/** How long each kind lasts (hours): [from, to]. */
+export const STORM_HOURS: readonly [number, number] = [2, 4];
+export const OUTAGE_HOURS: readonly [number, number] = [3, 5];
+export const SPIKE_HOURS: readonly [number, number] = [2, 2];
+/** Demand of the hit city during a spike: +30 % to +50 % (percent steps). */
+export const SPIKE_PERCENT: readonly [number, number] = [30, 50];
+/** A target is drawn from the busiest few candidates (busy line, busy plant, big city). */
+export const INCIDENT_PICK_TOP = 3;
+
+// --- Roadmap r3 ---
+/** Wasserstoff aus Überschuss (new rules only): about 15 times more green power
+ * was curtailed than exported. An Elektrolyseur takes green power that would
+ * be curtailed (after storage and export) and fills one store for the whole
+ * country; gas plants burn that hydrogen first, CO₂-free and counted as green.
+ * The store counts GWh of power the gas plants get back: 10 GWh of surplus
+ * make H2_EFFICIENCY * 10 GWh. */
+export const H2_EFFICIENCY = 0.6;
+/** GWh the country-wide hydrogen store holds (one gas plant for 20 hours). */
+export const H2_CAP_GWH = 60.0;
+/** Hydrogen colour (map piece, H₂ meter, balance bar). */
+export const C_H2 = "#3fae9a";
+/** Every country starts with this many Elektrolyseure (new rules). Not only
+ * the windy ones: test/start_mix.test.ts keeps all start stocks equal in size. */
+export const H2_START = 1;
+/** The evening supply card (new rules only, after the DAILY_SUPPLY cards). */
+export const H2_SUPPLY: SupplyItem = {
+  id: "s_h2",
+  title: L("+1 Elektrolyseur", "+1 electrolyser"),
+  doubleTitle: L("+2 Elektrolyseure", "+2 electrolysers"),
+  text: L("Macht aus Überschuss Wasserstoff fürs Gaskraftwerk.", "Turns surplus into hydrogen for gas plants."),
+  give: { electrolyser: 1 },
+};
+
+// --- Roadmap r4 ---
+// Blackout in Stufen + Lastabwurf (new rules only). 47 of 55 lost games were a
+// single city blacking out without warning. Now a short city first warns in
+// yellow, then turns red with a countdown; the total time to the blackout is
+// still FAIL_HOURS of full outage.
+/** Pressure from which a city is red ("Blackout droht") and shows a countdown. */
+export const BLACKOUT_RED_PRESSURE = 0.5;
+/** Lastabwurf: an industry goes off the grid for this many game hours. */
+export const SHED_HOURS = 3.0;
+/** ...and can be switched off again this many hours after it is back. */
+export const SHED_COOLDOWN_HOURS = 12.0;
+
+// --- Roadmap r8 ---
+// Kampagne mit Sternen: a small permanent start bonus from the stars of all
+// countries (game/campaign.ts). New rules only; capped so it stays small.
+export const CAMPAIGN_STARS_PER_LINE = 3;
+export const CAMPAIGN_STARS_PER_BATTERY = 6;
+export const CAMPAIGN_MAX_LINES = 4;
+export const CAMPAIGN_MAX_BATTERIES = 2;

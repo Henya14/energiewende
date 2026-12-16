@@ -18,18 +18,22 @@ import { Sim } from "../sim/sim";
 import type { Vec2 } from "../sim/vec2";
 import { PLACE_KINDS, simHoursForFrame } from "../map/demo";
 import type { MapView } from "../map/map_view";
-import type { FeedbackStatus, GameApi, GameDeps, Info, Medal, MixPart, Overlay, SaveResult, Settings, Toast, Tool } from "./api";
+import type { DailyEnd, FeedbackStatus, GameApi, GameDeps, Info, Medal, MixPart, Overlay, SaveResult, Settings, Toast, Tool } from "./api";
 import { FeedbackSender, blocker } from "./feedback";
 import { TOOLS, toolHelp } from "./hud_text";
 import { Selection } from "./selection";
 import { shortPlaces } from "../map/shortage";
 import { SAVE_KEY, loadContinuable, loadSettings, saveSettings, writeText } from "./storage";
 import { takeUnseenNews } from "./news";
+import { campaignState, type CampaignState } from "./campaign";
 import { entryFor, loadHighscores, recordHighscore, type HighscoreEntry, type RecordResult } from "./highscores";
+import { countryName, dailyChallenge, dateText, isDailyDate, loadDaily, recordDaily, shareText, type DailyEntry } from "./daily";
 import { score, type Score } from "./score";
 import * as Geo from "../sim/geo";
 import { countryById } from "../sim/countries";
 import * as Rules from "../sim/rules";
+import { activeOn, incidentNote } from "../sim/incidents";
+import * as Blackout from "../sim/blackout";
 import { COUNTRY_EN, L, placeName } from "../i18n";
 import { kindName, shownNodeName } from "./stats";
 
@@ -89,6 +93,8 @@ export function statsText(sim: Sim): string {
   const co2 = roundi(sim.co2Share() * 100);
   const curtailed = roundi(sim.totalCurtailed);
   const unserved = roundi(sim.totalUnserved);
+  // Roadmap r4: switched off by Lastabwurf counts as not delivered in the score.
+  const shed = roundi(sim.totalShed);
   const done = sim.achieved.length;
   const all = Config.ACHIEVEMENTS.length;
   return L(
@@ -97,12 +103,14 @@ export function statsText(sim: Sim): string {
       `CO₂-Budget verbraucht: ${co2} %\n` +
       `Abgeregelter Ökostrom: ${curtailed} GWh\n` +
       `Nicht gelieferter Strom: ${unserved} GWh\n` +
+      (shed > 0 ? `Lastabwurf: ${shed} GWh\n` : "") +
       `Erfolge: ${done} von ${all}`,
     `Reached: day ${day}\n` +
       `Green power share: ${green} %\n` +
       `CO₂ budget used: ${co2} %\n` +
       `Curtailed green power: ${curtailed} GWh\n` +
       `Unserved power: ${unserved} GWh\n` +
+      (shed > 0 ? `Load shedding: ${shed} GWh\n` : "") +
       `Achievements: ${done} of ${all}`,
   );
 }
@@ -161,7 +169,7 @@ export class Game implements GameApi {
   private _menuPaused = false;
   private _lastState = "";
   /** Ended games already rated and recorded (see _recordEnd). */
-  private readonly _recorded = new WeakMap<Sim, { score: Score; record: RecordResult }>();
+  private readonly _recorded = new WeakMap<Sim, { score: Score; record: RecordResult; daily?: DailyEnd }>();
   private _nextToastId = 1;
   // Autosave (menu.gd tick / save_now).
   private _lastWritten = "";
@@ -235,10 +243,38 @@ export class Game implements GameApi {
       saveSettings(this.deps.storage, this.settings);
     }
     const s = new Sim();
+    // Kampagne (roadmap r8): the stars so far, read fresh from the highscores
+    // (no second stored value); the sim turns them into the start bonus.
+    s.campaignStars = campaignState(this.deps.storage).total;
     s.start(mode, seed ?? Math.floor(this.deps.random() * 2147483647), c);
     this._useSim(s, START_MESSAGE);
     this._claimSave();
     this._changed();
+  }
+
+  /** Roadmap r7: the Herausforderung des Tages of `date` (the UI's local day).
+   * Its country and seed come from the date alone; the player's last country
+   * pick (settings) stays as it was. A string that is no date starts nothing. */
+  startDaily(date: string): void {
+    const ch = dailyChallenge(date);
+    if (ch === null) return;
+    const s = new Sim();
+    s.start(Config.Mode.TOKENS, ch.seed, ch.country);
+    s.dailyDate = ch.date;
+    this._useSim(s, START_MESSAGE);
+    this.toast(
+      L(
+        `Herausforderung des Tages ${dateText(ch.date)}: heute für alle dasselbe Land, dieselbe Karte, dasselbe Wetter. Dein bestes Ergebnis von heute zählt.`,
+        `Daily challenge ${dateText(ch.date)}: the same country, map and weather for everyone today. Your best result of the day counts.`,
+      ),
+    );
+    this._claimSave();
+    this._changed();
+  }
+
+  /** Roadmap r7: the best games of that date's challenge, best first. */
+  dailyBest(date: string): DailyEntry[] {
+    return loadDaily(this.deps.storage, date);
   }
 
   /** "Weiterspielen" on the start screen: the save as it is now (another tab may have written it). */
@@ -457,15 +493,29 @@ export class Game implements GameApi {
   /** Rates the ended game and puts it in the local highscores, once per game:
    * the end can be shown again (feedback and back), and a second record of the
    * same Sim returns the first result instead of adding it twice. */
-  private _recordEnd(sim: Sim): { score: Score; record: RecordResult } {
+  private _recordEnd(sim: Sim): { score: Score; record: RecordResult; daily?: DailyEnd } {
     const done = this._recorded.get(sim);
     if (done !== undefined) return done;
     const s = score(sim);
     const id = Array.from({ length: 4 }, () => Math.floor(this.deps.random() * 0x10000).toString(16).padStart(4, "0")).join("");
     const entry = entryFor(id, s, this.deps.now(), sim.mode, sim.state === "won", sim.day(), sim.country);
-    const out = { score: s, record: recordHighscore(this.deps.storage, entry) };
+    let out: { score: Score; record: RecordResult; daily?: DailyEnd };
+    if (isDailyDate(sim.dailyDate)) {
+      // Roadmap r7: a daily game goes only into its date's list, never into the
+      // normal highscores (fixed seed: a different kind of game).
+      const d: DailyEntry = { id, date: sim.dailyDate, score: entry.score, at: entry.at, won: entry.won, day: entry.day, country: sim.country };
+      const r = recordDaily(this.deps.storage, d);
+      out = { score: s, record: { rank: 0, saved: r.saved, list: [] }, daily: { ...r, date: d.date, share: shareText(d, countryName(d.country)) } };
+    } else {
+      out = { score: s, record: recordHighscore(this.deps.storage, entry) };
+    }
     this._recorded.set(sim, out);
     return out;
+  }
+
+  /** Kampagne mit Sternen (roadmap r8): stars per country, next country, start bonus. */
+  campaign(): CampaignState {
+    return campaignState(this.deps.storage);
   }
 
   /** The local highscores, best first (menu and start screen). */
@@ -592,8 +642,15 @@ export class Game implements GameApi {
     if (this._blocked()) return;
     const sim = this.sim;
     if (sim === null || sim.state !== "running" || this.pendingCoal !== -1) return;
+    const picked = sim.nodes.get(this.selection.node);
     if (this.moving !== -1) {
       this._endMove();
+    } else if (picked !== undefined && picked.kind === K.COAL && !picked.built) {
+      this._askShutdown(picked.id);
+    } else if (picked !== undefined && picked.kind === K.INDUSTRY && !sim.classicRules) {
+      // Roadmap r4: Lastabwurf, no question first (it is the emergency brake).
+      const r = sim.shedLoad(picked.id);
+      this.toast(r.ok ? r.label! : r.reason, !r.ok);
     } else if (sim.canMoveNode(this.selection.node)) {
       this._beginMove(this.selection.node); // the banner over the map says what to do
     }
@@ -911,7 +968,7 @@ export class Game implements GameApi {
     if (this._blocked() || this.sim === null) return false;
     if (key === " " || key === "Spacebar") {
       this.togglePause();
-    } else if (key.length === 1 && ((key >= "1" && key <= "9") || key === "g" || key === "G")) {
+    } else if (key.length === 1 && ((key >= "1" && key <= "9") || key === "g" || key === "G" || key === "e" || key === "E")) {
       this.selectTool(TOOLS.find((t) => t.shortcut === key.toUpperCase())!.id);
     } else if (key === "0") {
       this.selectTool("select");
@@ -1004,7 +1061,8 @@ export class Game implements GameApi {
       case "battery":
       case "hub":
       case "coal":
-      case "gas": {
+      case "gas":
+      case "electrolyser": {
         const r = sim.place(PLACE_KINDS[this.tool], pos);
         if (!r.ok) this.toast(r.reason, true);
         view.placePreview = sim.placePreview(PLACE_KINDS[this.tool], pos);
@@ -1039,30 +1097,39 @@ export class Game implements GameApi {
     this._cancelDrag();
   }
 
+  /** The Strukturhilfe of this country (Polen: double), as text. */
+  private _shutdownReward(): string {
+    const f = Rules.shutdownRewardFactor(this.sim!);
+    const lines = Config.COAL_SHUTDOWN_REWARD.line_small * f;
+    const winds = Config.COAL_SHUTDOWN_REWARD.wind * f;
+    return L(
+      `+${lines} kleine Trassen und +${winds} ${f > 1 ? "Windparks" : "Windpark"}`,
+      `+${lines} small lines and +${winds} ${f > 1 ? "wind farms" : "wind farm"}`,
+    );
+  }
+
+  /** Asks before an old coal plant goes off the grid (right-click or the card's button). */
+  private _askShutdown(id: number): void {
+    const node = this.sim!.nodes.get(id)!;
+    this.pendingCoal = id;
+    this._cancelDrag();
+    this.overlay = {
+      kind: "confirm",
+      title: L(`${node.name} abschalten?`, `Shut down ${placeName(node.name)}?`),
+      body: L(
+        `Das Kraftwerk geht für immer vom Netz, seine Trassen kommen zurück in den Vorrat. Als Strukturhilfe bekommst du ${this._shutdownReward()}.\n\nReicht die Versorgung ohne die Kohle?`,
+        `The plant goes off the grid for good, its lines come back to your stock. As transition aid you get ${this._shutdownReward()}.\n\nIs the supply enough without the coal?`,
+      ),
+    };
+  }
+
   private _demolishAt(pos: Vec2): void {
     const sim = this.sim!;
     const n = this.view.nodeAt(pos);
     if (n !== -1) {
       const node = sim.nodes.get(n)!;
       if (node.kind === K.COAL && !node.built) {
-        this.pendingCoal = n;
-        // The real reward of this country (Polen: double Strukturhilfe).
-        const f = Rules.shutdownRewardFactor(sim);
-        const lines = Config.COAL_SHUTDOWN_REWARD.line_small * f;
-        const winds = Config.COAL_SHUTDOWN_REWARD.wind * f;
-        const reward = L(
-          `+${lines} kleine Trassen und +${winds} ${f > 1 ? "Windparks" : "Windpark"}`,
-          `+${lines} small lines and +${winds} ${f > 1 ? "wind farms" : "wind farm"}`,
-        );
-        this._cancelDrag();
-        this.overlay = {
-          kind: "confirm",
-          title: L(`${node.name} abschalten?`, `Shut down ${placeName(node.name)}?`),
-          body: L(
-            `Das Kraftwerk geht für immer vom Netz, seine Trassen kommen zurück in den Vorrat. Als Strukturhilfe bekommst du ${reward}.\n\nReicht die Versorgung ohne die Kohle?`,
-            `The plant goes off the grid for good, its lines come back to your stock. As transition aid you get ${reward}.\n\nIs the supply enough without the coal?`,
-          ),
-        };
+        this._askShutdown(n);
       } else if (sim.canRemoveNode(n)) {
         sim.removeNode(n);
       } else if (node.kind === K.HOUSING && node.rooftopPv > 0.001) {
@@ -1133,7 +1200,8 @@ export class Game implements GameApi {
             `\n\nDemand: ${f1(n.demand)} GW\nDelivered: ${f1(n.delivered)} GW (${roundi(n.servedRatio() * 100)} %)`,
           );
         }
-        if (n.pressure > 0.01) body += L(`\nBlackout-Gefahr: ${roundi(n.pressure * 100)} %`, `\nBlackout risk: ${roundi(n.pressure * 100)} %`);
+        if (!sim.classicRules) body += this._blackoutInfo(n);
+        else if (n.pressure > 0.01) body += L(`\nBlackout-Gefahr: ${roundi(n.pressure * 100)} %`, `\nBlackout risk: ${roundi(n.pressure * 100)} %`);
         if (n.demand > 0.05 || (n.rooftopPv > 0.0 && sim.rooftopNow(n) > 0.05)) {
           // Play-test 3: which plants, not only which kind (they glow on the map too).
           const from = sim.origins(n.id);
@@ -1150,15 +1218,35 @@ export class Game implements GameApi {
           `Zuverlässig, aber jede GWh verbraucht CO₂-Budget. Läuft nur, wenn Ökostrom nicht reicht.\n\nLiefert ${f1(n.produced)} von ${f1(n.available)} GW`,
           `Reliable, but every GWh uses CO₂ budget. Only runs when green power is not enough.\n\nDelivers ${f1(n.produced)} of ${f1(n.available)} GW`,
         );
+        if (n.lastDayShare >= 0.0) {
+          const pct = roundi(n.lastDayShare * 100);
+          body += L(`\nGestern lief es zu ${pct} % seiner Leistung.`, `\nYesterday it ran at ${pct} % of its power.`);
+          if (!n.built && n.lastDayShare < Config.COAL_IDLE_SHARE) body += L(" Wird kaum gebraucht.", " Hardly needed.");
+        }
         body += n.built
           ? L("\n\nSelbst gebaut. Rechtsklick: abreißen (ohne Strukturhilfe)", "\n\nBuilt by you. Right-click: demolish (no transition aid)")
-          : L("\n\nRechtsklick: abschalten (Strukturhilfe)", "\n\nRight-click: shut down (transition aid)");
+          : L(`\n\nAbschalten bringt Strukturhilfe (${this._shutdownReward()}) und Punkte für den Kohleausstieg.`, `\n\nShutting it down pays transition aid (${this._shutdownReward()}) and coal phase-out points.`);
         break;
       case K.GAS:
         body = L(
           `Flüssiggas (LNG): springt an, sobald Wind, Sonne, Speicher und Import nicht reichen, vor der Kohle. Halb so viel CO₂ wie Kohle, aber kein Ökostrom.\n\nLiefert ${f1(n.produced)} von ${f1(n.available)} GW`,
           `Liquefied gas (LNG): starts as soon as wind, sun, storage and import are not enough, before coal. Half the CO₂ of coal, but not green power.\n\nDelivers ${f1(n.produced)} of ${f1(n.available)} GW`,
         );
+        // Roadmap r3: hydrogen from the Elektrolyseure burns first.
+        if (!sim.classicRules && sim.h2Stored > 0.05) {
+          body += sim.nowH2Out > 0.05
+            ? L(`\nLäuft gerade mit Wasserstoff: Ökostrom, kein CO₂ (noch ${formatFixed(sim.h2Stored, 0)} GWh).`, `\nRunning on hydrogen now: green power, no CO₂ (${formatFixed(sim.h2Stored, 0)} GWh left).`)
+            : L(`\nWasserstoff bereit: ${formatFixed(sim.h2Stored, 0)} GWh, wird zuerst verbrannt.`, `\nHydrogen ready: ${formatFixed(sim.h2Stored, 0)} GWh, burned first.`);
+        }
+        break;
+      case K.ELECTROLYSER:
+        // Roadmap r3: Wasserstoff aus Überschuss.
+        body = L(
+          `Macht aus Ökostrom, der sonst abgeregelt würde, Wasserstoff. Nimmt erst, was Städte, Speicher und Export übrig lassen.\n\nNimmt gerade: ${f1(n.h2In)} von ${f1(Config.RATED[K.ELECTROLYSER])} GW\nWasserstoff im Land: ${formatFixed(sim.h2Stored, 0)} / ${formatFixed(Config.H2_CAP_GWH, 0)} GWh\n\nGaskraftwerke verbrennen ihn zuerst: ohne CO₂ und als Ökostrom. Aus 10 GWh Überschuss werden ${formatFixed(10 * Config.H2_EFFICIENCY, 0)} GWh.`,
+          `Turns green power that would be curtailed into hydrogen. Takes only what towns, storage and export leave over.\n\nTaking now: ${f1(n.h2In)} of ${f1(Config.RATED[K.ELECTROLYSER])} GW\nHydrogen in the country: ${formatFixed(sim.h2Stored, 0)} / ${formatFixed(Config.H2_CAP_GWH, 0)} GWh\n\nGas plants burn it first: CO₂-free and counted as green power. 10 GWh of surplus make ${formatFixed(10 * Config.H2_EFFICIENCY, 0)} GWh.`,
+        );
+        if (n.h2In < 0.05 && sim.h2Stored >= Config.H2_CAP_GWH - 0.05) body += L("\nDer Speicher ist voll.", "\nThe store is full.");
+        else if (n.h2In < 0.05) body += L("\nGerade kein Überschuss hier: neben Parks bauen oder mit einer Trasse anschließen.", "\nNo surplus here right now: build it next to farms or connect it with a line.");
         break;
       case K.NUCLEAR: {
         const off = n.offDay > 0 && sim.day() === n.offDay;
@@ -1215,6 +1303,7 @@ export class Game implements GameApi {
         );
         break;
     }
+    body += incidentNote(sim, n.id, false); // Roadmap r1
     if (this.moving === n.id) {
       return {
         title: L(`${n.name} verschieben`, `Move ${title}`),
@@ -1226,7 +1315,14 @@ export class Game implements GameApi {
         action: { label: L("Abbrechen", "Cancel"), tip: L("Bleibt, wo es ist", "Stays where it is") },
       };
     }
-    const action = sim.canMoveNode(n.id)
+    const action = n.kind === K.COAL && !n.built
+      ? {
+          label: L("Abschalten", "Shut down"),
+          tip: L("Für immer vom Netz, gegen Strukturhilfe. Fragt vorher nach.", "Off the grid for good, for transition aid. Asks first."),
+        }
+      : n.kind === K.INDUSTRY && !sim.classicRules
+      ? this._shedAction(n)
+      : sim.canMoveNode(n.id)
       ? {
           label: L("Verschieben", "Move"),
           tip: L(
@@ -1243,6 +1339,56 @@ export class Game implements GameApi {
       }
     }
     return { title, body, mix, action };
+  }
+
+  /** Roadmap r4: the blackout stage of a town or industry, and for industry
+   * what Lastabwurf does. */
+  private _blackoutInfo(n: PowerNode): string {
+    const sim = this.sim!;
+    let out = "";
+    const pct = roundi(n.pressure * 100);
+    const h = Blackout.hoursToBlackout(n);
+    if (n.blackoutStage === Blackout.STAGE_RED) {
+      out += Number.isFinite(h)
+        ? L(`\nBlackout droht: noch ${Blackout.hoursText(h)}!`, `\nBlackout ahead: ${Blackout.hoursText(h)} left!`)
+        : L(`\nBlackout-Gefahr ${pct} %, wird wieder weniger.`, `\nBlackout risk ${pct} %, falling again.`);
+    } else if (n.blackoutStage === Blackout.STAGE_YELLOW) {
+      out += L(
+        `\nBlackout-Gefahr: ${pct} % (gelb). Ab ${roundi(Config.BLACKOUT_RED_PRESSURE * 100)} % wird es rot.`,
+        `\nBlackout risk: ${pct} % (yellow). It turns red at ${roundi(Config.BLACKOUT_RED_PRESSURE * 100)} %.`,
+      );
+    }
+    if (n.kind !== K.INDUSTRY) return out;
+    const off = Blackout.shedLeft(sim, n);
+    const wait = Blackout.cooldownLeft(sim, n);
+    if (off > 0.0) {
+      out += L(
+        `\n\nLastabwurf: vom Netz, noch ${Blackout.hoursText(off)}. Die ${formatFixed(n.shedGw, 1)} GW gehen an andere, zählen aber als nicht geliefert.`,
+        `\n\nLoad shedding: off the grid, ${Blackout.hoursText(off)} left. Its ${formatFixed(n.shedGw, 1)} GW go to others but count as not delivered.`,
+      );
+    } else if (wait > 0.0) {
+      out += L(`\n\nLastabwurf wieder möglich in ${Blackout.hoursText(wait)}.`, `\n\nLoad shedding possible again in ${Blackout.hoursText(wait)}.`);
+    } else {
+      out += L(
+        `\n\nLastabwurf: die Notbremse gegen einen Blackout. Die Industrie geht ${Config.SHED_HOURS} h vom Netz, ihr Strom geht an die Städte in der Nähe. Kostet Versorgungspunkte.`,
+        `\n\nLoad shedding: the emergency brake against a blackout. The industry goes off the grid for ${Config.SHED_HOURS} h, its power goes to nearby cities. Costs supply points.`,
+      );
+    }
+    return out;
+  }
+
+  /** Roadmap r4: the card button of an industry. */
+  private _shedAction(n: PowerNode): { label: string; tip: string } {
+    const sim = this.sim!;
+    const off = Blackout.shedLeft(sim, n);
+    const wait = Blackout.cooldownLeft(sim, n);
+    const tip = L(
+      `Nimmt die Industrie ${Config.SHED_HOURS} h vom Netz, damit eine Stadt den Strom bekommt. Zählt als nicht geliefert, danach ${Config.SHED_COOLDOWN_HOURS} h Pause.`,
+      `Takes the industry off the grid for ${Config.SHED_HOURS} h so a city gets the power. Counts as not delivered, then a ${Config.SHED_COOLDOWN_HOURS} h break.`,
+    );
+    if (off > 0.0) return { label: L(`Vom Netz · noch ${Blackout.hoursText(off)}`, `Off the grid · ${Blackout.hoursText(off)} left`), tip };
+    if (wait > 0.0) return { label: L(`Lastabwurf in ${Blackout.hoursText(wait)}`, `Load shedding in ${Blackout.hoursText(wait)}`), tip };
+    return { label: L("Lastabwurf", "Shed load"), tip };
   }
 
   /** The power mix of a place as parts of its demand (they add up to 100 %). */
@@ -1303,12 +1449,16 @@ export class Game implements GameApi {
     else body = L(`Von: ${a}\nNach: ${b}\nFließt gerade: ${f1(flow)} von ${f1(l.capacity)} GW möglich`, `From: ${a}\nTo: ${b}\nFlowing now: ${f1(flow)} of ${f1(l.capacity)} GW possible`);
     body += L(`\nAuslastung: ${roundi(l.loadRatio() * 100)} %`, `\nLoad: ${roundi(l.loadRatio() * 100)} %`);
     const hub = sim.endsAtHub(l.a, l.b) && !sim.classicRules;
-    const loss = roundi((1.0 - l.capacity / l.baseCapacity) * 100);
+    // A storm (roadmap r1) sets the capacity to 0 for a while: the loss is the
+    // line's own, as without the storm (else the card said "−100 % Verlust").
+    const storm = activeOn(sim, "storm", l.id) !== null;
+    const loss = roundi((1.0 - (storm ? sim.lineEfficiency(l.size, l.lengthPx, sim.endsAtHub(l.a, l.b)) : l.capacity / l.baseCapacity)) * 100);
     body += L(
       `\nLänge: ${roundi(km)} km (−${loss} % Verlust${hub ? ", halbiert durch Umspannwerk" : ""})`,
       `\nLength: ${roundi(km)} km (−${loss} % loss${hub ? ", halved by substation" : ""})`,
     );
     if (l.loadRatio() >= 0.97) body += L("\n\nEngpass! Eine zweite Trasse oder eine große Trasse hilft.", "\n\nBottleneck! A second line or a big line helps.");
+    body += incidentNote(sim, l.id, true); // Roadmap r1
     if (flow >= 0.05) {
       body += L("\n\nWas die Trasse transportiert:", "\n\nWhat the line carries:");
       const by = lineMix(l);

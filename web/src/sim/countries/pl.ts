@@ -71,24 +71,24 @@ export const PL: Country = {
   { name: "Opole", kind: Kind.COAL, lon: 17.93, lat: 50.67, tier: 0, label: "left" },
   { name: "Turów", kind: Kind.COAL, lon: 15.0, lat: 51.0, tier: 0 },
   { name: "Połaniec", kind: Kind.COAL, lon: 21.28, lat: 50.43, tier: 0 },
-  { name: "Warszawa", kind: Kind.HOUSING, lon: 21.01, lat: 52.23, demand: 5.0, tier: 0, label: "right" },
-  { name: "Śląsk", kind: Kind.INDUSTRY, lon: 19.02, lat: 50.26, demand: 6.0, tier: 0 },
-  { name: "Łódź", kind: Kind.HOUSING, lon: 19.55, lat: 51.8, demand: 2.5, tier: 0, label: "right" },
-  { name: "Kraków", kind: Kind.HOUSING, lon: 19.94, lat: 50.06, demand: 2.5, tier: 0 },
-  { name: "Wrocław", kind: Kind.HOUSING, lon: 17.03, lat: 51.11, demand: 3.0, tier: 1 },
-  { name: "Poznań", kind: Kind.HOUSING, lon: 16.93, lat: 52.41, demand: 2.5, tier: 1 },
-  { name: "Trójmiasto", kind: Kind.HOUSING, lon: 18.5, lat: 54.38, demand: 3.0, tier: 1 },
-  { name: "Częstochowa", kind: Kind.INDUSTRY, lon: 18.98, lat: 50.79, demand: 2.5, tier: 1, label: "left" },
+  { name: "Warszawa", kind: Kind.HOUSING, lon: 21.01, lat: 52.23, demand: 4.0, tier: 0, label: "right" },
+  { name: "Śląsk", kind: Kind.INDUSTRY, lon: 19.02, lat: 50.26, demand: 4.5, tier: 0 },
+  { name: "Łódź", kind: Kind.HOUSING, lon: 19.55, lat: 51.8, demand: 2.0, tier: 0, label: "right" },
+  { name: "Kraków", kind: Kind.HOUSING, lon: 19.94, lat: 50.06, demand: 2.0, tier: 0 },
+  { name: "Wrocław", kind: Kind.HOUSING, lon: 17.03, lat: 51.11, demand: 2.5, tier: 1 },
+  { name: "Poznań", kind: Kind.HOUSING, lon: 16.93, lat: 52.41, demand: 2.0, tier: 1 },
+  { name: "Trójmiasto", kind: Kind.HOUSING, lon: 18.5, lat: 54.38, demand: 2.5, tier: 1 },
+  { name: "Częstochowa", kind: Kind.INDUSTRY, lon: 18.98, lat: 50.79, demand: 2.0, tier: 1, label: "left" },
   { name: "Szczecin", kind: Kind.HOUSING, lon: 14.6, lat: 53.43, demand: 1.5, tier: 2, label: "right" },
   { name: "Lublin", kind: Kind.HOUSING, lon: 22.57, lat: 51.25, demand: 1.5, tier: 2 },
   { name: "Bydgoszcz-Toruń", kind: Kind.HOUSING, lon: 18.3, lat: 53.08, demand: 2.0, tier: 2 },
   // Orlen refinery.
-  { name: "Płock", kind: Kind.INDUSTRY, lon: 19.7, lat: 52.55, demand: 3.0, tier: 2 },
+  { name: "Płock", kind: Kind.INDUSTRY, lon: 19.7, lat: 52.55, demand: 2.5, tier: 2 },
   { name: "Białystok", kind: Kind.HOUSING, lon: 23.16, lat: 53.13, demand: 1.5, tier: 3 },
   { name: "Rzeszów", kind: Kind.HOUSING, lon: 22.0, lat: 50.04, demand: 1.5, tier: 3 },
   { name: "Olsztyn", kind: Kind.HOUSING, lon: 20.48, lat: 53.78, demand: 1.5, tier: 3 },
   // KGHM copper (Legnica, Lubin, Głogów).
-  { name: "Legnica", kind: Kind.INDUSTRY, lon: 16.16, lat: 51.21, demand: 3.0, tier: 3, label: "left" },
+  { name: "Legnica", kind: Kind.INDUSTRY, lon: 16.16, lat: 51.21, demand: 2.5, tier: 3, label: "left" },
 ],
   borders: [
   { name: "Import Deutschland", lon: 14.6, lat: 52.3, label: "right" },
@@ -107,8 +107,12 @@ export const PL: Country = {
   regions: { northFromLat: 53.0, southBelowLat: 51.0 },
   climate: { northLat: 54.8, southLat: 49.0, windSouth: 0.5, windNorth: 1.05, sunSouth: 1.0, sunNorth: 0.72 },
   // Play-test 4: "Startbauwerke abhängig von Land". Same number of pieces, another mix.
-  // Coal country: one Kohlekraftwerk more, less green, one small line more.
-  balance: { startInventory: { coal: 1, wind: -1, solar: -1, line_small: 1 } },
+  // Coal country: one Kohlekraftwerk more, one Windpark less.
+  // Roadmap r9 (measured with test/bot_smart.ts, see test/roadmap_r9.test.ts):
+  // the CO₂ budget ran out in every game (bot 39 against 63 in Germany): a
+  // bigger base budget (the Kohleausstieg rule still takes 30 % off), a Speicher
+  // instead of a small line, and the towns need about 15 % less.
+  balance: { startInventory: { coal: 1, wind: -1, line_small: -1, battery: 1 }, co2Budget: 2000 },
 };
 
 // English names for the German zone, region and place names on the map.

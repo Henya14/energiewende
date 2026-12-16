@@ -27,10 +27,9 @@ export const TIP_DAY = L(
   "Ziel: Halte 7 Tage durch, ohne Blackout und unter dem CO₂-Budget. Nach jedem Tag wählst du ein Upgrade.\n\nDie Uhr zählt die Spielzeit: Abends brauchen Wohngebiete am meisten Strom, nachts liefert Solar nichts.",
   "Goal: last 7 days without a blackout and within the CO₂ budget. After each day you pick an upgrade.\n\nThe clock shows game time: residential areas need the most power in the evening, solar delivers nothing at night.",
 );
-const fcH = Math.trunc(Config.WIND_FORECAST_HOURS);
 export const TIP_WEATHER = L(
-  `Wetter jetzt, in Prozent der vollen Leistung. Der Wind ändert sich langsam, die Sonne folgt der Uhrzeit.\n\nDie Vorschau zeigt den Wind in ${fcH} Stunden: Kommt eine Flaute, rechtzeitig Speicher füllen.`,
-  `Weather now, in percent of full output. The wind changes slowly, the sun follows the clock.\n\nThe forecast shows the wind in ${fcH} hours: if a lull is coming, fill your storage in time.`,
+  `Wetter jetzt, in Prozent der vollen Leistung. Der Wind ändert sich langsam, die Sonne folgt der Uhrzeit.\n\nDie Vorschau zeigt die nächsten 24 Stunden: blaue Balken Wind, gelbe Kurve Sonne, grau die Dunkelflaute. Kommt eine Flaute, rechtzeitig Speicher füllen.`,
+  `Weather now, in percent of full output. The wind changes slowly, the sun follows the clock.\n\nThe forecast shows the next 24 hours: blue bars wind, yellow curve sun, gray the dark lull. If a lull is coming, fill your storage in time.`,
 );
 export const SPEED_LABELS = [L("Pause", "Pause"), L("0,5×", "0.5×"), "1×", "2×"] as const;
 export const SPEED_TIPS = [

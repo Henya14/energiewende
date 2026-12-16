@@ -117,7 +117,9 @@ export const GB: Country = {
   climate: { northLat: 58.6, southLat: 50.0, windSouth: 0.8, windNorth: 1.05, sunSouth: 0.85, sunNorth: 0.6 },
   // Play-test 4: "Startbauwerke abhängig von Land". Same number of pieces, another mix.
   // Offshore wind: one Windpark more, one Solarpark less.
-  balance: { startInventory: { wind: 1, solar: -1 } },
+  // Roadmap r9 (measured with test/bot_smart.ts, see test/roadmap_r9.test.ts):
+  // a little above the others: the three interconnectors share what 2.5 would bring.
+  balance: { startInventory: { wind: 1, solar: -1 }, sharedDayPoints: 2.5 },
 };
 
 // English names for the German zone, region and place names on the map.

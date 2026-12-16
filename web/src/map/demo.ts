@@ -12,7 +12,7 @@ import type { MapView } from "./map_view";
 /** main.gd MAX_SIM_FRAME_SECONDS: a long frame does not become hours of game time. */
 export const MAX_SIM_FRAME_SECONDS = 0.1;
 
-export const PLACE_KINDS: Readonly<Record<string, number>> = { wind: K.WIND, solar: K.SOLAR, battery: K.BATTERY, hub: K.HUB, coal: K.COAL, gas: K.GAS };
+export const PLACE_KINDS: Readonly<Record<string, number>> = { wind: K.WIND, solar: K.SOLAR, battery: K.BATTERY, hub: K.HUB, coal: K.COAL, gas: K.GAS, electrolyser: K.ELECTROLYSER };
 
 /** Game hours one frame of `delta` real seconds advances at a speed factor
  * (main.gd sim_hours_for_frame, with the factor instead of the button index). */

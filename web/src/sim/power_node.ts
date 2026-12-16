@@ -27,6 +27,11 @@ export class PowerNode {
   spawnedAt = 0.0;
   /** Built by the player (only matters for coal: no Strukturhilfe on shutdown). */
   built = false;
+  /** Coal: GWh delivered so far today, and how busy it was yesterday (share of
+   * its full power over 24 h; -1 before the first evening). Roadmap 6: shows
+   * the player when shutting a plant down is safe. */
+  dayProduced = 0.0;
+  lastDayShare = -1.0;
   /** Power in GW; 0 means the default for the kind (Config.RATED). */
   rated = 0.0;
 
@@ -43,6 +48,18 @@ export class PowerNode {
   batteryFlow = 0.0;
   /** Border points: green GW sent abroad in this solve. */
   exported = 0.0;
+  /** Roadmap r3, Elektrolyseur: surplus green GW it takes in this solve. */
+  h2In = 0.0;
+
+  // Roadmap r4 (new rules only, src/sim/blackout.ts).
+  /** 0 ok, 1 yellow (blackout risk), 2 red (countdown runs). */
+  blackoutStage = 0;
+  /** Lastabwurf: the industry is off the grid until this game hour, and can be
+   * switched off again from shedReadyAt on. */
+  shedUntil = 0.0;
+  shedReadyAt = 0.0;
+  /** GW switched off by Lastabwurf in the last solve (0 when not shed). */
+  shedGw = 0.0;
 
   isConsumer(): boolean {
     return this.kind === 0 || this.kind === 1; // INDUSTRY, HOUSING

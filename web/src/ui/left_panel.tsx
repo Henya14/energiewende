@@ -4,12 +4,14 @@
 import * as Config from "../sim/config";
 import type { GameApi } from "../game/api";
 import { L } from "../i18n";
-import { TOOLS, toolHelp, undoTip, windForecast, windLevel } from "../game/hud_text";
+import { TOOLS, toolHelp, undoTip, windLevel } from "../game/hud_text";
 import { gameDaylight } from "../map/weather";
 import { roundi } from "../sim/gdmath";
 import { clockText, dayText, dialLook, pct, toolStock } from "./format";
 import * as T from "./texts";
 import * as Geo from "../sim/geo";
+import { incidentText, incidentTip } from "../sim/incidents";
+import { dateText } from "../game/daily";
 
 /** Day/night dial (hud.gd Dial): the sky follows the light, the sun sinks and the moon rises. */
 export function Dial({ light, size = 46 }: { light: number; size?: number }) {
@@ -53,14 +55,17 @@ export function Dial({ light, size = 46 }: { light: number; size?: number }) {
 }
 
 /** "Wind stark · 70 %" and twelve small bars for the next 12 hours (hud.gd WindStrip). */
-export function WindStrip({ now, hours }: { now: number; hours: readonly number[] }) {
+export function WindStrip({ now, hours, sun }: { now: number; hours: readonly number[]; sun?: number }) {
   const lv = windLevel(now);
   // 6 px per hour (Godot: 7) so "Wind schwach · 25 %" fits beside the bars.
   const step = 6;
   const w = hours.length * step + 1;
   return (
     <div class="windstrip" style={{ display: "flex", alignItems: "flex-end", justifyContent: "space-between", height: 22 }}>
-      <span style={{ color: lv.color, fontWeight: 800, fontSize: 12.5, lineHeight: "18px", whiteSpace: "nowrap" }}>{L(`Wind ${lv.word} · ${roundi(now * 100)} %`, `Wind: ${lv.word} · ${roundi(now * 100)} %`)}</span>
+      <span style={{ color: lv.color, fontWeight: 800, fontSize: 12.5, lineHeight: "18px", whiteSpace: "nowrap" }}>
+        {L(`Wind ${lv.word} · ${roundi(now * 100)} %`, `Wind: ${lv.word} · ${roundi(now * 100)} %`)}
+        {sun !== undefined && <span class="lp-sun">{L(` · Sonne ${roundi(sun * 100)} %`, ` · Sun ${roundi(sun * 100)} %`)}</span>}
+      </span>
       {hours.length > 0 && (
         <svg width={w} height={22} viewBox={`0 0 ${w} 22`} aria-hidden="true">
           {hours.map((v, i) => {
@@ -71,6 +76,54 @@ export function WindStrip({ now, hours }: { now: number; hours: readonly number[
         </svg>
       )}
     </div>
+  );
+}
+
+/** One hour of the forecast: wind 0..1, sun 0..1, inside the Dunkelflaute. */
+export interface ForecastHour {
+  wind: number;
+  sun: number;
+  lull: boolean;
+}
+
+/** The next 24 hours of wind and sun (the weather is fixed by the seed, so this
+ * is exact). Roadmap 5: storage and reserves need planning, and the
+ * Dunkelflaute was only a line of text. */
+export function forecast(sim: { windAt(h: number): number; sunAtHour(h: number): number; inLull(h: number): boolean; hourTotal: number }): ForecastHour[] {
+  const out: ForecastHour[] = [];
+  for (let i = 0; i < 24; i++) {
+    const h = Math.floor(sim.hourTotal) + i;
+    out.push({ wind: sim.windAt(h), sun: sim.sunAtHour(h + 0.5), lull: sim.inLull(h) });
+  }
+  return out;
+}
+
+export function Forecast({ hours, width = 214, height = 40 }: { hours: readonly ForecastHour[]; width?: number; height?: number }) {
+  if (hours.length === 0) return null;
+  const top = 2;
+  const base = height - 12; // room for the hour marks
+  const span = base - top;
+  const step = width / hours.length;
+  const sunPts = hours.map((hr, i) => `${(i + 0.5) * step},${base - hr.sun * span}`);
+  const area = `0,${base} ${sunPts.join(" ")} ${width},${base}`;
+  return (
+    <svg class="forecast" width={width} height={height} viewBox={`0 0 ${width} ${height}`} aria-label={L("Wetter der nächsten 24 Stunden", "Weather for the next 24 hours")}>
+      {hours.map((hr, i) =>
+        hr.lull ? <rect key={`l${i}`} x={i * step} y={top} width={step + 0.5} height={span} fill={Config.C_INK_SOFT} fill-opacity={0.22} /> : null,
+      )}
+      <polygon points={area} fill={Config.C_SOLAR} fill-opacity={0.22} />
+      {hours.map((hr, i) => {
+        const h = Math.max(1.5, hr.wind * span);
+        return <rect key={i} x={i * step + 1} y={base - h} width={Math.max(2, step - 2.5)} height={h} rx={1} fill={Config.C_WIND} fill-opacity={i === 0 ? 1 : 0.75} />;
+      })}
+      <polyline points={sunPts.join(" ")} fill="none" stroke={Config.C_SOLAR} stroke-width={2} stroke-linejoin="round" />
+      <line x1={0} y1={base + 0.5} x2={width} y2={base + 0.5} stroke={Config.C_INK_SOFT} stroke-opacity={0.5} stroke-width={1} />
+      {[0, 6, 12, 18].map((i) => (
+        <text key={i} x={i * step + 1} y={height - 1.5} font-size={9} font-weight={700} fill={Config.C_INK_SOFT}>
+          {i === 0 ? L("jetzt", "now") : `+${i} h`}
+        </text>
+      ))}
+    </svg>
   );
 }
 
@@ -111,14 +164,28 @@ function Chips({ count }: { count: number }) {
   );
 }
 
+/** Roadmap r3: the H₂ meter shows once the player has an Elektrolyseur (built or in stock). */
+export function showH2(sim: { classicRules: boolean; h2Stored: number; inventory: Record<string, number>; nodes: Map<number, { kind: number }> }): boolean {
+  if (sim.classicRules) return false;
+  if (sim.h2Stored > 0.0 || (sim.inventory.electrolyser ?? 0) > 0) return true;
+  for (const n of sim.nodes.values()) if (n.kind === Config.Kind.ELECTROLYSER) return true;
+  return false;
+}
+
+export function h2Tip(stored: number): string {
+  const now = Math.round(stored);
+  const cap = Math.round(Config.H2_CAP_GWH);
+  return L(
+    `Wasserstoff im ganzen Land: ${now} von ${cap} GWh.\nElektrolyseure machen ihn aus Ökostrom, der sonst abgeregelt würde.\nGaskraftwerke verbrennen ihn zuerst: ohne CO₂ und als Ökostrom.`,
+    `Hydrogen in the whole country: ${now} of ${cap} GWh.\nElectrolysers make it from green power that would be curtailed.\nGas plants burn it first: CO₂-free and counted as green power.`,
+  );
+}
+
 export function LeftPanel({ game }: { game: GameApi }) {
   const sim = game.sim;
   const hour = sim !== null ? sim.hourOfDay() : Config.START_HOUR;
   const sun = sim !== null ? sim.sun() : 1.0;
   const wind = sim !== null ? sim.wind() : 0.5;
-  const hours: number[] = [];
-  if (sim !== null) for (let i = 0; i < 12; i++) hours.push(sim.windAt(sim.hourTotal + i));
-  const later = sim !== null ? sim.windAt(sim.hourTotal + Config.WIND_FORECAST_HOURS) : wind;
   const undoLabel = sim !== null ? game.undoLabel() : "";
 
   return (
@@ -126,6 +193,12 @@ export function LeftPanel({ game }: { game: GameApi }) {
       <h1>Energiewende</h1>
       <div class="lp-mode" data-tip={T.TIP_MODE}>
         {sim === null ? " " : `${Geo.country().name} · ${Geo.country().ruleTitle}`}
+        {/* Roadmap r7: a daily-challenge game says so where the country is named. */}
+        {sim !== null && sim.dailyDate !== "" && (
+          <span class="daily-tag" data-tip={L("Heute für alle dieselbe Karte und dasselbe Wetter. Dein bestes Ergebnis von heute zählt.", "The same map and weather for everyone today. Your best result of the day counts.")}>
+            {L(`Herausforderung ${dateText(sim.dailyDate)}`, `Challenge ${dateText(sim.dailyDate)}`)}
+          </span>
+        )}
       </div>
       <div class="lp-day" data-tip={T.TIP_DAY}>
         <Dial light={gameDaylight(hour)} />
@@ -135,14 +208,19 @@ export function LeftPanel({ game }: { game: GameApi }) {
         </div>
       </div>
       <div data-tip={T.TIP_WEATHER}>
-        <WindStrip now={wind} hours={hours} />
-      </div>
-      <div class="lp-weather" data-tip={T.TIP_WEATHER}>
-        {L(`Sonne ${roundi(sun * 100)} %  ·  ${windForecast(wind, later)}`, `Sun ${roundi(sun * 100)} %  ·  ${windForecast(wind, later)}`)}
+        {/* Wind and sun now in one line; the 24-hour chart shows what comes (roadmap 5). */}
+        <WindStrip now={wind} hours={[]} sun={sun} />
+        {sim !== null && <Forecast hours={forecast(sim)} />}
       </div>
       {sim !== null && sim.lullText() !== "" && (
         <div class="lull" data-tip={T.TIP_LULL}>
           {sim.lullText()}
+        </div>
+      )}
+      {/* Roadmap r1: announced and running incidents (storm, outage, demand peak). */}
+      {sim !== null && incidentText(sim) !== "" && (
+        <div class="incident" data-tip={`${incidentText(sim)}\n\n${incidentTip()}`}>
+          {incidentText(sim)}
         </div>
       )}
       <div class="lp-speed">
@@ -155,6 +233,7 @@ export function LeftPanel({ game }: { game: GameApi }) {
       <div style={{ height: 2 }} />
       <Meter name="CO₂" share={sim !== null ? sim.co2Share() : 0} color={Config.C_COAL} tip={T.TIP_CO2} />
       <Meter name={L("Öko", "Green")} share={sim !== null ? sim.dayGreenShare() : 0} color={Config.C_GREEN} tip={T.TIP_ECO} corridor />
+      {sim !== null && showH2(sim) && <Meter name="H₂" share={sim.h2Stored / Config.H2_CAP_GWH} color={Config.C_H2} tip={h2Tip(sim.h2Stored)} />}
       <div class="lp-build">
         <span class="section-head">{L("BAUEN", "BUILD")}</span>
         <button class="btn" data-tip={T.TRADE_TIP} onClick={() => game.tradeLines()}>

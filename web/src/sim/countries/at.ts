@@ -129,7 +129,10 @@ export const AT: Country = {
   climate: { northLat: 48.9, southLat: 46.5, windSouth: 0.4, windNorth: 0.9, sunSouth: 1.1, sunNorth: 0.85 },
   // Play-test 4: "Startbauwerke abhängig von Land". Same number of pieces, another mix.
   // Mountains and little wind: one Speicher more, one Windpark less.
-  balance: { startInventory: { wind: -1, battery: 1 } },
+  // Roadmap r9 (measured with test/bot_smart.ts, see test/roadmap_r9.test.ts):
+  // the bot scored 77 here against 63 in Germany: the four border points share
+  // what three would bring (import and export per day).
+  balance: { startInventory: { wind: -1, battery: 1 }, sharedDayPoints: 3 },
 };
 
 // English names for the German zone, region and place names on the map.

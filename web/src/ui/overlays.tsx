@@ -3,7 +3,8 @@
 // feedback.gd open). Every button calls the game; the game decides what
 // comes next (GameApi.overlay).
 import { L, lang, switchLang } from "../i18n";
-import type { ComponentChildren } from "preact";
+import { DayReviewCard } from "./day_review";
+import { Fragment, type ComponentChildren } from "preact";
 import { useEffect, useRef, useState } from "preact/hooks";
 import * as Config from "../sim/config";
 import type { FeedbackStatus, GameApi, Overlay } from "../game/api";
@@ -16,6 +17,9 @@ import { BadgeIcon, CardIcon } from "./card_icon";
 import { measureText } from "./measure";
 import { badgeFamilies } from "../game/achievements";
 import { COUNTRIES, countryById } from "../sim/countries";
+import { DAILY_PER_DATE, copyText, countryName, dailyChallenge, dateText, localDateKey } from "../game/daily";
+import { countryCode, starText, thresholdText, type CampaignState } from "../game/campaign";
+import { startBonusRule, startBonusText } from "../sim/start_bonus";
 
 /** Overlay card: dim layer, centred card with heading and body (hud.gd _open_overlay). */
 function Sheet(props: { title: string; body?: string; width: number; children?: ComponentChildren }) {
@@ -48,10 +52,11 @@ export function cardTextWidth(width: number, n: number, gap = 12): number {
 }
 
 /** A big clickable card: title, text, optional icon (hud.gd _card). */
-function Pick(props: { title: string; text: string; onClick: () => void; on?: boolean; icon?: string; minHeight?: number; textWidth?: number }) {
+function Pick(props: { title: string; text: string; catchText?: string; onClick: () => void; on?: boolean; icon?: string; minHeight?: number; textWidth?: number; stacked?: boolean }) {
   const tw = props.textWidth ?? 0;
   const ts = tw > 0 ? titleSize(props.title, tw) : 17;
-  const ds = tw > 0 ? textSize(props.text, props.icon ? tw - 38 : tw) : 12;
+  // Stacked (five cards in a row): the icon sits under the text, not beside it.
+  const ds = tw > 0 ? textSize(props.text, props.icon && props.stacked !== true ? tw - 38 : tw) : 12;
   return (
     <button class={props.on ? "pick on" : "pick"} style={props.minHeight ? { minHeight: `${props.minHeight}px` } : undefined} onClick={props.onClick} aria-pressed={props.on}>
       <span class="pick-title" style={ts !== 17 ? { fontSize: `${ts}px` } : undefined}>
@@ -61,6 +66,11 @@ function Pick(props: { title: string; text: string; onClick: () => void; on?: bo
         <span>{props.text}</span>
         {props.icon && <CardIcon icon={props.icon} />}
       </span>
+      {props.catchText !== undefined && (
+        <span class="pick-catch">
+          {L("Haken", "Catch")}: {props.catchText}
+        </span>
+      )}
     </button>
   );
 }
@@ -97,6 +107,7 @@ function StartSheet({ game, o, phone }: { game: GameApi; o: Extract<Overlay, { k
   const w = 680;
   const inGame = game.sim !== null && (game.sim.state === "running" || game.sim.state === "upgrade");
   const picked = game.settings.country;
+  const camp = game.campaign?.() ?? null;
   return (
     <Sheet
       title="Energiewende"
@@ -110,22 +121,34 @@ function StartSheet({ game, o, phone }: { game: GameApi; o: Extract<Overlay, { k
           "Pick a country:",
       )}>
       {o.canContinue && <Pick title={L("Weiterspielen", "Continue")} text={o.saveText} onClick={() => game.continueGame()} minHeight={62} />}
+      <DailyBlock game={game} />
       <div class="country-grid">
         {COUNTRIES.map((c) => {
           const best = game.highscores?.(c.id)[0];
+          const stars = camp?.countries.find((x) => x.country === c.id)?.stars ?? 0;
+          const next = camp?.next === c.id;
+          const cls = ["country-card", c.id === picked ? "last" : "", next ? "camp-next" : ""].filter((x) => x !== "").join(" ");
           return (
-            <button key={c.id} class={c.id === picked ? "country-card last" : "country-card"} onClick={() => game.startGame(Config.Mode.TOKENS, undefined, c.id)}>
+            <button key={c.id} class={cls} onClick={() => game.startGame(Config.Mode.TOKENS, undefined, c.id)}>
               <span class="country-top">
                 <strong>{c.name}</strong>
+                {camp !== null && (
+                  <span class="camp-stars" aria-label={L(`${stars} von 3 Sternen`, `${stars} of 3 stars`)}>
+                    {starText(stars)}
+                  </span>
+                )}
                 {/* Nothing before a first record: a "neu" here was mistaken for "Was ist neu". */}
                 {best !== undefined && <span class="country-best">{L("Bestwert", "Best")} {best.score}</span>}
               </span>
+              {next && <span class="camp-badge">{L("Kampagne: als Nächstes", "Campaign: up next")}</span>}
               <span class="country-rule">{c.ruleTitle}</span>
               <span class="country-blurb">{c.blurb}</span>
+              {camp !== null && <span class="camp-goal">{thresholdText(c.id)}</span>}
             </button>
           );
         })}
       </div>
+      {camp !== null && <CampaignBlock camp={camp} />}
       <p class="ov-small">
         {phone
           ? L(
@@ -156,6 +179,60 @@ function StartSheet({ game, o, phone }: { game: GameApi; o: Extract<Overlay, { k
       </div>
       {!game.ownsSave && <p class="ov-small danger">{L("Das Spiel ist in einem anderen Tab offen: dieser Tab speichert nicht.", "The game is open in another tab: this tab doesn't save.")}</p>}
     </Sheet>
+  );
+}
+
+/** Roadmap r7: the Herausforderung des Tages, one block above the country
+ * cards: today's country and date, the own best of today. */
+function DailyBlock({ game }: { game: GameApi }) {
+  // The UI's local calendar day; the game and the sim never read the clock.
+  const date = localDateKey(new Date());
+  const ch = dailyChallenge(date);
+  if (ch === null || game.startDaily === undefined) return null;
+  const best = game.dailyBest?.(date)[0];
+  return (
+    <button class="daily-block" onClick={() => game.startDaily?.(date)}>
+      <span class="daily-top">
+        <strong>{L("Herausforderung des Tages", "Daily challenge")}</strong>
+        <span class="daily-date">{dateText(date)}</span>
+      </span>
+      <span class="daily-country">{countryName(ch.country)}</span>
+      <span class="daily-best">
+        {best !== undefined ? L(`Dein Bestwert heute: ${best.score}`, `Your best today: ${best.score}`) : L("Heute noch nicht gespielt", "Not played yet today")}
+      </span>
+      <span class="daily-explain">
+        {L("Heute für alle gleich: dasselbe Land, dieselbe Karte, dasselbe Wetter. Morgen gibt es eine neue.", "The same for everyone today: same country, map and weather. A new one tomorrow.")}
+      </span>
+    </button>
+  );
+}
+
+/** Kampagne mit Sternen (roadmap r8): the path over the countries, the stars
+ * so far and the start bonus they bring. A recommendation, never a lock. */
+function CampaignBlock({ camp }: { camp: CampaignState }) {
+  const bonus = startBonusText(camp.bonus);
+  return (
+    <div class="camp-block">
+      <div class="camp-path">
+        <strong>{L("Kampagne", "Campaign")}</strong>
+        {camp.countries.map((c, i) => (
+          <span key={c.country} class={c.country === camp.next ? "camp-step next" : c.open ? "camp-step" : "camp-step later"}>
+            {i > 0 && <span class="camp-arrow">→</span>}
+            {countryCode(c.country)} {starText(c.stars)}
+          </span>
+        ))}
+      </div>
+      <p class="ov-small">
+        {L(
+          "Sterne gibt es für deinen Bestwert in jedem Land. Ein Land ist dran, wenn das vorige mindestens 1 Stern hat. Nur ein Vorschlag: alle Länder bleiben frei wählbar.",
+          "You earn stars for your best score in each country. A country is up once the one before has at least 1 star. Just a suggestion: every country stays open.",
+        )}{" "}
+        {camp.total > 0 && bonus !== ""
+          ? L(`Deine ${camp.total} Sterne: ${bonus} zum Start. `, `Your ${camp.total} stars: ${bonus} to start. `)
+          : ""}
+        {startBonusRule()}
+      </p>
+    </div>
   );
 }
 
@@ -241,13 +318,14 @@ function UpgradeSheet({ game, finishedDay }: { game: GameApi; finishedDay: numbe
       <p class="ov-body" style={{ color: ecoSummaryColor(finishedDay, sim.ecoTier) }}>
         {ecoSummary(finishedDay, sim.ecoShare, sim.ecoTier, sim.ecoCo2)}
       </p>
+      {sim.lastDayLog !== null && <DayReviewCard log={sim.lastDayLog} width={w - 80} />}
       {sections.map((items, section) => (
         <div key={section} style={{ display: "flex", flexDirection: "column", gap: "8px" }}>
           <div class="section-head">{heads[section]}</div>
-          <div class="ov-row picks">
+          <div class={items.length > 4 ? "ov-row picks many" : "ov-row picks"}>
             {items.map((it, i) => (
-              <Pick key={it.id} title={it.title} text={it.text} icon={CARD_ICONS[it.id]} on={picked[section] === i} minHeight={section === 0 ? 96 : 132}
-                textWidth={cardTextWidth(w, items.length)}
+              <Pick key={it.id} title={it.title} text={it.text} catchText={"catchText" in it ? it.catchText : undefined} icon={CARD_ICONS[it.id]} on={picked[section] === i} minHeight={section === 0 ? 96 : 132}
+                textWidth={cardTextWidth(w, items.length)} stacked={items.length > 4}
                 onClick={() => setPicked(section === 0 ? [i, picked[1]] : [picked[0], i])} />
             ))}
           </div>
@@ -283,7 +361,7 @@ function ConfirmSheet({ game, o }: { game: GameApi; o: Extract<Overlay, { kind: 
 }
 
 /** "12.12.", the day reached: one row of the highscore table. */
-function HighscoreTable({ list, mark }: { list: readonly HighscoreEntry[]; mark?: string }) {
+function HighscoreTable({ list, mark }: { list: readonly Pick<HighscoreEntry, "id" | "score" | "won" | "day" | "at">[]; mark?: string }) {
   if (list.length === 0) return <p class="ov-small">{L("Noch keine Einträge. Spiel eine Woche, dann steht hier dein Ergebnis.", "No entries yet. Play a week and your result shows up here.")}</p>;
   return (
     <ol class="hs-list">
@@ -305,8 +383,15 @@ function HighscoreTable({ list, mark }: { list: readonly HighscoreEntry[]; mark?
 function ScoreBox({ o }: { o: Extract<Overlay, { kind: "end" }> }) {
   const s = o.score;
   const r = o.record;
+  const d = o.daily;
   const place = !r.saved
     ? L("Nicht gespeichert: der Browser erlaubt hier kein Speichern.", "Not saved: this browser won't save here.")
+    : d !== undefined
+      ? d.rank === 1
+        ? L(`Dein Bestwert in der Herausforderung vom ${dateText(d.date)}!`, `Your best in the challenge of ${dateText(d.date)}!`)
+        : d.rank > 0
+          ? L(`Platz ${d.rank} in der Herausforderung vom ${dateText(d.date)}`, `#${d.rank} in the challenge of ${dateText(d.date)}`)
+          : L(`Nicht unter deinen besten ${DAILY_PER_DATE} dieser Herausforderung`, `Not in your top ${DAILY_PER_DATE} for this challenge`)
     : r.rank === 1
       ? L("Neuer Rekord!", "New record!")
       : r.rank > 0
@@ -340,7 +425,7 @@ function ScoreBox({ o }: { o: Extract<Overlay, { kind: "end" }> }) {
           {L(`Spiel vor Ende der Woche vorbei: alle Teile zählen nur zu ${Math.round(s.lasted * 100)} %.`, `Game over before the week was done: every part counts only ${Math.round(s.lasted * 100)} %.`)}
         </p>
       )}
-      <p class={r.rank === 1 ? "score-place best" : "score-place"}>{place}</p>
+      <p class={(d !== undefined ? d.rank : r.rank) === 1 ? "score-place best" : "score-place"}>{place}</p>
     </div>
   );
 }
@@ -351,12 +436,44 @@ function EndSheet({ game, o }: { game: GameApi; o: Extract<Overlay, { kind: "end
       <ScoreBox o={o} />
       {/* Top three only: with five rows the sheet was taller than a 720 px laptop screen. */}
       {o.record.list.length > 1 && <HighscoreTable list={o.record.list.slice(0, 3)} mark={o.record.rank > 0 ? o.record.list[o.record.rank - 1].id : undefined} />}
+      {o.daily !== undefined && o.daily.list.length > 1 && <HighscoreTable list={o.daily.list.slice(0, 3)} mark={o.daily.rank > 0 ? o.daily.list[o.daily.rank - 1].id : undefined} />}
+      {o.daily !== undefined && <DailyShare text={o.daily.share} />}
       <div class="ov-row picks">
-        <Pick title={L("Nochmal", "Play again")} text={countryById(game.sim?.country ?? "de")?.name ?? ""} onClick={() => game.startGame(Config.Mode.TOKENS, undefined, game.sim?.country)} minHeight={64} />
+        {o.daily !== undefined ? (
+          <Pick title={L("Nochmal", "Play again")} text={L(`Herausforderung ${dateText(o.daily.date)}`, `Challenge ${dateText(o.daily.date)}`)} onClick={() => game.startDaily?.(o.daily!.date)} minHeight={64} />
+        ) : (
+          <Pick title={L("Nochmal", "Play again")} text={countryById(game.sim?.country ?? "de")?.name ?? ""} onClick={() => game.startGame(Config.Mode.TOKENS, undefined, game.sim?.country)} minHeight={64} />
+        )}
         <Pick title={L("Anderes Land", "Other country")} text={L("Zur Länderauswahl", "To the country list")} onClick={() => game.showOverlay({ kind: "start", canContinue: false, saveText: "" })} minHeight={64} />
       </div>
       <Pick title={L("Wie war's?", "How was it?")} text={L("Feedback an das Team schicken", "Send feedback to the team")} onClick={() => game.showOverlay({ kind: "feedback", back: "end" })} minHeight={56} />
     </Sheet>
+  );
+}
+
+/** Roadmap r7: the result as text to share. Copies through the clipboard; if
+ * the browser refuses, the text is marked so Strg+C copies it. */
+function DailyShare({ text }: { text: string }) {
+  const [state, setState] = useState<"idle" | "copied" | "manual">("idle");
+  const box = useRef<HTMLTextAreaElement>(null);
+  useEffect(() => {
+    if (state === "manual") box.current?.select();
+  }, [state]);
+  const copy = async () => {
+    const clip = typeof navigator !== "undefined" ? navigator.clipboard : undefined;
+    setState((await copyText(text, clip)) ? "copied" : "manual");
+  };
+  return (
+    <div class="daily-share">
+      <textarea ref={box} class="daily-share-text" readOnly rows={3} value={text} onFocus={(e) => e.currentTarget.select()} />
+      <div class="daily-share-row">
+        <button class="btn" onClick={() => void copy()}>
+          {L("Ergebnis kopieren", "Copy result")}
+        </button>
+        {state === "copied" && <span class="daily-copied">{L("Kopiert! Jetzt einfügen und teilen.", "Copied! Now paste and share.")}</span>}
+        {state === "manual" && <span class="daily-manual">{L("Kopieren ging nicht: der Text ist markiert, kopiere ihn mit Strg+C.", "Copying failed: the text is selected, copy it with Ctrl+C.")}</span>}
+      </div>
+    </div>
   );
 }
 
@@ -434,25 +551,65 @@ function AchievementsSheet({ game }: { game: GameApi }) {
 }
 
 function NewsSheet({ game, entries }: { game: GameApi; entries: readonly NewsEntry[] }) {
+  // A long release note scrolls inside the card: the title stays on top and
+  // "Los geht's" stays reachable at the bottom (Henrik, 2026-12-16). A fade
+  // and "mehr" at the bottom edge say there is more below.
+  const [more, setMore] = useState(false);
+  const list = useRef<HTMLDivElement>(null);
+  const check = () => {
+    const el = list.current;
+    if (el !== null) setMore(el.scrollHeight - el.scrollTop - el.clientHeight > 4);
+  };
+  useEffect(() => {
+    check();
+    window.addEventListener("resize", check);
+    return () => window.removeEventListener("resize", check);
+  }, [entries]);
+  const headline = entries.find((e) => e.headline !== undefined)?.headline;
   return (
-    <Sheet title={L("Was ist neu", "What's new")} width={520}>
-      {entries.map((e) => (
-        <div key={e.id} class="news-entry">
-          <div class="section-head">{e.date.toUpperCase()}</div>
-          {e.items.map((it) => (
-            <div key={it.title} class="news-item">
-              <strong>{it.title}</strong>
-              <span>{it.text}</span>
-            </div>
-          ))}
+    <div class="ov" role="dialog" aria-modal="true" aria-label={L("Was ist neu", "What's new")}>
+      <div class="ov-center">
+        <div class="ov-card news-card" style={{ width: "560px" }}>
+          <h1>
+            {L("Was ist neu", "What's new")}
+            {headline !== undefined && <span class="news-headline">{headline}</span>}
+          </h1>
+          <div class={more ? "news-list more" : "news-list"} ref={list} onScroll={check} tabIndex={0}>
+            {entries.map((e) => {
+              let group: string | undefined;
+              return (
+                <div key={e.id} class="news-entry">
+                  <div class="section-head news-date">{e.date.toUpperCase()}</div>
+                  {e.items.map((it) => {
+                    const head = it.group !== undefined && it.group !== group ? it.group : null;
+                    group = it.group;
+                    return (
+                      <Fragment key={it.title}>
+                        {head !== null && <div class="news-group">{head}</div>}
+                        <div class="news-item">
+                          <strong>{it.title}</strong>
+                          <span>{it.text}</span>
+                        </div>
+                      </Fragment>
+                    );
+                  })}
+                </div>
+              );
+            })}
+          </div>
+          {more && (
+            <button class="news-more" onClick={() => list.current?.scrollBy({ top: list.current.clientHeight * 0.8, behavior: "smooth" })}>
+              {L("mehr ▾", "more ▾")}
+            </button>
+          )}
+          <div class="ov-row">
+            <button class="btn big on" onClick={() => game.escape()}>
+              {L("Los geht's", "Let's go")}
+            </button>
+          </div>
         </div>
-      ))}
-      <div class="ov-row">
-        <button class="btn big on" onClick={() => game.escape()}>
-          {L("Los geht's", "Let's go")}
-        </button>
       </div>
-    </Sheet>
+    </div>
   );
 }
 

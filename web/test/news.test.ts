@@ -40,7 +40,9 @@ describe("what's new", () => {
     st.setItem(NEWS_KEY, NEWS[0].id);
     expect(unseenNews(st)).toEqual([]);
     st.setItem(NEWS_KEY, "2000-01-01");
-    expect(unseenNews(st).map((e) => e.id)).toEqual(NEWS.map((e) => e.id));
+    // The big release repeats today's earlier entries, so they are not shown next to it.
+    const covered = new Set(NEWS.flatMap((e) => e.covers ?? []));
+    expect(unseenNews(st).map((e) => e.id)).toEqual(NEWS.filter((e) => !covered.has(e.id)).map((e) => e.id));
   });
 
   it("a failing write leaves nothing stored and the card comes again next time", () => {
@@ -72,5 +74,54 @@ describe("what's new", () => {
     for (let i = 1; i < NEWS.length; i++) expect(NEWS[i - 1].id > NEWS[i].id).toBe(true);
     // A letter after the date marks a second update on the same day ("2026-12-16b").
     for (const e of NEWS) expect(e.id).toMatch(/^\d{4}-\d{2}-\d{2}[a-z]?$/);
+  });
+});
+
+describe("the big release of 2026-12-16", () => {
+  it("covers everything from today once: a player who saw nothing of today gets one card", () => {
+    const st = new FakeStorage();
+    st.setItem(HIGHSCORE_KEY, "[]");
+    st.setItem(NEWS_KEY, "2026-12-15");
+    expect(unseenNews(st).map((e) => e.id)).toEqual(["2026-12-16c"]);
+    // Every item of the covered entries is in the big one (the drag hint only once).
+    const big = NEWS[0];
+    expect(big.headline).toBeTruthy();
+    const titles = new Set(big.items.map((i) => i.title));
+    for (const id of big.covers ?? []) {
+      const old = NEWS.find((e) => e.id === id)!;
+      for (const it of old.items) if (it.title !== "Verschieben per Ziehen") expect(titles.has(it.title), it.title).toBe(true);
+    }
+    // Two groups: tonight first, then earlier today; no item without a group.
+    const groups = [...new Set(big.items.map((i) => i.group))];
+    expect(groups).toEqual(["Neu heute Abend", "Heute schon gekommen"]);
+  });
+
+  it("a player who saw the earlier card of today still gets the big one", () => {
+    const st = new FakeStorage();
+    st.setItem(HIGHSCORE_KEY, "[]");
+    st.setItem(NEWS_KEY, "2026-12-16b");
+    expect(unseenNews(st).map((e) => e.id)).toEqual(["2026-12-16c"]);
+  });
+
+  it("every line exists in English too", async () => {
+    const { vi } = await import("vitest");
+    const de = NEWS[0];
+    vi.resetModules();
+    const i18n = await import("../src/i18n");
+    i18n.setLangForTest("en");
+    try {
+      const en = (await import("../src/game/news")).NEWS[0];
+      expect(en.items).toHaveLength(de.items.length);
+      expect(en.headline).toBe("Big update");
+      expect(en.date).toBe("December 16, 2026");
+      en.items.forEach((it, k) => {
+        expect(it.text, it.title).not.toBe(de.items[k].text);
+        expect(it.text).not.toMatch(/[äöüß]| und | der | die | das /);
+        expect(it.group).toBe(k < 10 ? "New tonight" : "Earlier today");
+      });
+    } finally {
+      i18n.setLangForTest("de");
+      vi.resetModules();
+    }
   });
 });

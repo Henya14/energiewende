@@ -30,6 +30,8 @@ export const TOOLS: readonly ToolDef[] = [
   { id: "coal", label: L("Kohlekraftwerk", "Coal plant"), key: "coal", shortcut: "8" },
   // Play-test 4: the gas plant; the number keys stay as they were.
   { id: "gas", label: L("Gaskraftwerk", "Gas plant"), key: "gas", shortcut: "G" },
+  // Roadmap r3: Wasserstoff aus Überschuss.
+  { id: "electrolyser", label: L("Elektrolyseur", "Electrolyser"), key: "electrolyser", shortcut: "E" },
   { id: "demolish", label: L("Abreißen", "Demolish"), key: "", shortcut: "9" },
 ];
 
@@ -40,6 +42,7 @@ export const CARD_ICONS: Readonly<Record<string, string>> = {
   s_lines: "line", big_line: "big_line", cables: "cable",
   s_battery: "battery", battery: "battery", hubs: "hub",
   buerger_pv: "roof", grant: "coin", gas: "gas",
+  deal_coal: "coal", deal_modules: "solar", deal_offshore: "wind", deal_lease: "battery", deal_gas: "gas", deal_permit: "big_line", s_h2: "h2",
 };
 
 /** Largest font size from base down to minSize at which every word fits width.
@@ -80,10 +83,14 @@ export function windLevel(w: number): WindLevel {
 
 /** "Wind in 6 h: 40 % · flaut ab" (no arrows: the fonts have none). */
 export function windForecast(now: number, later: number): string {
-  let trend = L("bleibt", "steady");
-  if (later > now + 0.1) trend = L("frischt auf", "picking up");
-  else if (later < now - 0.1) trend = later < 0.35 ? L("flaut ab", "dying down") : L("lässt nach", "easing");
-  return `Wind in ${Math.trunc(Config.WIND_FORECAST_HOURS)} h: ${roundi(later * 100)} % · ${trend}`;
+  return `Wind in ${Math.trunc(Config.WIND_FORECAST_HOURS)} h: ${roundi(later * 100)} % · ${windTrend(now, later)}`;
+}
+
+/** "frischt auf", "bleibt", "lässt nach", "flaut ab". */
+export function windTrend(now: number, later: number): string {
+  if (later > now + 0.1) return L("frischt auf", "picking up");
+  if (later < now - 0.1) return later < 0.35 ? L("flaut ab", "dying down") : L("lässt nach", "easing");
+  return L("bleibt", "steady");
 }
 
 /** The line under "Tag N geschafft": how green the day was and what it means. */
@@ -216,6 +223,19 @@ export function toolHelp(tool: string): ToolHelp {
         text: L(
           `Auf die Karte klicken. Flüssiggas (LNG): liefert ${gw} GW, sobald Wind, Sonne, Speicher und Import nicht reichen, vor der Kohle. Jede GWh Gasstrom verbraucht ${pct} % von dem CO₂ einer GWh Kohlestrom.\n\nDie Reserve für die Dunkelflaute.`,
           `Click the map. Liquefied gas (LNG): delivers ${gw} GW as soon as wind, sun, storage and import are not enough, before coal. Every GWh of gas power uses ${pct} % of the CO₂ of a GWh of coal power.\n\nThe reserve for the dark lull.`,
+        ),
+      };
+    }
+    case "electrolyser":
+    {
+      const gw = formatFixed(Config.RATED[Config.Kind.ELECTROLYSER], 0);
+      const eff = Math.round(Config.H2_EFFICIENCY * 100);
+      const cap = formatFixed(Config.H2_CAP_GWH, 0);
+      return {
+        title: L("Elektrolyseur", "Electrolyser"),
+        text: L(
+          `Auf die Karte klicken, am besten neben Wind- oder Solarparks. Nimmt bis ${gw} GW Ökostrom, der sonst abgeregelt würde, und macht daraus Wasserstoff (${eff} % kommen zurück).\n\nGaskraftwerke verbrennen den Wasserstoff zuerst: ohne CO₂ und als Ökostrom. Der Speicher fasst ${cap} GWh für das ganze Land.`,
+          `Click the map, best next to wind or solar farms. Takes up to ${gw} GW of green power that would be curtailed and turns it into hydrogen (${eff} % comes back).\n\nGas plants burn the hydrogen first: CO₂-free and counted as green power. The store holds ${cap} GWh for the whole country.`,
         ),
       };
     }

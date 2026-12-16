@@ -103,17 +103,17 @@ export const IT: Country = {
   places: [
   { name: "Fusina (Venedig)", kind: Kind.COAL, lon: 12.25, lat: 45.43, tier: 0, label: "right" },
   { name: "Civitavecchia", kind: Kind.COAL, lon: 11.68, lat: 42.33, tier: 0, label: "left" },
-  { name: "Mailand", kind: Kind.INDUSTRY, lon: 9.19, lat: 45.46, demand: 5.0, tier: 0 },
-  { name: "Rom", kind: Kind.HOUSING, lon: 12.65, lat: 41.87, demand: 4.5, tier: 0, label: "right" },
-  { name: "Turin", kind: Kind.INDUSTRY, lon: 7.68, lat: 45.07, demand: 3.0, tier: 1 },
-  { name: "Bologna", kind: Kind.INDUSTRY, lon: 11.4, lat: 44.53, demand: 3.0, tier: 1, label: "right" },
-  { name: "Florenz", kind: Kind.HOUSING, lon: 11.15, lat: 43.7, demand: 2.5, tier: 1, label: "left" },
-  { name: "Neapel", kind: Kind.HOUSING, lon: 14.3, lat: 40.88, demand: 3.5, tier: 1, label: "left" },
+  { name: "Mailand", kind: Kind.INDUSTRY, lon: 9.19, lat: 45.46, demand: 4.5, tier: 0 },
+  { name: "Rom", kind: Kind.HOUSING, lon: 12.65, lat: 41.87, demand: 4.0, tier: 0, label: "right" },
+  { name: "Turin", kind: Kind.INDUSTRY, lon: 7.68, lat: 45.07, demand: 2.5, tier: 1 },
+  { name: "Bologna", kind: Kind.INDUSTRY, lon: 11.4, lat: 44.53, demand: 2.5, tier: 1, label: "right" },
+  { name: "Florenz", kind: Kind.HOUSING, lon: 11.15, lat: 43.7, demand: 2.0, tier: 1, label: "left" },
+  { name: "Neapel", kind: Kind.HOUSING, lon: 14.3, lat: 40.88, demand: 3.0, tier: 1, label: "left" },
   { name: "Genua", kind: Kind.HOUSING, lon: 8.93, lat: 44.45, demand: 2.0, tier: 2, label: "left" },
   { name: "Verona", kind: Kind.HOUSING, lon: 10.99, lat: 45.44, demand: 2.0, tier: 2 },
   { name: "Bari", kind: Kind.HOUSING, lon: 16.58, lat: 41.15, demand: 2.0, tier: 2, label: "left" },
-  { name: "Tarent", kind: Kind.INDUSTRY, lon: 17.2, lat: 40.45, demand: 4.0, tier: 2, label: "right" },
-  { name: "Palermo", kind: Kind.HOUSING, lon: 13.35, lat: 38.08, demand: 2.5, tier: 2 },
+  { name: "Tarent", kind: Kind.INDUSTRY, lon: 17.2, lat: 40.45, demand: 3.5, tier: 2, label: "right" },
+  { name: "Palermo", kind: Kind.HOUSING, lon: 13.35, lat: 38.08, demand: 2.0, tier: 2 },
   { name: "Ancona", kind: Kind.HOUSING, lon: 13.4, lat: 43.55, demand: 1.5, tier: 3, label: "right" },
   { name: "Pescara", kind: Kind.HOUSING, lon: 14.1, lat: 42.4, demand: 1.5, tier: 3, label: "right" },
   { name: "Catania", kind: Kind.HOUSING, lon: 15.0, lat: 37.48, demand: 2.0, tier: 3, label: "left" },
@@ -132,8 +132,11 @@ export const IT: Country = {
   regions: { northFromLat: 44.3, southBelowLat: 41.5 },
   climate: { northLat: 47.0, southLat: 36.7, windSouth: 0.8, windNorth: 0.5, sunSouth: 1.3, sunNorth: 0.9 },
   // Play-test 4: "Startbauwerke abhängig von Land". Same number of pieces, another mix.
-  // Sun country: two Solarparks more, two Windparks less.
-  balance: { startInventory: { wind: -2, solar: 2 } },
+  // Sun country: one Solarpark more, one Windpark less.
+  // Roadmap r9 (measured with test/bot_smart.ts, see test/roadmap_r9.test.ts):
+  // the long country lost most games (bot 42 against 63 in Germany): a gas
+  // plant instead of a small line, a bigger CO₂ budget, and the towns need 10 % less.
+  balance: { startInventory: { wind: -1, solar: 1, line_small: -1, gas: 1 }, co2Budget: 1800 },
 };
 
 // English names for the German zone, region and place names on the map.

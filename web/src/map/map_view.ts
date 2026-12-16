@@ -22,6 +22,7 @@ import { Rng } from "../sim/random";
 import type { LinePreview, PlacePreview, Sim } from "../sim/sim";
 import { Vec2 } from "../sim/vec2";
 import type { Camera } from "./camera";
+import { drawIncidents } from "./incidents_draw";
 import {
   type ColorLike,
   type RGBA,
@@ -72,6 +73,7 @@ import { type BeadTrack, newTrack, stepBeads } from "./beads";
 import { isShort } from "./shortage";
 import { EASE_SECONDS, gameDaylight, rotorSpeed } from "./weather";
 import * as Rules from "../sim/rules";
+import * as Blackout from "../sim/blackout";
 import { L } from "../i18n";
 
 /** The drag preview's "no target yet" reason. sim.ts and game.ts set it as
@@ -972,6 +974,21 @@ export class MapView implements LayoutState {
         );
         break;
       }
+      case K.ELECTROLYSER: {
+        // Roadmap r3: a light tank with a hydrogen drop; the bar under the drop
+        // is the country's hydrogen store, the drop glows while it takes surplus.
+        const cx = p.x;
+        const cy = p.y - 3;
+        this._piece(c, "square", cx, cy, r * 0.8, col[0], col[1], 5);
+        const s = r * 0.5;
+        const busy = clampf(n.h2In / Config.RATED[K.ELECTROLYSER], 0.0, 1.0);
+        if (busy > 0.01) circle(c, cx, cy - s * 0.3, s * 1.1, withAlpha(Config.C_H2, 0.25 * busy));
+        polygon(c, [new Vec2(0, -s * 1.1), new Vec2(s * 0.55, -s * 0.05), new Vec2(s * 0.45, s * 0.35), new Vec2(0, s * 0.55), new Vec2(-s * 0.45, s * 0.35), new Vec2(-s * 0.55, -s * 0.05)], Config.C_H2, cx, cy - s * 0.3);
+        const level = clampf(sim.h2Stored / Config.H2_CAP_GWH, 0.0, 1.0);
+        fillRect(c, cx - s, cy + s * 0.55, s * 2, 2.5, withAlpha(Config.C_INK, 0.2));
+        if (level > 0.01) fillRect(c, cx - s, cy + s * 0.55, s * 2 * level, 2.5, Config.C_H2);
+        break;
+      }
       case K.HUB:
         arc(c, p.x + 1, p.y + 3, 5.5, 0, TAU, rgba(0.08, 0.05, 0.03, 0.3), 4.0);
         arc(c, p.x, p.y, 5.5, 0, TAU, col[1], 4.0);
@@ -1069,8 +1086,10 @@ export class MapView implements LayoutState {
     const py = n.pos.y + 2;
     const R = ringRadius(n) + 8.0;
     const a1 = -PI / 2 + TAU * n.pressure;
-    arc(c, px, py, R, -PI / 2, a1, Config.C_DANGER, 3.0);
-    this._piece(c, "square", px + Math.cos(a1) * R, py + Math.sin(a1) * R - 2, 3.5, "#d9473a", Config.C_DANGER_DARK, 2);
+    // Roadmap r4: the yellow stage draws its timer in amber (classic games keep stage 0: red).
+    const yellow = n.blackoutStage === Blackout.STAGE_YELLOW;
+    arc(c, px, py, R, -PI / 2, a1, yellow ? Config.C_AMBER : Config.C_DANGER, 3.0);
+    this._piece(c, "square", px + Math.cos(a1) * R, py + Math.sin(a1) * R - 2, 3.5, yellow ? "#f0a840" : "#d9473a", yellow ? "#9c5a10" : Config.C_DANGER_DARK, 2);
   }
 
   // --- Moving parts, every frame --------------------------------------------------------------
@@ -1129,7 +1148,11 @@ export class MapView implements LayoutState {
           break;
         }
       }
-      if (this.shortFade > 0.001 && isShort(n)) {
+      if (this.shortFade > 0.001 && isShort(n) && !sim.classicRules && n.blackoutStage !== Blackout.STAGE_RED) {
+        // Roadmap r4, stage 1 (gelb): a flickering amber ring, the warning before red.
+        const flick = Math.sin(this.time * 12.0 + n.id) > -0.2 ? 1.0 : 0.3;
+        arc(c, n.pos.x, n.pos.y, nodeExtent(n) + 5.0, 0.0, TAU, withAlpha(Config.C_AMBER, 0.9 * this.shortFade * flick), 3.5);
+      } else if (this.shortFade > 0.001 && isShort(n)) {
         // A thick red ring that breathes slowly, plus a faint wave going out.
         const ext = nodeExtent(n);
         const breathe = 0.5 + 0.5 * Math.sin(this.time * 3.0);
@@ -1137,6 +1160,14 @@ export class MapView implements LayoutState {
         arc(c, n.pos.x, n.pos.y, ext + 5.0 + 2.0 * breathe, 0.0, TAU, withAlpha(Config.C_DANGER, 0.9 * a), 4.0);
         const wave = fmod(this.time * 0.8 + n.id * 0.37, 1.0);
         arc(c, n.pos.x, n.pos.y, ext + 8.0 + 18.0 * wave, 0.0, TAU, withAlpha(Config.C_DANGER, 0.45 * (1.0 - wave) * a), 2.5);
+      }
+      if (Blackout.isShed(sim, n)) {
+        // Roadmap r4, Lastabwurf: a dashed grey ring that turns slowly (off the grid).
+        const ext = nodeExtent(n) + 5.0;
+        for (let i = 0; i < 10; i++) {
+          const a0 = (i * TAU) / 10.0 + this.time * 0.4;
+          arc(c, n.pos.x, n.pos.y, ext, a0, a0 + TAU / 20.0, withAlpha(Config.C_INK_SOFT, 0.85), 3.0);
+        }
       }
       if (n.id === this.focusNode) {
         const pulse = 0.5 + 0.5 * Math.sin(this.time * 6.0);
@@ -1151,6 +1182,7 @@ export class MapView implements LayoutState {
       polyline(c, this.paths.drawnPaths.get(fl)!, withAlpha(Config.C_AMBER, 0.2 + 0.25 * pulse2), w + 12.0);
     }
     this._drawUpcoming(c, sim);
+    drawIncidents(c, sim, this.paths.drawnPaths, this.time, (x, y, s, ok, leftOf) => this._drawTag(c, x, y, s, ok, leftOf)); // Roadmap r1
     this._drawPreviews(c, sim);
     this._drawPulses(c);
   }
@@ -1195,6 +1227,7 @@ export class MapView implements LayoutState {
     if (kind === Config.Kind.GAS) return Config.C_GAS;
     if (kind === Config.Kind.BATTERY) return Config.C_STORAGE;
     if (kind === Config.Kind.IMPORT) return Config.C_IMPORT;
+    if (kind === Config.Kind.ELECTROLYSER) return Config.C_H2;
     return Config.C_AMBER;
   }
 
@@ -1272,10 +1305,12 @@ export class MapView implements LayoutState {
     return t;
   }
 
-  private _drawTag(c: Ctx, x: number, y: number, s: string, ok: boolean): void {
+  /** A small label at (x, y); `leftOf` puts it to the left of x instead. */
+  private _drawTag(c: Ctx, x: number, y: number, s: string, ok: boolean, leftOf = false): void {
     const row: Row = { text: s, style: ok ? "num" : "badge", col: Config.C_INK };
     const size = this.labels.rowSize(row);
-    let rx = x - 6;
+    let rx = leftOf ? x - size.w + 6 : x - 6;
+    if (rx < BOARD.x + 8) rx = BOARD.x + 8;
     const ry = y - 14;
     if (rx + size.w > BOARD.x + BOARD.w - 8) rx -= size.w + 32;
     this._drawRow(c, row, rx, ry, size.w, size.h);

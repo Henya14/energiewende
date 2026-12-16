@@ -220,7 +220,17 @@ h4 {
 .lp-weather {
   font-size: 12px;
   color: var(--ink-soft);
-  margin-top: -4px;
+  margin-top: -2px;
+}
+.lp-sun {
+  color: var(--ink-soft);
+  font-weight: 700;
+  font-size: 12px;
+}
+/* Roadmap 5: the 24-hour forecast under the weather line. */
+.forecast {
+  display: block;
+  margin-top: 4px;
 }
 .lp-speed {
   display: flex;
@@ -364,6 +374,15 @@ h4 {
   align-items: flex-start;
   justify-content: space-between;
   gap: 8px;
+}
+/* A long place name keeps its line ("Rhein-/Ruhr" broke next to a wide
+   button): the button moves under the title when both do not fit. */
+.info-head {
+  flex-wrap: wrap;
+}
+.info-head h3 {
+  flex: 1 1 auto;
+  min-width: 55%;
 }
 .info-action {
   flex: none;
@@ -1040,6 +1059,14 @@ h4 {
   font-size: 17px;
   line-height: 1.15;
 }
+/* Roadmap 2: the price of a deal card. */
+.pick-catch {
+  margin-top: auto;
+  padding-top: 6px;
+  font-size: 12px;
+  font-weight: 800;
+  color: #b8452e;
+}
 .pick-text {
   display: flex;
   gap: 6px;
@@ -1154,14 +1181,17 @@ h4 {
 }
 .country-top {
   display: flex;
+  flex-wrap: wrap;
   align-items: baseline;
-  gap: 8px;
+  gap: 2px 8px;
   font-size: 16px;
 }
+/* Stars and the best score may move to a second line, never past the card. */
 .country-best {
   margin-left: auto;
   font-size: 12px;
   color: var(--ink-soft);
+  white-space: nowrap;
 }
 .country-rule {
   font-size: 13px;
@@ -1188,7 +1218,7 @@ h4 {
   outline: 2px solid var(--hover-edge);
 }
 .portrait .country-grid {
-  grid-template-columns: 1fr 1fr;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
 }
 /* Badge families on the achievements screen (play-test 3). */
 .badge-grid {
@@ -1952,6 +1982,9 @@ h4 {
   min-height: 100%;
   margin: 0;
   flex: 1 0 auto;
+  /* Grow with a long start screen instead of stopping at the screen height
+     (the card background ended after 844 px and the map showed through). */
+  align-self: flex-start;
   border-radius: 0;
   border-bottom: none;
   gap: 10px;
@@ -1997,4 +2030,278 @@ h4 {
 .landscape .bbc-top .bb-status {
   white-space: normal;
   line-height: 1.2;
+}
+
+/* Roadmap 10: the finished day on the evening card. */
+.day-review {
+  background: var(--card-in);
+  border: 1px solid var(--card-edge);
+  border-radius: 10px;
+  padding: 8px 10px 9px;
+  display: flex;
+  flex-direction: column;
+  gap: 5px;
+}
+.day-review-legend {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px 12px;
+  font-size: 11px;
+  font-weight: 700;
+  color: var(--ink-soft);
+}
+.day-review-legend span {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+}
+.day-review-legend i {
+  display: inline-block;
+  width: 10px;
+  height: 10px;
+  border-radius: 2px;
+}
+.day-review-tip {
+  font-size: 13px;
+  font-weight: 700;
+  color: var(--ink);
+}
+.day-review-tip.bad {
+  color: #a3321f;
+}
+
+/* Roadmap r1 */
+/* Announced and running incidents in the left panel, under the Dunkelflaute. */
+.incident {
+  font-size: 12px;
+  font-weight: 800;
+  line-height: 1.3;
+  color: #b5651d;
+  /* One line, so the build list keeps its room; the tooltip has it all. */
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  flex: none; /* overflow: hidden would let the panel squeeze it to nothing */
+}
+
+/* Roadmap r7 */
+/* Herausforderung des Tages: one block above the country cards, the share
+   box on the end screen, the tag under the country name in the left panel. */
+.daily-block {
+  display: grid;
+  grid-template-columns: 1fr auto;
+  gap: 2px 12px;
+  width: 100%;
+  margin-bottom: 10px;
+  text-align: left;
+  font: inherit;
+  color: var(--ink);
+  background: var(--card-in);
+  border: 2px solid var(--amber);
+  border-bottom-width: 4px;
+  border-radius: 12px;
+  padding: 10px 14px;
+  cursor: pointer;
+}
+.daily-block:hover {
+  background: var(--hover-bg);
+}
+.daily-top {
+  display: flex;
+  align-items: baseline;
+  gap: 8px;
+  font-size: 16px;
+}
+.daily-date {
+  font-size: 13px;
+  color: var(--ink-soft);
+}
+.daily-country {
+  grid-column: 2;
+  grid-row: 1;
+  font-size: 16px;
+  font-weight: 700;
+  color: var(--green);
+}
+.daily-best {
+  grid-column: 2;
+  grid-row: 2;
+  font-size: 12px;
+  color: var(--ink-soft);
+  text-align: right;
+}
+.daily-explain {
+  grid-column: 1;
+  grid-row: 2;
+  font-size: 12px;
+  color: var(--ink-soft);
+}
+.daily-share {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  margin: 8px 0;
+}
+.daily-share-text {
+  font: inherit;
+  font-size: 13px;
+  color: var(--ink);
+  background: var(--plate);
+  border: 1px solid var(--card-edge);
+  border-radius: 8px;
+  padding: 6px 8px;
+  resize: none;
+}
+.daily-share-row {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  flex-wrap: wrap;
+}
+.daily-copied {
+  font-size: 13px;
+  font-weight: 700;
+  color: var(--green);
+}
+.daily-manual {
+  font-size: 12px;
+  color: var(--danger);
+}
+.daily-tag {
+  display: block;
+  font-weight: 700;
+  color: var(--amber);
+}
+
+/* Roadmap r8 */
+/* Kampagne mit Sternen: stars on the country cards and the path below them. */
+.camp-stars {
+  font-size: 14px;
+  letter-spacing: 1px;
+  color: var(--amber, #e0a030);
+}
+.country-card.camp-next {
+  border-color: var(--amber, #e0a030);
+}
+.camp-badge {
+  align-self: flex-start;
+  font-size: 11px;
+  font-weight: 600;
+  padding: 1px 6px;
+  border-radius: 6px;
+  color: var(--ink);
+  background: color-mix(in srgb, var(--amber, #e0a030) 30%, transparent);
+}
+.camp-goal {
+  margin-top: auto;
+  font-size: 11px;
+  color: var(--ink-soft);
+}
+.camp-block {
+  margin-top: 10px;
+}
+.camp-path {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 4px 8px;
+  font-size: 13px;
+}
+.camp-step {
+  white-space: nowrap;
+}
+.camp-step.next {
+  font-weight: 700;
+  color: var(--ink);
+}
+.camp-step.later {
+  color: var(--ink-soft);
+}
+.camp-arrow {
+  margin-right: 6px;
+  color: var(--ink-soft);
+}
+.camp-step .camp-arrow {
+  font-weight: 400;
+}
+
+/* "Was ist neu" as a big release (Henrik, 2026-12-16): the list scrolls inside
+   the card, title on top and the button at the bottom always in view. */
+.news-card {
+  max-height: calc(100dvh - 32px);
+  min-height: 0;
+}
+.news-card h1 {
+  display: flex;
+  align-items: baseline;
+  flex-wrap: wrap;
+  gap: 4px 12px;
+}
+.news-headline {
+  font-family: var(--body, inherit);
+  font-size: 13px;
+  font-weight: 800;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+  color: #fff;
+  background: var(--green, #3f9e5e);
+  border-radius: 999px;
+  padding: 3px 10px;
+  transform: translateY(-3px);
+}
+.news-list {
+  flex: 1 1 auto;
+  min-height: 0;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  margin: 0 -10px;
+  padding: 0 10px;
+  scrollbar-width: thin;
+}
+.news-list:focus-visible {
+  outline: 2px solid var(--card-edge);
+  border-radius: 8px;
+}
+.news-list.more {
+  mask-image: linear-gradient(to bottom, #000 calc(100% - 46px), transparent);
+  -webkit-mask-image: linear-gradient(to bottom, #000 calc(100% - 46px), transparent);
+}
+.news-group {
+  margin: 12px 0 2px;
+  font-size: 12px;
+  font-weight: 800;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+  color: var(--green, #3f9e5e);
+}
+.news-more {
+  align-self: center;
+  margin-top: -10px;
+  border: 0;
+  background: none;
+  color: var(--ink-soft);
+  font: inherit;
+  font-size: 12.5px;
+  font-weight: 800;
+  cursor: pointer;
+}
+.portrait .news-card,
+.landscape .news-card {
+  max-height: 100dvh;
+}
+/* Five supply cards in one row (the Elektrolyseur card): the icon goes under
+   the text so the text keeps the card's whole width. */
+.picks.many .pick {
+  padding: 10px 11px;
+}
+.picks.many .pick-text {
+  flex-direction: column;
+  gap: 4px;
+}
+.picks.many .pick-text svg {
+  align-self: flex-end;
+  margin-top: auto;
+}
+.portrait .picks.many .pick-text {
+  flex-direction: row;
 }

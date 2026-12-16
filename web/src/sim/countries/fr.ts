@@ -120,8 +120,11 @@ export const FR: Country = {
   regions: { northFromLat: 48.0, southBelowLat: 45.5 },
   climate: { northLat: 51.0, southLat: 42.5, windSouth: 0.55, windNorth: 1.0, sunSouth: 1.2, sunNorth: 0.75 },
   // Play-test 4: "Startbauwerke abhängig von Land". Same number of pieces, another mix.
-  // Nuclear instead of coal: no Kohlekraftwerk, one Solarpark more.
-  balance: { startInventory: { coal: -1, solar: 1 } },
+  // Nuclear instead of coal: no Kohlekraftwerk.
+  // Roadmap r9 (measured with test/bot_smart.ts, see test/roadmap_r9.test.ts):
+  // the AKWs cannot ramp up for the Dunkelflaute, every game was lost on day 5.
+  // A gas plant instead of the coal plant and a Speicher instead of a small line.
+  balance: { startInventory: { coal: -1, gas: 1, line_small: -1, battery: 1 } },
 };
 
 // English names for the German zone, region and place names on the map.

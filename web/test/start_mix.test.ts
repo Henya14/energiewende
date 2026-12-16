@@ -18,8 +18,8 @@ const total = (inv: Record<string, number>) => Object.values(inv).reduce((a, b) 
 describe("start mix per country", () => {
   const de = start("de");
 
-  it("Germany keeps the basic mix (plus the gas plant every country gets)", () => {
-    expect(de).toEqual({ ...Config.START_INVENTORY_TOKENS, gas: 1 });
+  it("Germany keeps the basic mix (plus the gas plant and the Elektrolyseur every country gets)", () => {
+    expect(de).toEqual({ ...Config.START_INVENTORY_TOKENS, gas: 1, electrolyser: Config.H2_START });
   });
 
   for (const c of ["at", "dk", "fr", "it", "gb", "pl"]) {
