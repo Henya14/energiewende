@@ -3,7 +3,8 @@
 // The Godot test (meta_tests.gd test_sounds_are_built_and_effects_follow_the_sim)
 // is ported in save.test.ts; these are the parts it does not reach.
 import { describe, it } from "vitest";
-import { ACHIEVEMENT_PITCH, CHORDS, CHORD_SECONDS, SoundDirector, WARN_COOLDOWN, linearToDb } from "../src/audio/director";
+import { ACHIEVEMENT_PITCH, SoundDirector, WARN_COOLDOWN, linearToDb } from "../src/audio/director";
+import { PIECES } from "../src/audio/score";
 import { PAD_RATE, make } from "../src/audio/synth";
 import * as Config from "../src/sim/config";
 import * as Geo from "../src/sim/geo";
@@ -22,7 +23,7 @@ function consumers(s: Sim): number[] {
 }
 
 describe("audio", () => {
-  it("ambient starts on the first input and steps through the chords", () => {
+  it("ambient starts on the first input with a piece's first chord", () => {
     const out = fakeOutput();
     const a = new SoundDirector(out, seeded(1));
     a.tick(30);
@@ -30,11 +31,12 @@ describe("audio", () => {
     a.unlock();
     check(a.playing() && out.log[0] === "ambient:on", "the first input starts the ambient");
     a.tick(0.016);
-    check(a.chord() === 0 && out.log.includes("chord:0"), "the first chord at once");
-    for (let i = 1; i <= CHORDS.length; i++) {
-      a.tick(CHORD_SECONDS);
-      check(a.chord() === i % CHORDS.length, `chord ${i % CHORDS.length} after ${i * CHORD_SECONDS} s`);
-    }
+    const m = a.music();
+    check(m.phase === "piece" && m.piece >= 0 && a.chord() === 0 && out.log.includes("chord:0"), "a piece starts with its first chord at once");
+    for (let i = 0; i < 60 * 40; i++) a.tick(1 / 60);
+    const chords = out.log.filter((l) => l.startsWith("chord:"));
+    check(chords.length >= 3, `the chords go on (${chords.length} in 40 s)`);
+    check(a.chord() >= 0 && a.chord() < PIECES[a.music().piece].chords.length, "the chord is one of the piece's");
     a.setEnabled(false);
     check(!a.playing() && out.log[out.log.length - 1] === "ambient:off", "sound off stops the ambient");
     const n = out.log.length;
@@ -43,7 +45,7 @@ describe("audio", () => {
     check(out.log.length === n && a.lastEffect === "place", "muted: nothing reaches the output, the decision is still made");
     a.setEnabled(true);
     a.tick(0.016);
-    check(a.playing() && a.chord() === 0, "sound on again starts with the first chord");
+    check(a.playing() && a.chord() === 0 && a.music().phase === "piece", "sound on again starts a piece with its first chord");
   });
 
   it("the wind layer follows the game wind", () => {

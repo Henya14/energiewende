@@ -73,6 +73,12 @@ export function fakeOutput(played: string[] = [], log: string[] = []): SoundOutp
     wind(db: number, pitch: number) {
       out.lastWind = [db, pitch];
     },
+    note(instrument: string, semis: number) {
+      log.push(`note:${instrument}:${semis}`);
+    },
+    release() {
+      log.push("release");
+    },
   };
   return out;
 }
