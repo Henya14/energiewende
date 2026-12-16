@@ -592,8 +592,11 @@ export class Game implements GameApi {
     if (this._blocked()) return;
     const sim = this.sim;
     if (sim === null || sim.state !== "running" || this.pendingCoal !== -1) return;
+    const picked = sim.nodes.get(this.selection.node);
     if (this.moving !== -1) {
       this._endMove();
+    } else if (picked !== undefined && picked.kind === K.COAL && !picked.built) {
+      this._askShutdown(picked.id);
     } else if (sim.canMoveNode(this.selection.node)) {
       this._beginMove(this.selection.node); // the banner over the map says what to do
     }
@@ -1039,30 +1042,39 @@ export class Game implements GameApi {
     this._cancelDrag();
   }
 
+  /** The Strukturhilfe of this country (Polen: double), as text. */
+  private _shutdownReward(): string {
+    const f = Rules.shutdownRewardFactor(this.sim!);
+    const lines = Config.COAL_SHUTDOWN_REWARD.line_small * f;
+    const winds = Config.COAL_SHUTDOWN_REWARD.wind * f;
+    return L(
+      `+${lines} kleine Trassen und +${winds} ${f > 1 ? "Windparks" : "Windpark"}`,
+      `+${lines} small lines and +${winds} ${f > 1 ? "wind farms" : "wind farm"}`,
+    );
+  }
+
+  /** Asks before an old coal plant goes off the grid (right-click or the card's button). */
+  private _askShutdown(id: number): void {
+    const node = this.sim!.nodes.get(id)!;
+    this.pendingCoal = id;
+    this._cancelDrag();
+    this.overlay = {
+      kind: "confirm",
+      title: L(`${node.name} abschalten?`, `Shut down ${placeName(node.name)}?`),
+      body: L(
+        `Das Kraftwerk geht für immer vom Netz, seine Trassen kommen zurück in den Vorrat. Als Strukturhilfe bekommst du ${this._shutdownReward()}.\n\nReicht die Versorgung ohne die Kohle?`,
+        `The plant goes off the grid for good, its lines come back to your stock. As transition aid you get ${this._shutdownReward()}.\n\nIs the supply enough without the coal?`,
+      ),
+    };
+  }
+
   private _demolishAt(pos: Vec2): void {
     const sim = this.sim!;
     const n = this.view.nodeAt(pos);
     if (n !== -1) {
       const node = sim.nodes.get(n)!;
       if (node.kind === K.COAL && !node.built) {
-        this.pendingCoal = n;
-        // The real reward of this country (Polen: double Strukturhilfe).
-        const f = Rules.shutdownRewardFactor(sim);
-        const lines = Config.COAL_SHUTDOWN_REWARD.line_small * f;
-        const winds = Config.COAL_SHUTDOWN_REWARD.wind * f;
-        const reward = L(
-          `+${lines} kleine Trassen und +${winds} ${f > 1 ? "Windparks" : "Windpark"}`,
-          `+${lines} small lines and +${winds} ${f > 1 ? "wind farms" : "wind farm"}`,
-        );
-        this._cancelDrag();
-        this.overlay = {
-          kind: "confirm",
-          title: L(`${node.name} abschalten?`, `Shut down ${placeName(node.name)}?`),
-          body: L(
-            `Das Kraftwerk geht für immer vom Netz, seine Trassen kommen zurück in den Vorrat. Als Strukturhilfe bekommst du ${reward}.\n\nReicht die Versorgung ohne die Kohle?`,
-            `The plant goes off the grid for good, its lines come back to your stock. As transition aid you get ${reward}.\n\nIs the supply enough without the coal?`,
-          ),
-        };
+        this._askShutdown(n);
       } else if (sim.canRemoveNode(n)) {
         sim.removeNode(n);
       } else if (node.kind === K.HOUSING && node.rooftopPv > 0.001) {
@@ -1150,9 +1162,14 @@ export class Game implements GameApi {
           `Zuverlässig, aber jede GWh verbraucht CO₂-Budget. Läuft nur, wenn Ökostrom nicht reicht.\n\nLiefert ${f1(n.produced)} von ${f1(n.available)} GW`,
           `Reliable, but every GWh uses CO₂ budget. Only runs when green power is not enough.\n\nDelivers ${f1(n.produced)} of ${f1(n.available)} GW`,
         );
+        if (n.lastDayShare >= 0.0) {
+          const pct = roundi(n.lastDayShare * 100);
+          body += L(`\nGestern lief es zu ${pct} % seiner Leistung.`, `\nYesterday it ran at ${pct} % of its power.`);
+          if (!n.built && n.lastDayShare < Config.COAL_IDLE_SHARE) body += L(" Wird kaum gebraucht.", " Hardly needed.");
+        }
         body += n.built
           ? L("\n\nSelbst gebaut. Rechtsklick: abreißen (ohne Strukturhilfe)", "\n\nBuilt by you. Right-click: demolish (no transition aid)")
-          : L("\n\nRechtsklick: abschalten (Strukturhilfe)", "\n\nRight-click: shut down (transition aid)");
+          : L(`\n\nAbschalten bringt Strukturhilfe (${this._shutdownReward()}) und Punkte für den Kohleausstieg.`, `\n\nShutting it down pays transition aid (${this._shutdownReward()}) and coal phase-out points.`);
         break;
       case K.GAS:
         body = L(
@@ -1226,7 +1243,12 @@ export class Game implements GameApi {
         action: { label: L("Abbrechen", "Cancel"), tip: L("Bleibt, wo es ist", "Stays where it is") },
       };
     }
-    const action = sim.canMoveNode(n.id)
+    const action = n.kind === K.COAL && !n.built
+      ? {
+          label: L("Abschalten", "Shut down"),
+          tip: L("Für immer vom Netz, gegen Strukturhilfe. Fragt vorher nach.", "Off the grid for good, for transition aid. Asks first."),
+        }
+      : sim.canMoveNode(n.id)
       ? {
           label: L("Verschieben", "Move"),
           tip: L(

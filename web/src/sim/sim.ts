@@ -27,6 +27,7 @@ import {
   maxf,
   maxi,
   minf,
+  roundi,
   sortCustom,
   toInt,
 } from "./gdmath";
@@ -745,6 +746,7 @@ export class Sim {
     const co2 = (this.nowCoal + this.nowGas * Config.GAS_CO2_PER_GWH) * dt;
     this.co2Used += co2;
     this.dayCo2 += co2;
+    for (const n of this.nodes.values()) if (n.kind === K.COAL) n.dayProduced += n.produced * dt;
 
     for (const n of this.nodes.values()) {
       if (!n.isConsumer()) continue;
@@ -998,6 +1000,24 @@ export class Sim {
   }
 
   _endOfDay(finishedDay: number): void {
+    // Roadmap 6: how busy each coal plant was today; the idlest old one gets a hint.
+    let idle: PowerNode | null = null;
+    for (const n of this.nodes.values()) {
+      if (n.kind !== K.COAL) continue;
+      n.lastDayShare = clampf(n.dayProduced / ((n.rated > 0.0 ? n.rated : Config.RATED[K.COAL]) * 24.0), 0.0, 1.0);
+      n.dayProduced = 0.0;
+      if (!n.built && n.lastDayShare < Config.COAL_IDLE_SHARE && (idle === null || n.lastDayShare < idle.lastDayShare)) idle = n;
+    }
+    if (!this.classicRules && idle !== null && finishedDay < Config.DAYS_TO_WIN) {
+      const pct = roundi(idle.lastDayShare * 100);
+      this.events.push({
+        text: L(
+          `${idle.name} lief heute nur zu ${pct} %: Abschalten bringt Strukturhilfe und Punkte für den Kohleausstieg`,
+          `${placeName(idle.name)} ran at only ${pct} % today: shutting it down pays transition aid and coal phase-out points`,
+        ),
+        pos: idle.pos,
+      });
+    }
     // Exporttag: count before the border points refill for the new day.
     let sent = 0.0;
     let limit = 0.0;

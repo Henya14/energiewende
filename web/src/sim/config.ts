@@ -198,6 +198,9 @@ export const START_INVENTORY_TOKENS: Readonly<Inventory> = {
 };
 
 /** Reward when the player shuts a coal plant down. */
+/** Roadmap 6: an old coal plant that ran below this share of its full power
+ * yesterday gets a hint in the evening that shutting it down looks safe. */
+export const COAL_IDLE_SHARE = 0.25;
 export const COAL_SHUTDOWN_REWARD: Readonly<Inventory> = { line_small: 2, wind: 1 };
 
 /** Play-test 4: "Kleine Trassen in größere Trassen umtauschen können". This

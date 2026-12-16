@@ -27,6 +27,11 @@ export class PowerNode {
   spawnedAt = 0.0;
   /** Built by the player (only matters for coal: no Strukturhilfe on shutdown). */
   built = false;
+  /** Coal: GWh delivered so far today, and how busy it was yesterday (share of
+   * its full power over 24 h; -1 before the first evening). Roadmap 6: shows
+   * the player when shutting a plant down is safe. */
+  dayProduced = 0.0;
+  lastDayShare = -1.0;
   /** Power in GW; 0 means the default for the kind (Config.RATED). */
   rated = 0.0;
 
