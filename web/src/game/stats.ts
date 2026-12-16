@@ -8,6 +8,7 @@ import { formatFixed, roundi, sortCustom } from "../sim/gdmath";
 import type { PowerLine } from "../sim/power_line";
 import type { PowerNode } from "../sim/power_node";
 import type { Sim } from "../sim/sim";
+import { badgeFamilies } from "./achievements";
 
 export const TABS: readonly string[] = ["Trassen", "Abgeregelt", "Woche"];
 /** Play-test: the window was too big. The top five are enough to find the bottleneck. */
@@ -96,7 +97,8 @@ export function weekRows(sim: Sim): StatsRow[] {
   // stats_panel.gd:284 tests `sim.achievement(a.id)`, the static lookup that
   // is never empty, so Godot shows "geschafft" for every one; here it is
   // whether this game reached it.
-  const goals = Config.ACHIEVEMENTS.map((a) => `${a.title}: ${sim.achieved.includes(a.id) ? "geschafft" : a.text}`);
+  // Play-test 3: one line per badge family, its best tier so far.
+  const goals = badgeFamilies(sim).map((f) => `${f.title}: ${f.reached > 0 ? Config.TIER_NAMES[f.reached] : "noch offen"}`);
   return [
     { title: "Ökostrom bisher", value: `${roundi(sim.greenShare() * 100.0)} %` },
     { title: "Kohlestrom bisher", value: `${roundi((100.0 * sim.totalCoal) / delivered)} %` },

@@ -10,9 +10,9 @@ import type { HighscoreEntry } from "../game/highscores";
 import { CREDITS } from "../game/credits";
 import * as FB from "../game/feedback";
 import { CARD_ICONS, ecoSummary, ecoSummaryColor, fitFontSize, upgradeHeads } from "../game/hud_text";
-import { CardIcon } from "./card_icon";
+import { BadgeIcon, CardIcon } from "./card_icon";
 import { measureText } from "./measure";
-import { achievementRows } from "../game/achievements";
+import { badgeFamilies } from "../game/achievements";
 
 /** Overlay card: dim layer, centred card with heading and body (hud.gd _open_overlay). */
 function Sheet(props: { title: string; body?: string; width: number; children?: ComponentChildren }) {
@@ -301,40 +301,46 @@ function HighscoresSheet({ game }: { game: GameApi }) {
 }
 
 function AchievementsSheet({ game }: { game: GameApi }) {
-  const rows = achievementRows(game.sim);
-  const done = rows.filter((r) => r.done);
-  const open = rows.filter((r) => !r.done);
+  const families = badgeFamilies(game.sim);
+  const done = families.reduce((n, f) => n + f.steps.filter((st) => st.done).length, 0);
+  const all = families.reduce((n, f) => n + f.steps.length, 0);
   return (
-    <Sheet title="Erfolge" body={`${done.length} von ${rows.length} geschafft. Jeder Erfolg zählt einmal pro Spiel und bringt sofort eine Belohnung.`} width={480}>
-      {done.length > 0 && <div class="ach-head done">✓ Geschafft</div>}
-      {done.map((r) => (
-        <div key={r.id} class="ach done">
-          <span class="ach-check" aria-label="geschafft">
-            <svg width={14} height={14} viewBox="0 0 14 14" aria-hidden="true">
-              <path d="M2.5 7.5 L5.8 10.5 L11.5 3.5" fill="none" stroke="#fff" stroke-width={2.4} stroke-linecap="round" stroke-linejoin="round" />
-            </svg>
-          </span>
-          <div>
-            <h4>{r.title}</h4>
-            <div>{r.text}</div>
-            <div class="ach-reward">Bekommen: {r.reward}</div>
-          </div>
-        </div>
-      ))}
-      {open.length > 0 && <div class="ach-head">Noch offen</div>}
-      {open.map((r) => (
-        <div key={r.id} class="ach open">
-          <div class="ach-top">
-            <h4>{r.title}</h4>
-            <span class="ach-count">{r.progressText}</span>
-          </div>
-          <div>{r.text}</div>
-          <div class="ach-bar" role="progressbar" aria-valuemin={0} aria-valuemax={100} aria-valuenow={Math.round(r.progress * 100)}>
-            <div style={{ width: `${Math.round(r.progress * 100)}%` }} />
-          </div>
-          <div class="ach-reward">Belohnung: {r.reward}</div>
-        </div>
-      ))}
+    <Sheet title="Erfolge" body={`${done} von ${all} geschafft. Jede Reihe hat Bronze, Silber und Gold; jede Stufe zählt einmal pro Spiel und bringt sofort eine Belohnung.`} width={560}>
+      <div class="badge-grid">
+        {families.map((f) => {
+          const next = f.steps.find((st) => !st.done);
+          return (
+            <div key={f.id} class={f.reached > 0 ? "badge-card got" : "badge-card"}>
+              <BadgeIcon icon={f.icon} tier={f.reached} size={44} />
+              <div class="badge-main">
+                <div class="ach-top">
+                  <h4>{f.title}</h4>
+                  <span class="badge-steps" aria-label={`${Config.TIER_NAMES[f.reached] ?? "noch keine Stufe"}`}>
+                    {f.steps.map((st) => (
+                      <span key={st.id} class={`badge-dot t${st.tier}${st.done ? " on" : ""}`} title={`${Config.TIER_NAMES[st.tier]}: ${st.text} (${st.reward})`} />
+                    ))}
+                  </span>
+                </div>
+                {next !== undefined ? (
+                  <>
+                    <div>
+                      {Config.TIER_NAMES[next.tier]}: {next.text}
+                    </div>
+                    <div class="ach-bar" role="progressbar" aria-valuemin={0} aria-valuemax={100} aria-valuenow={Math.round(next.progress * 100)}>
+                      <div style={{ width: `${Math.round(next.progress * 100)}%` }} />
+                    </div>
+                    <div class="ach-reward">
+                      {next.progressText !== "" ? `${next.progressText} · ` : ""}Belohnung: {next.reward}
+                    </div>
+                  </>
+                ) : (
+                  <div class="ach-reward">Gold geschafft! Alle drei Stufen.</div>
+                )}
+              </div>
+            </div>
+          );
+        })}
+      </div>
       <BackButton onClick={() => game.escape()} />
     </Sheet>
   );

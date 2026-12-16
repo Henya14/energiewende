@@ -175,6 +175,8 @@ function demoAutoconnect(sim: Sim): void {
 
 function run(sc: Scenario) {
   const sim = new Sim();
+  // The traces come from the Godot sim: only its three achievements exist there.
+  sim.classicAchievements = true;
   sim.start(sc.mode, sc.seed);
   const labels = new Map<string, number>();
   const results: Json[] = [];

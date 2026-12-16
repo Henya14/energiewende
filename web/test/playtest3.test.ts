@@ -8,6 +8,7 @@ import { Game } from "../src/game/game";
 import { HIGHSCORE_KEY, MAX_ENTRIES, entryFor, loadHighscores, recordHighscore, type HighscoreEntry } from "../src/game/highscores";
 import { score, supplyShare, weekLasted } from "../src/game/score";
 import { MapView } from "../src/map/map_view";
+import { badgeFamilies } from "../src/game/achievements";
 import { FakeStorage, seeded } from "./fakes";
 import { add, check, emptySim, K, SMALL } from "./gd_helpers";
 
@@ -200,5 +201,60 @@ describe("local highscores", () => {
     const s = emptySim();
     s.state = "won";
     expect(entryFor("x", score(s), 1, 0, true, 8).day).toBe(Config.DAYS_TO_WIN);
+  });
+});
+
+describe("badges: bronze, silver, gold", () => {
+  function tiered(): Sim {
+    const s = emptySim();
+    s.classicAchievements = false;
+    s.inventory = { line_small: 9, line_big: 9, wind: 9, solar: 9, battery: 9, hub: 9, buerger_pv: 0 };
+    return s;
+  }
+
+  it("every family has exactly one bronze, silver and gold, ids unique", () => {
+    const ids = new Set(Config.ACHIEVEMENTS.map((a) => a.id));
+    expect(ids.size).toBe(Config.ACHIEVEMENTS.length);
+    for (const f of Config.ACHIEVEMENT_FAMILIES) {
+      expect(Config.ACHIEVEMENTS.filter((a) => a.family === f.id).map((a) => a.tier).sort()).toEqual([1, 2, 3]);
+    }
+  });
+
+  it("four solar parks give bronze and silver, each reward once; undo takes silver back", () => {
+    const s = tiered();
+    const spots = [[11.0, 48.4], [11.6, 48.6], [12.2, 48.7], [10.6, 48.9]];
+    for (const [lon, lat] of spots) check(s.place(K.SOLAR, Geo.project(lon, lat)).ok, `solar at ${lon}`);
+    expect(s.achieved).toContain("solar_2");
+    expect(s.achieved).toContain("solar_4");
+    expect(s.achieved).not.toContain("solar_6");
+    const sun = badgeFamilies(s).find((f) => f.id === "sun")!;
+    expect(sun.reached).toBe(2);
+    expect(s.undo().ok).toBe(true);
+    expect(s.achieved).not.toContain("solar_4");
+    expect(s.achieved).toContain("solar_2");
+  });
+
+  it("a Speicher at sea is gold on its own; the big badge shows it", () => {
+    const s = tiered();
+    check(s.place(K.BATTERY, Geo.project(7.0, 54.35)).ok, "storage at sea");
+    expect(s.achieved).toContain("battery_sea");
+    expect(s.achieved).not.toContain("battery_2");
+    expect(badgeFamilies(s).find((f) => f.id === "storage")!.reached).toBe(3);
+  });
+
+  it("classic rules (Godot, golden traces) never unlock the new ones", () => {
+    const s = emptySim(); // classic
+    s.inventory = { line_small: 9, line_big: 9, wind: 9, solar: 9, battery: 9, hub: 9, buerger_pv: 0 };
+    for (const [lon, lat] of [[11.0, 48.4], [11.6, 48.6], [12.2, 48.7], [10.6, 48.9]]) s.place(K.SOLAR, Geo.project(lon, lat));
+    expect(s.achieved).toEqual(["solar_2"]);
+  });
+
+  it("the end of a day unlocks the day steps and the green tiers by share", () => {
+    const s = tiered();
+    s.dayDelivered = 10;
+    s.dayGreen = 9; // 90 %
+    s._endOfDay(2);
+    expect(s.achieved).toEqual(expect.arrayContaining(["eco_day", "eco_day_70", "eco_day_85", "day_3"]));
+    expect(s.achieved).not.toContain("day_5");
   });
 });

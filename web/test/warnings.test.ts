@@ -107,7 +107,8 @@ describe("achievements screen", () => {
     s.achieved.push("coal_off");
     rows = achievementRows(s);
     expect(rows[0]).toMatchObject({ id: "coal_off", done: true, text: "Ein altes Kohlekraftwerk abgeschaltet", progress: 1 });
-    expect(rows.slice(1).map((r) => r.id)).toEqual(["solar_2", "eco_day"]);
+    expect(rows.slice(1).every((r) => !r.done)).toBe(true);
+    expect(rows.slice(1).map((r) => r.id).slice(0, 2)).toEqual(["solar_2", "eco_day"]);
   });
 
   it("green day: today's share so far against the 50 % goal", () => {
@@ -121,6 +122,6 @@ describe("achievements screen", () => {
   });
 
   it("before a game: nothing done, no progress", () => {
-    expect(achievementRows(null).map((r) => r.done)).toEqual([false, false, false]);
+    expect(achievementRows(null).map((r) => r.done)).toEqual(Config.ACHIEVEMENTS.map(() => false));
   });
 });

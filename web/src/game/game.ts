@@ -51,7 +51,7 @@ export const C_FREE = "#e2d3b0";
 
 /** Overlays that belong to the menu (menu.gd is_open): they pause the game and
  * take only Esc from the keyboard. */
-const MENU_KINDS: ReadonlySet<Overlay["kind"]> = new Set(["start", "menu", "achievements", "credits", "feedback"]);
+const MENU_KINDS: ReadonlySet<Overlay["kind"]> = new Set(["start", "menu", "achievements", "credits", "feedback", "highscores"]);
 
 type Back = "start" | "menu" | "game" | "end";
 

@@ -201,15 +201,59 @@ export interface Achievement {
   reward: string;
   give?: Inventory;
   co2Budget?: number;
+  /** Badge family (ACHIEVEMENT_FAMILIES) and its step: 1 bronze, 2 silver, 3 gold. */
+  family: string;
+  tier: 1 | 2 | 3;
+  /** What to do while open ("4 Solarparks bauen"); `text` says what was done. */
+  goal: string;
 }
+
+export interface AchievementFamily {
+  id: string;
+  title: string;
+  /** A CardIcon / ToolIcon name for the badge. */
+  icon: string;
+}
+
+/** Play-test 3: "Mehr Achievements + Bilder/Icons dazu - Bronze/Silber/Gold".
+ * Each family has three steps; the first three (solar_2, eco_day, coal_off)
+ * are the old achievements, unchanged, as bronze. */
+export const ACHIEVEMENT_FAMILIES: readonly AchievementFamily[] = [
+  { id: "sun", title: "Sonnenseite", icon: "solar" },
+  { id: "wind", title: "Rückenwind", icon: "wind" },
+  { id: "eco", title: "Grüner Tag", icon: "eco" },
+  { id: "coal", title: "Kohleausstieg", icon: "coal" },
+  { id: "storage", title: "Speicherkraft", icon: "battery" },
+  { id: "days", title: "Durchhalten", icon: "clock" },
+];
+export const TIER_NAMES: Readonly<Record<number, string>> = { 1: "Bronze", 2: "Silber", 3: "Gold" };
 
 /** Each one unlocks once per game and gives its reward right away. */
 export const ECO_DAY_SHARE = 0.5;
+export const ECO_DAY_SILVER = 0.7;
+export const ECO_DAY_GOLD = 0.85;
 export const ACHIEVEMENTS: readonly Achievement[] = [
-  { id: "solar_2", title: "Sonnenseite", text: "2 Solarparks gebaut", reward: "+1 Solarpark", give: { solar: 1 } },
-  { id: "eco_day", title: "Grüner Tag", text: "Ein ganzer Tag über 50 % Ökostrom", reward: "CO₂-Budget +10 %", co2Budget: 150.0 },
-  { id: "coal_off", title: "Kohleausstieg", text: "Ein altes Kohlekraftwerk abgeschaltet", reward: "+1 Speicher", give: { battery: 1 } },
+  { id: "solar_2", family: "sun", tier: 1, title: "Sonnenseite", text: "2 Solarparks gebaut", goal: "2 Solarparks bauen", reward: "+1 Solarpark", give: { solar: 1 } },
+  { id: "eco_day", family: "eco", tier: 1, title: "Grüner Tag", text: "Ein ganzer Tag über 50 % Ökostrom", goal: "Einen ganzen Tag über 50 % Ökostrom", reward: "CO₂-Budget +10 %", co2Budget: 150.0 },
+  { id: "coal_off", family: "coal", tier: 1, title: "Kohleausstieg", text: "Ein altes Kohlekraftwerk abgeschaltet", goal: "Ein altes Kohlekraftwerk abschalten", reward: "+1 Speicher", give: { battery: 1 } },
+  { id: "solar_4", family: "sun", tier: 2, title: "Sonnenseite", text: "4 Solarparks gebaut", goal: "4 Solarparks bauen", reward: "+1 Solarpark", give: { solar: 1 } },
+  { id: "solar_6", family: "sun", tier: 3, title: "Sonnenseite", text: "6 Solarparks gebaut", goal: "6 Solarparks bauen", reward: "+1 Speicher", give: { battery: 1 } },
+  { id: "wind_2", family: "wind", tier: 1, title: "Rückenwind", text: "2 Windparks gebaut", goal: "2 Windparks bauen", reward: "+1 Windpark", give: { wind: 1 } },
+  { id: "wind_4", family: "wind", tier: 2, title: "Rückenwind", text: "4 Windparks gebaut", goal: "4 Windparks bauen", reward: "+1 Windpark", give: { wind: 1 } },
+  { id: "wind_sea_2", family: "wind", tier: 3, title: "Rückenwind", text: "2 Windparks auf See gebaut", goal: "2 Windparks auf See bauen", reward: "+1 große Trasse (HGÜ)", give: { line_big: 1 } },
+  { id: "eco_day_70", family: "eco", tier: 2, title: "Grüner Tag", text: "Ein ganzer Tag über 70 % Ökostrom", goal: "Einen ganzen Tag über 70 % Ökostrom", reward: "CO₂-Budget +10 %", co2Budget: 150.0 },
+  { id: "eco_day_85", family: "eco", tier: 3, title: "Grüner Tag", text: "Ein ganzer Tag über 85 % Ökostrom", goal: "Einen ganzen Tag über 85 % Ökostrom", reward: "CO₂-Budget +20 %", co2Budget: 300.0 },
+  { id: "coal_off_2", family: "coal", tier: 2, title: "Kohleausstieg", text: "Zwei alte Kohlekraftwerke abgeschaltet", goal: "Zwei alte Kohlekraftwerke abschalten", reward: "+1 Speicher", give: { battery: 1 } },
+  { id: "coal_off_all", family: "coal", tier: 3, title: "Kohleausstieg", text: "Alle alten Kohlekraftwerke abgeschaltet", goal: "Alle alten Kohlekraftwerke abschalten", reward: "+1 große Trasse (HGÜ)", give: { line_big: 1 } },
+  { id: "battery_2", family: "storage", tier: 1, title: "Speicherkraft", text: "2 Speicher gebaut", goal: "2 Speicher bauen", reward: "+1 kleine Trasse", give: { line_small: 1 } },
+  { id: "battery_4", family: "storage", tier: 2, title: "Speicherkraft", text: "4 Speicher gebaut", goal: "4 Speicher bauen", reward: "+1 Umspannwerk", give: { hub: 1 } },
+  { id: "battery_sea", family: "storage", tier: 3, title: "Speicherkraft", text: "Einen Speicher auf See gebaut", goal: "Einen Speicher auf See bauen (Offshore-Zone)", reward: "+1 Speicher", give: { battery: 1 } },
+  { id: "day_3", family: "days", tier: 1, title: "Durchhalten", text: "Tag 3 erreicht", goal: "Tag 3 erreichen", reward: "+1 kleine Trasse", give: { line_small: 1 } },
+  { id: "day_5", family: "days", tier: 2, title: "Durchhalten", text: "Tag 5 erreicht", goal: "Tag 5 erreichen", reward: "+1 große Trasse (HGÜ)", give: { line_big: 1 } },
+  { id: "week", family: "days", tier: 3, title: "Durchhalten", text: "Die ganze Woche geschafft", goal: "Die Woche schaffen", reward: "Ruhm und Ehre" },
 ];
+/** The old three: the only ones when Sim.classicAchievements is on (Godot rules, golden traces). */
+export const CLASSIC_ACHIEVEMENTS: ReadonlySet<string> = new Set(["solar_2", "eco_day", "coal_off"]);
 
 export interface Upgrade {
   id: string;

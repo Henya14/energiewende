@@ -181,6 +181,10 @@ export class Sim {
   co2Budget: number = Config.CO2_BUDGET_GWH;
   /** Ids from Config.ACHIEVEMENTS, in the order they were reached. */
   achieved: string[] = [];
+  /** Old coal plants shut down this game (coal_off_2). */
+  coalShutdowns = 0;
+  /** Only the three original achievements (Godot rules): the golden traces use it. */
+  classicAchievements = false;
 
   spawnPool: Place[] = [];
   nextSpawnAt = 0.0;
@@ -817,6 +821,12 @@ export class Sim {
     this.dayGreen = 0.0;
     this.dayCo2 = 0.0;
     if (this.ecoShare > Config.ECO_DAY_SHARE) this._unlock("eco_day");
+    if (this.ecoShare > Config.ECO_DAY_SILVER) this._unlock("eco_day_70");
+    if (this.ecoShare > Config.ECO_DAY_GOLD) this._unlock("eco_day_85");
+    // The next day starts now: finishing day 2 reaches day 3.
+    if (finishedDay + 1 >= 3) this._unlock("day_3");
+    if (finishedDay + 1 >= 5) this._unlock("day_5");
+    if (finishedDay >= Config.DAYS_TO_WIN) this._unlock("week");
     if (finishedDay >= Config.DAYS_TO_WIN) {
       this.state = "won";
       this.endReason = "Eine Woche ohne Blackout und unter dem CO₂-Budget.";
@@ -870,12 +880,15 @@ export class Sim {
   /** Unlocks once and pays the reward. Returns false if it was already reached. */
   _unlock(id: string): boolean {
     if (this.achieved.includes(id)) return false;
+    if (this.classicAchievements && !Config.CLASSIC_ACHIEVEMENTS.has(id)) return false;
     const a = Sim.achievement(id)!;
     this.achieved.push(id);
     const give = a.give ?? {};
     for (const key in give) this.inventory[key] = get(this.inventory, key) + give[key];
     this.co2Budget += a.co2Budget ?? 0.0;
-    this.events.push({ text: `Erfolg: ${a.title} · ${a.reward}`, pos: null });
+    // The Godot texts stay as they were under classic rules (golden traces).
+    const tier = this.classicAchievements ? "" : ` ${Config.TIER_NAMES[a.tier]}`;
+    this.events.push({ text: `Erfolg: ${a.title}${tier} · ${a.reward}`, pos: null });
     return true;
   }
 
@@ -885,12 +898,46 @@ export class Sim {
    * so build, collect, undo cannot hand out a reward for nothing. */
   _checkBuildAchievements(): string[] {
     const got: string[] = [];
-    let solar = 0;
-    for (const n of this.nodes.values()) {
-      if (n.kind === K.SOLAR && n.built) solar += 1;
-    }
-    if (solar >= 2 && this._unlock("solar_2")) got.push("solar_2");
+    const c = this.builtCounts();
+    const reach = (id: string, ok: boolean): void => {
+      if (ok && this._unlock(id)) got.push(id);
+    };
+    reach("solar_2", c.solar >= 2);
+    reach("solar_4", c.solar >= 4);
+    reach("solar_6", c.solar >= 6);
+    reach("wind_2", c.wind >= 2);
+    reach("wind_4", c.wind >= 4);
+    reach("wind_sea_2", c.windSea >= 2);
+    reach("battery_2", c.battery >= 2);
+    reach("battery_4", c.battery >= 4);
+    reach("battery_sea", c.batterySea >= 1);
     return got;
+  }
+
+  /** Self-built parks and Speicher (the achievements count these). */
+  builtCounts(): { solar: number; wind: number; windSea: number; battery: number; batterySea: number } {
+    const c = { solar: 0, wind: 0, windSea: 0, battery: 0, batterySea: 0 };
+    for (const n of this.nodes.values()) {
+      if (!n.built) continue;
+      const sea = !Geo.isLand(n.pos);
+      if (n.kind === K.SOLAR) c.solar += 1;
+      if (n.kind === K.WIND) {
+        c.wind += 1;
+        if (sea) c.windSea += 1;
+      }
+      if (n.kind === K.BATTERY) {
+        c.battery += 1;
+        if (sea) c.batterySea += 1;
+      }
+    }
+    return c;
+  }
+
+  /** Old coal plants still on the map (not self-built). */
+  oldCoalLeft(): number {
+    let left = 0;
+    for (const n of this.nodes.values()) if (n.kind === K.COAL && !n.built) left += 1;
+    return left;
   }
 
   /** Applies the day's picks: one upgrade (index) and one supply item. */
@@ -1348,7 +1395,10 @@ export class Sim {
     }
     if (this.mode === Mode.MONEY) this.money += Config.COAL_SHUTDOWN_MONEY;
     this.events.push({ text: `${n.name} abgeschaltet: Strukturhilfe erhalten`, pos: n.pos });
+    this.coalShutdowns += 1;
     this._unlock("coal_off");
+    if (this.coalShutdowns >= 2) this._unlock("coal_off_2");
+    if (this.oldCoalLeft() === 0) this._unlock("coal_off_all");
     this.solve(0.0);
     return true;
   }
