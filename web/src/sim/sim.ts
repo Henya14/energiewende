@@ -640,6 +640,84 @@ export class Sim {
     return true;
   }
 
+  /** The kind of power node `id` sends out (destinations uses the same rule). */
+  static sourceOf(kind: number): number {
+    if (kind === K.COAL) return Source.COAL;
+    if (kind === K.BATTERY) return Source.STORAGE;
+    return Source.GREEN;
+  }
+
+  /** Lines that carry `source` power on from `start`, following the flow
+   * (downstream) or against it (upstream), as far as it goes. */
+  _flowReach(start: number, source: number, downstream: boolean): Set<number> {
+    const lines = new Set<number>();
+    const seen = new Set<number>([start]);
+    const todo = [start];
+    while (todo.length > 0) {
+      const v = todo.pop()!;
+      for (const line of this.lines.values()) {
+        if (line.a !== v && line.b !== v) continue;
+        // Positive: the line carries this source away from v.
+        const leaving = line.flowBySource[source] * (line.a === v ? 1.0 : -1.0);
+        if (downstream ? leaving <= 0.0001 : leaving >= -0.0001) continue;
+        lines.add(line.id);
+        const o = line.other(v);
+        if (!seen.has(o)) {
+          seen.add(o);
+          todo.push(o);
+        }
+      }
+    }
+    return lines;
+  }
+
+  /** Play-test 3: "show where the power comes from, not only as text". The
+   * plants that feed a town right now: [[node id, GW], ...], largest first.
+   * Built from destinations() of every plant, so the two directions always
+   * agree (the town's list and each plant's list show the same numbers). */
+  origins(id: number): [number, number][] {
+    const n = this.nodes.get(id);
+    if (n === undefined || !n.isConsumer()) return [];
+    const out: [number, number][] = [];
+    for (const m of this.nodes.values()) {
+      if (!Sim._feeds(m.kind)) continue;
+      for (const d of this.destinations(m.id)) {
+        if (d[0] === id) out.push([m.id, d[1]]);
+      }
+    }
+    sortCustom(out, (x, y) => x[1] > y[1] || (x[1] === y[1] && x[0] < y[0]));
+    return out;
+  }
+
+  static _feeds(kind: number): boolean {
+    return kind === K.WIND || kind === K.SOLAR || kind === K.COAL || kind === K.IMPORT || kind === K.BATTERY;
+  }
+
+  /** What the map lights up for a picked node: the partners (plants of a
+   * town, towns and Speicher of a plant) and the lines in between. */
+  flowLinks(id: number): { nodes: [number, number][]; lines: Set<number> } {
+    const n = this.nodes.get(id);
+    const lines = new Set<number>();
+    if (n === undefined) return { nodes: [], lines };
+    if (n.isConsumer()) {
+      const nodes = this.origins(id);
+      for (const [src] of nodes) {
+        const source = Sim.sourceOf(this.nodes.get(src)!.kind);
+        const up = this._flowReach(id, source, false);
+        for (const l of this._flowReach(src, source, true)) if (up.has(l)) lines.add(l);
+      }
+      return { nodes, lines };
+    }
+    if (!Sim._feeds(n.kind)) return { nodes: [], lines };
+    const nodes = this.destinations(id);
+    const source = Sim.sourceOf(n.kind);
+    const down = this._flowReach(id, source, true);
+    for (const [dst] of nodes) {
+      for (const l of this._flowReach(dst, source, false)) if (down.has(l)) lines.add(l);
+    }
+    return { nodes, lines };
+  }
+
   /** Play-test 2: "the plants should see where their power goes, not only the
    * towns where it comes from" ("liefert 5,6 nach Rhein-Ruhr"). The solver
    * only stores flows per line and per source, so the plant's output is
@@ -1061,9 +1139,10 @@ export class Sim {
       result.splitsLine = split.line;
       result.splitSegment = split.segment;
     }
-    const offshore = kind === K.WIND && Geo.inOffshoreZone(p);
+    // Play-test 3: Speicher may go to sea too, next to the offshore wind.
+    const offshore = (kind === K.WIND || kind === K.BATTERY) && Geo.inOffshoreZone(p);
     if (!Geo.isLand(p) && !offshore) {
-      result.reason = kind !== K.WIND ? "Nur an Land" : "Nur an Land (Wind auch in den Offshore-Zonen)";
+      result.reason = Sim.notHereReason(kind, Geo.isSea(p));
       return result;
     }
     const mountain = Geo.mountainAt(p);
@@ -1133,6 +1212,14 @@ export class Sim {
 
   static _isPark(kind: number): boolean {
     return kind === K.WIND || kind === K.SOLAR;
+  }
+
+  /** Why `kind` cannot go outside Germany's land (offshore wind is handled
+   * before). Play-test 3: neighbouring countries said "Nur an Land", which is
+   * wrong there: it is land, just not ours. */
+  static notHereReason(kind: number, sea: boolean): string {
+    if (!sea) return "Ausland: gebaut wird nur in Deutschland";
+    return kind === K.WIND || kind === K.BATTERY ? "Auf See nur in den Offshore-Zonen" : "Auf See gehen nur Windparks und Speicher (in den Offshore-Zonen)";
   }
 
   /** Parks close to each other share one connection, and a Speicher next to a

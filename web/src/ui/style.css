@@ -886,6 +886,91 @@ h4 {
   border-radius: 4px;
   background: var(--amber, #e0a030);
 }
+/* End rating and highscores (play-test 3). */
+.score-box {
+  background: var(--card-in);
+  border: 1px solid var(--card-edge);
+  border-radius: 12px;
+  padding: 12px 14px;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+.score-top {
+  display: flex;
+  align-items: baseline;
+  gap: 8px;
+}
+.score-total {
+  font-size: 40px;
+  font-weight: 700;
+  line-height: 1;
+  color: var(--ink);
+}
+.score-of {
+  font-size: 14px;
+  color: var(--ink-soft);
+}
+.score-label {
+  margin-left: auto;
+  font-size: 15px;
+  font-weight: 600;
+  color: var(--green);
+}
+.score-part {
+  display: grid;
+  grid-template-columns: 150px 1fr 44px;
+  align-items: center;
+  gap: 10px;
+  font-size: 13px;
+}
+.score-part .ach-bar {
+  margin: 0;
+}
+.score-pts {
+  text-align: right;
+  font-variant-numeric: tabular-nums;
+}
+.score-place {
+  margin: 2px 0 0;
+  font-size: 13px;
+  color: var(--ink-soft);
+}
+.score-place.best {
+  color: var(--green);
+  font-weight: 600;
+}
+.hs-list {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+}
+.hs-row {
+  display: grid;
+  grid-template-columns: 28px 40px 1fr;
+  align-items: baseline;
+  gap: 8px;
+  padding: 4px 8px;
+  border-radius: 8px;
+  font-size: 13px;
+}
+.hs-row.mine {
+  background: var(--hover-bg);
+  outline: 1px solid var(--hover-edge);
+}
+.hs-rank {
+  color: var(--ink-soft);
+}
+.hs-score {
+  font-weight: 700;
+  font-variant-numeric: tabular-nums;
+}
+.hs-meta {
+  color: var(--ink-soft);
+}
 .ach-reward {
   font-size: 12px;
   margin-top: 2px;

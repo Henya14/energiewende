@@ -120,7 +120,9 @@ export function zones(): Zone[] {
 function _buildZones(): Zone[] {
   return [
     { name: "Nordsee offshore", kind: Kind.WIND, center: project(7.0, 54.35), radius: 58.0, factor: 1.7, offshore: true },
-    { name: "Ostsee offshore", kind: Kind.WIND, center: project(13.4, 54.85), radius: 34.0, factor: 1.5, offshore: true },
+    // Play-test 3: "Ostsee Offshore Gebiet etwas größer". A bit north so it
+    // does not swallow Rügen.
+    { name: "Ostsee offshore", kind: Kind.WIND, center: project(13.3, 54.95), radius: 44.0, factor: 1.5, offshore: true },
     { name: "Küste Schleswig-Holstein", kind: Kind.WIND, center: project(9.3, 54.25), radius: 50.0, factor: 1.35 },
     { name: "Küste Niedersachsen", kind: Kind.WIND, center: project(7.9, 53.25), radius: 46.0, factor: 1.3 },
     { name: "Uckermark", kind: Kind.WIND, center: project(13.0, 53.35), radius: 50.0, factor: 1.15 },
@@ -207,6 +209,14 @@ export const START_LINES: readonly (readonly [string, string, number])[] = [
 
 export function isLand(p: Vec2): boolean {
   return Geometry2D.isPointInPolygon(p, outline());
+}
+
+/** In the North Sea or the Baltic (the drawn water, offshore zones included). */
+export function isSea(p: Vec2): boolean {
+  for (const sea of seas()) {
+    if (Geometry2D.isPointInPolygon(p, sea)) return true;
+  }
+  return false;
 }
 
 export function mountainAt(p: Vec2): string {

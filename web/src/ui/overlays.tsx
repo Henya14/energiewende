@@ -6,6 +6,7 @@ import type { ComponentChildren } from "preact";
 import { useEffect, useRef, useState } from "preact/hooks";
 import * as Config from "../sim/config";
 import type { FeedbackStatus, GameApi, Overlay } from "../game/api";
+import type { HighscoreEntry } from "../game/highscores";
 import { CREDITS } from "../game/credits";
 import * as FB from "../game/feedback";
 import { CARD_ICONS, ecoSummary, ecoSummaryColor, fitFontSize, upgradeHeads } from "../game/hud_text";
@@ -105,6 +106,9 @@ function StartSheet({ game, o, phone }: { game: GameApi; o: Extract<Overlay, { k
       </p>
       <div class="ov-row">
         {inGame && <BackButton onClick={() => game.escape()} />}
+        <button class="btn big" onClick={() => game.showOverlay({ kind: "highscores", back: "start" })}>
+          Bestenliste
+        </button>
         <button class="btn big" onClick={() => game.showOverlay({ kind: "credits", back: "start" })}>
           Credits
         </button>
@@ -145,6 +149,7 @@ function MenuSheet({ game, phone, fullscreen }: { game: GameApi; phone: boolean;
       {sim !== null && (
         <Pick title="Erfolge" text={`${sim.achieved.length} von ${Config.ACHIEVEMENTS.length} erreicht`} onClick={() => game.showOverlay({ kind: "achievements", back: "menu" })} minHeight={62} />
       )}
+      <Pick title="Bestenliste" text="Deine besten Spiele mit Punkten" onClick={() => game.showOverlay({ kind: "highscores", back: "menu" })} minHeight={62} />
       <Pick title="Neues Spiel" text="Modus A (Trassen-Kontingent) oder B (Budget) wählen" onClick={() => game.showOverlay({ kind: "start", canContinue: false, saveText: "" })} minHeight={62} />
       <Pick title="Credits" text="Schriften, Klänge, Bibliotheken" onClick={() => game.showOverlay({ kind: "credits", back: "menu" })} minHeight={62} />
       {phone && <Pick title="Feedback" text="Fehler, Ideen, Balancing an das Team schicken" onClick={() => game.showOverlay({ kind: "feedback", back: "menu" })} minHeight={62} />}
@@ -219,9 +224,61 @@ function ConfirmSheet({ game, o }: { game: GameApi; o: Extract<Overlay, { kind: 
   );
 }
 
+/** "12.12.", "Modus A", the day reached: one row of the highscore table. */
+function HighscoreTable({ list, mark }: { list: readonly HighscoreEntry[]; mark?: string }) {
+  if (list.length === 0) return <p class="ov-small">Noch keine Einträge. Spiel eine Woche, dann steht hier dein Ergebnis.</p>;
+  return (
+    <ol class="hs-list">
+      {list.map((e, i) => (
+        <li key={e.id} class={e.id === mark ? "hs-row mine" : "hs-row"}>
+          <span class="hs-rank">{i + 1}.</span>
+          <span class="hs-score">{e.score}</span>
+          <span class="hs-meta">
+            {e.won ? "Woche geschafft" : `bis Tag ${e.day}`} · {e.mode === Config.Mode.TOKENS ? "Modus A" : "Modus B"} ·{" "}
+            {new Date(e.at).toLocaleDateString("de-DE", { day: "2-digit", month: "2-digit" })}
+          </span>
+        </li>
+      ))}
+    </ol>
+  );
+}
+
+/** The rating at the end: big number, label, the four parts. */
+function ScoreBox({ o }: { o: Extract<Overlay, { kind: "end" }> }) {
+  const s = o.score;
+  const r = o.record;
+  const place = !r.saved ? "Nicht gespeichert: der Browser erlaubt hier kein Speichern." : r.rank === 1 ? "Neuer Rekord!" : r.rank > 0 ? `Platz ${r.rank} in deiner Bestenliste` : "Nicht unter deinen besten 10";
+  return (
+    <div class="score-box">
+      <div class="score-top">
+        <span class="score-total">{s.total}</span>
+        <span class="score-of">von 100</span>
+        <span class="score-label">{s.label}</span>
+      </div>
+      <div class="score-parts">
+        {s.parts.map((p) => (
+          <div class="score-part" key={p.title}>
+            <span>{p.title}</span>
+            <div class="ach-bar">
+              <div style={{ width: `${Math.round((100 * p.points) / p.max)}%` }} />
+            </div>
+            <span class="score-pts">
+              {p.points}/{p.max}
+            </span>
+          </div>
+        ))}
+      </div>
+      {s.lasted < 1 && <p class="ov-small">Spiel vor Ende der Woche vorbei: alle Teile zählen nur zu {Math.round(s.lasted * 100)} %.</p>}
+      <p class={r.rank === 1 ? "score-place best" : "score-place"}>{place}</p>
+    </div>
+  );
+}
+
 function EndSheet({ game, o }: { game: GameApi; o: Extract<Overlay, { kind: "end" }> }) {
   return (
     <Sheet title={o.won ? "Woche geschafft!" : "Spiel vorbei"} body={`${o.reason}\n\n${o.stats}`} width={520}>
+      <ScoreBox o={o} />
+      {o.record.list.length > 1 && <HighscoreTable list={o.record.list.slice(0, 5)} mark={o.record.rank > 0 ? o.record.list[o.record.rank - 1].id : undefined} />}
       <div class="ov-row picks">
         <Pick title="Nochmal: A" text="Trassen-Kontingent" onClick={() => game.startGame(Config.Mode.TOKENS)} minHeight={64} />
         <Pick title="Nochmal: B" text="Budget in Mio €" onClick={() => game.startGame(Config.Mode.MONEY)} minHeight={64} />
@@ -232,6 +289,16 @@ function EndSheet({ game, o }: { game: GameApi; o: Extract<Overlay, { kind: "end
 }
 
 // --- Achievements, credits ---------------------------------------------------------------
+
+function HighscoresSheet({ game }: { game: GameApi }) {
+  const list = game.highscores?.() ?? [];
+  return (
+    <Sheet title="Bestenliste" body="Deine besten 10 Spiele in diesem Browser, 0 bis 100 Punkte: Ökostrom-Anteil, übriges CO₂-Budget, Versorgung und ob die Woche geschafft ist." width={480}>
+      <HighscoreTable list={list} />
+      <BackButton onClick={() => game.escape()} />
+    </Sheet>
+  );
+}
 
 function AchievementsSheet({ game }: { game: GameApi }) {
   const rows = achievementRows(game.sim);
@@ -381,6 +448,8 @@ export function Overlays({ game, phone = false, fullscreen = false }: { game: Ga
       return <AchievementsSheet game={game} />;
     case "credits":
       return <CreditsSheet game={game} />;
+    case "highscores":
+      return <HighscoresSheet game={game} />;
     case "feedback":
       return <FeedbackSheet game={game} />;
   }

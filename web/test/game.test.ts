@@ -496,7 +496,7 @@ describe("game flow (main.gd, menu.gd)", () => {
     s.state = "lost";
     s.endReason = "Blackout in Hamburg";
     g.tick(0.016);
-    expect(g.overlay).toEqual({ kind: "end", won: false, reason: "Blackout in Hamburg", stats: statsText(s) });
+    expect(g.overlay).toMatchObject({ kind: "end", won: false, reason: "Blackout in Hamburg", stats: statsText(s) });
     expect(statsText(s)).toBe(
       `Erreicht: Tag 1\nÖkostrom-Anteil: 0 %\nCO₂-Budget verbraucht: 0 %\nAbgeregelter Ökostrom: 0 GWh\nNicht gelieferter Strom: 0 GWh\nErfolge: 0 von 3\nBudget am Ende: 170 Mio €`,
     );

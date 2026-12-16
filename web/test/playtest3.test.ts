@@ -1,0 +1,204 @@
+// Play-test 3 (feedback of 2026-12-16): abroad hint, Baltic zone, storage at
+// sea, where the power comes from, the end rating and the local highscores.
+import { describe, expect, it } from "vitest";
+import * as Config from "../src/sim/config";
+import * as Geo from "../src/sim/geo";
+import { Sim } from "../src/sim/sim";
+import { Game } from "../src/game/game";
+import { HIGHSCORE_KEY, MAX_ENTRIES, entryFor, loadHighscores, recordHighscore, type HighscoreEntry } from "../src/game/highscores";
+import { score, supplyShare, weekLasted } from "../src/game/score";
+import { MapView } from "../src/map/map_view";
+import { FakeStorage, seeded } from "./fakes";
+import { add, check, emptySim, K, SMALL } from "./gd_helpers";
+
+function entry(id: string, points: number, at = 1000): HighscoreEntry {
+  return { id, score: points, at, mode: Config.Mode.TOKENS, won: true, day: 7 };
+}
+
+describe("placing outside Germany", () => {
+  it("names abroad and sea instead of 'Nur an Land'", () => {
+    const s = emptySim();
+    const france = s.placePreview(K.SOLAR, Geo.project(6.3, 48.9));
+    check(!france.ok, "no solar park in France");
+    expect(france.reason).toBe("Ausland: gebaut wird nur in Deutschland");
+    const northSea = Geo.project(4.0, 54.0); // sea, outside the offshore zone
+    expect(s.placePreview(K.SOLAR, northSea).reason).toBe("Auf See gehen nur Windparks und Speicher (in den Offshore-Zonen)");
+    expect(s.placePreview(K.WIND, northSea).reason).toBe("Auf See nur in den Offshore-Zonen");
+  });
+
+  it("Speicher may go into an offshore zone, not elsewhere at sea", () => {
+    const s = emptySim();
+    check(s.placePreview(K.BATTERY, Geo.project(7.0, 54.35)).ok, "storage in the North Sea zone");
+    check(!s.placePreview(K.BATTERY, Geo.project(4.0, 54.0)).ok, "storage outside the zones stays refused");
+    check(!s.placePreview(K.HUB, Geo.project(7.0, 54.35)).ok, "a hub still not at sea");
+  });
+
+  it("the Baltic zone is bigger but leaves Rügen on land alone", () => {
+    check(Geo.inOffshoreZone(Geo.project(12.6, 54.95)), "west of the old zone");
+    check(Geo.inOffshoreZone(Geo.project(14.0, 55.1)), "east of the old zone");
+    check(!Geo.inOffshoreZone(Geo.project(13.4, 54.3)), "south Rügen is not offshore");
+  });
+});
+
+describe("where the power comes from", () => {
+  /** coal -> hub -> town, plus a second town fed by a wind park on its own line. */
+  function grid(): { s: Sim; coal: number; hub: number; town: number; wind: number; other: number; lines: number[] } {
+    const s = emptySim();
+    const coal = add(s, K.COAL, 300);
+    coal.rated = 5.0;
+    const hub = add(s, K.HUB, 420);
+    const town = add(s, K.INDUSTRY, 540, 1.0);
+    const wind = add(s, K.WIND, 800, 0.0, 1.0);
+    const other = add(s, K.INDUSTRY, 900, 0.5);
+    const lines = [
+      [coal.id, hub.id],
+      [hub.id, town.id],
+      [wind.id, other.id],
+    ].map(([a, b]) => {
+      const p = s.buildLine(a, b, SMALL);
+      check(p.ok, `line built (${p.reason})`);
+      return [...s.lines.keys()].at(-1)!;
+    });
+    s.advance(0.05);
+    return { s, coal: coal.id, hub: hub.id, town: town.id, wind: wind.id, other: other.id, lines };
+  }
+
+  it("a town lists the plant behind the hub, with the same GW the plant shows", () => {
+    const g = grid();
+    const from = g.s.origins(g.town);
+    expect(from.map((o) => o[0])).toContain(g.coal);
+    const back = g.s.destinations(g.coal).find((d) => d[0] === g.town);
+    expect(back).toBeDefined();
+    expect(from.find((o) => o[0] === g.coal)![1]).toBeCloseTo(back![1], 6);
+  });
+
+  it("the town lights its corridor, not the unrelated wind line", () => {
+    const g = grid();
+    const links = g.s.flowLinks(g.town);
+    expect([...links.lines].sort()).toEqual([g.lines[0], g.lines[1]].sort());
+    expect(links.nodes.map((n) => n[0])).not.toContain(g.wind);
+  });
+
+  it("a plant lights the towns it feeds; a hub lights nothing", () => {
+    const g = grid();
+    const links = g.s.flowLinks(g.coal);
+    expect(links.nodes.map((n) => n[0])).toContain(g.town);
+    expect(links.lines.has(g.lines[2])).toBe(false);
+    expect(g.s.flowLinks(g.hub).nodes).toEqual([]);
+    expect(g.s.flowLinks(12345).nodes).toEqual([]);
+  });
+});
+
+describe("rating", () => {
+  it("a clean week is 100, the parts add up", () => {
+    const s = emptySim();
+    s.state = "won";
+    s.totalDelivered = 100;
+    s.totalGreen = 100;
+    s.co2Used = 0;
+    s.co2Budget = 50;
+    s.totalUnserved = 0;
+    const r = score(s);
+    expect(r.total).toBe(100);
+    expect(r.parts.reduce((a, p) => a + p.points, 0)).toBe(r.total);
+  });
+
+  it("a lost game counts only the part of the week it lasted", () => {
+    const s = emptySim(Config.Mode.TOKENS, Config.START_HOUR);
+    s.totalDelivered = 100;
+    s.totalGreen = 100;
+    s.co2Budget = 50;
+    s.state = "lost";
+    const span = Config.DAYS_TO_WIN * 24 - Config.START_HOUR;
+    s.hourTotal = Config.START_HOUR + span / 2;
+    expect(weekLasted(s)).toBeCloseTo(0.5, 6);
+    // Each part is rounded on its own (they add up on screen): 20 + 13 + 13 + 5.
+    expect(score(s).total).toBe(51);
+  });
+
+  it("supply hits zero at a quarter of the power missing", () => {
+    const s = emptySim();
+    s.totalDelivered = 75;
+    s.totalUnserved = 25;
+    expect(supplyShare(s)).toBe(0);
+    s.totalUnserved = 0;
+    expect(supplyShare(s)).toBe(1);
+  });
+});
+
+describe("local highscores", () => {
+  it("keeps the best ten, best first, and says the place", () => {
+    const st = new FakeStorage();
+    for (let i = 0; i < MAX_ENTRIES; i++) recordHighscore(st, entry(`e${i}`, 10 + i, i));
+    const r = recordHighscore(st, entry("new", 15, 99));
+    // 19, 18, 17, 16, then the older 15 before the new one (equal: earlier first).
+    expect(r.rank).toBe(6);
+    const list = loadHighscores(st);
+    expect(list.length).toBe(MAX_ENTRIES);
+    expect(list[0].score).toBe(19);
+    expect(list.map((e) => e.id)).not.toContain("e0"); // the worst dropped out
+  });
+
+  it("a score below the top ten writes nothing", () => {
+    const st = new FakeStorage();
+    for (let i = 0; i < MAX_ENTRIES; i++) recordHighscore(st, entry(`e${i}`, 50, i));
+    const writes = st.writes;
+    const r = recordHighscore(st, entry("low", 3));
+    expect(r).toMatchObject({ rank: 0, saved: true });
+    expect(st.writes).toBe(writes);
+  });
+
+  it("the same id twice adds it once", () => {
+    const st = new FakeStorage();
+    const e = entry("same", 70);
+    const a = recordHighscore(st, e);
+    const b = recordHighscore(st, e);
+    expect(a.rank).toBe(1);
+    expect(b.rank).toBe(1);
+    expect(loadHighscores(st).length).toBe(1);
+  });
+
+  it("a refused write keeps the old list and says it was not saved", () => {
+    const st = new FakeStorage();
+    recordHighscore(st, entry("old", 40));
+    st.failing = true;
+    const r = recordHighscore(st, entry("new", 90));
+    expect(r).toMatchObject({ rank: 0, saved: false });
+    st.failing = false;
+    expect(loadHighscores(st).map((e) => e.id)).toEqual(["old"]);
+  });
+
+  it("broken stored entries are dropped, good ones kept", () => {
+    const st = new FakeStorage();
+    st.setItem(HIGHSCORE_KEY, JSON.stringify([entry("ok", 60), { id: "bad", score: 500 }, null, entry("ok", 61)]));
+    expect(loadHighscores(st).map((e) => e.id)).toEqual(["ok"]);
+    st.setItem(HIGHSCORE_KEY, "{not json");
+    expect(loadHighscores(st)).toEqual([]);
+  });
+
+  it("the game records an ended game once, even when the end shows again", () => {
+    const st = new FakeStorage();
+    const g = new Game(new MapView(), { storage: st, channel: null, random: seeded(3) });
+    g.startGame(Config.Mode.TOKENS, 5);
+    const s = g.sim!;
+    s.state = "lost";
+    s.endReason = "Blackout";
+    g.tick(0.016);
+    const o = g.overlay;
+    expect(o.kind).toBe("end");
+    if (o.kind !== "end") return;
+    expect(o.record.saved).toBe(true);
+    // Feedback from the end screen and back: the end is shown again.
+    g.showOverlay({ kind: "feedback", back: "end" });
+    g.escape();
+    g.tick(0.016);
+    expect(loadHighscores(st).length).toBe(1);
+    expect(g.highscores().length).toBe(1);
+  });
+
+  it("entryFor keeps the day inside the week", () => {
+    const s = emptySim();
+    s.state = "won";
+    expect(entryFor("x", score(s), 1, 0, true, 8).day).toBe(Config.DAYS_TO_WIN);
+  });
+});

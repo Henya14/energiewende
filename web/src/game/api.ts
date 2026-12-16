@@ -5,6 +5,8 @@
 import type { MapView } from "../map/map_view";
 import type { Sim } from "../sim/sim";
 import type { Vec2 } from "../sim/vec2";
+import type { HighscoreEntry, RecordResult } from "./highscores";
+import type { Score } from "./score";
 
 /** Tools in the order of Hud.TOOLS; the number keys 1-9 pick them, 0 = select. */
 export type Tool =
@@ -44,8 +46,10 @@ export type Overlay =
   /** Day end: sim.upgradeChoices / sim.supplyChoices / sim.ecoShare / sim.ecoTier / sim.ecoCo2. */
   | { kind: "upgrade"; finishedDay: number }
   | { kind: "confirm"; title: string; body: string }
-  | { kind: "end"; won: boolean; reason: string; stats: string }
+  /** `score`/`record`: the rating and its place in the local highscores. */
+  | { kind: "end"; won: boolean; reason: string; stats: string; score: Score; record: RecordResult }
   | { kind: "achievements"; back: "start" | "menu" | "game" }
+  | { kind: "highscores"; back: "start" | "menu" }
   | { kind: "credits"; back: "start" | "menu" | "game" }
   | { kind: "feedback"; back: "start" | "menu" | "game" | "end" };
 
@@ -131,6 +135,8 @@ export interface GameApi {
   readonly storageBlocked?: boolean;
   /** The mouse is over a statistics row: light that node or line up on the map (-1, -1 = none). */
   statsHover?(nodeId: number, lineId: number): void;
+  /** The local highscores, best first (game/highscores.ts). */
+  highscores?(): HighscoreEntry[];
   /** Closes the BroadcastChannel and drops the subscribers (page unload, tests). */
   dispose?(): void;
 }

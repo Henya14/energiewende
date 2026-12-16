@@ -208,6 +208,8 @@ export class MapView implements LayoutState {
   /** The hovered line would be upgraded on click (green), not demolished (red). */
   hoverUpgrade = false;
   selectedNode = -1;
+  /** Cached Sim.flowLinks of the picked node (see _drawFlowLinks). */
+  private _links: { key: string; nodes: [number, number][]; lines: Set<number> } | null = null;
   dragFrom = -1;
   dragPos: Vec2 = Vec2.ZERO;
   dragPreview: DragPreview = {};
@@ -1004,6 +1006,7 @@ export class MapView implements LayoutState {
         arc(c, n.pos.x, n.pos.y, nodeExtent(n) + 6.0 + 3.0 * pulse, 0.0, TAU, Config.C_AMBER, 3.0);
       }
     }
+    this._drawFlowLinks(c, sim);
     const fl = this.focusLine;
     if (fl !== -1 && this.paths.drawnPaths.has(fl) && sim.lines.has(fl)) {
       const pulse2 = 0.5 + 0.5 * Math.sin(this.time * 6.0);
@@ -1013,6 +1016,46 @@ export class MapView implements LayoutState {
     this._drawUpcoming(c, sim);
     this._drawPreviews(c, sim);
     this._drawPulses(c);
+  }
+
+  /** Play-test 3: a picked town shows the plants its power comes from, a
+   * picked plant the places it feeds, and the lines in between glow. The
+   * trace (Sim.flowLinks) is redone twice a second, not every frame. */
+  private _drawFlowLinks(c: Ctx, sim: Sim): void {
+    const id = this.selectedNode;
+    if (id === -1 || !sim.nodes.has(id)) {
+      this._links = null;
+      return;
+    }
+    const key = `${instanceId(sim)}|${id}|${sim.revision}|${Math.floor(this.time * 2.0)}`;
+    if (this._links === null || this._links.key !== key) this._links = { key, ...sim.flowLinks(id) };
+    const links = this._links;
+    if (links.nodes.length === 0) return;
+    const pulse = 0.5 + 0.5 * Math.sin(this.time * 4.0);
+    for (const lid of links.lines) {
+      const path = this.paths.drawnPaths.get(lid);
+      const line = sim.lines.get(lid);
+      if (path === undefined || line === undefined) continue;
+      const w = line.size === LineSize.BIG ? W_BIG : W_SMALL;
+      polyline(c, path, withAlpha(Config.C_AMBER, 0.18 + 0.17 * pulse), w + 10.0);
+    }
+    for (const [nid, gw] of links.nodes.slice(0, 6)) {
+      const n = sim.nodes.get(nid);
+      if (n === undefined) continue;
+      const col = MapView.kindColor(n.kind);
+      arc(c, n.pos.x, n.pos.y, nodeExtent(n) + 5.0 + 2.0 * pulse, 0.0, TAU, col, 3.0);
+      this._drawTag(c, n.pos.x + nodeExtent(n) + 8, n.pos.y - 4, `${formatFixed(gw, 1)} GW`, true);
+    }
+  }
+
+  /** Ring colour of a partner in the flow highlight. */
+  static kindColor(kind: number): string {
+    if (kind === Config.Kind.WIND) return Config.C_WIND;
+    if (kind === Config.Kind.SOLAR) return Config.C_SOLAR;
+    if (kind === Config.Kind.COAL) return Config.C_COAL;
+    if (kind === Config.Kind.BATTERY) return Config.C_STORAGE;
+    if (kind === Config.Kind.IMPORT) return Config.C_IMPORT;
+    return Config.C_AMBER;
   }
 
   private _drawUpcoming(c: Ctx, sim: Sim): void {

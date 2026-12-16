@@ -24,6 +24,8 @@ import { TOOLS, toolHelp } from "./hud_text";
 import { Selection } from "./selection";
 import { shortPlaces } from "../map/shortage";
 import { SAVE_KEY, loadContinuable, loadSettings, saveSettings, writeText } from "./storage";
+import { entryFor, loadHighscores, recordHighscore, type HighscoreEntry, type RecordResult } from "./highscores";
+import { score, type Score } from "./score";
 
 /** Real seconds between autosaves while a game is open (menu.gd). Play-test 2:
  * after a hang the reload lost too much. An unchanged game is not written again. */
@@ -130,6 +132,8 @@ export class Game implements GameApi {
   private _menuSpeed = 0;
   private _menuPaused = false;
   private _lastState = "";
+  /** Ended games already rated and recorded (see _recordEnd). */
+  private readonly _recorded = new WeakMap<Sim, { score: Score; record: RecordResult }>();
   private _nextToastId = 1;
   // Autosave (menu.gd tick / save_now).
   private _lastWritten = "";
@@ -319,6 +323,7 @@ export class Game implements GameApi {
       case "feedback":
       case "credits":
       case "achievements":
+      case "highscores":
         this._goBack(o.back);
         return;
       case "menu":
@@ -394,9 +399,28 @@ export class Game implements GameApi {
       case "lost":
       case "won":
         this.pendingCoal = -1;
-        this.overlay = { kind: "end", won: sim.state === "won", reason: sim.endReason, stats: statsText(sim) };
+        this.overlay = { kind: "end", won: sim.state === "won", reason: sim.endReason, stats: statsText(sim), ...this._recordEnd(sim) };
         break;
     }
+  }
+
+  /** Rates the ended game and puts it in the local highscores, once per game:
+   * the end can be shown again (feedback and back), and a second record of the
+   * same Sim returns the first result instead of adding it twice. */
+  private _recordEnd(sim: Sim): { score: Score; record: RecordResult } {
+    const done = this._recorded.get(sim);
+    if (done !== undefined) return done;
+    const s = score(sim);
+    const id = Array.from({ length: 4 }, () => Math.floor(this.deps.random() * 0x10000).toString(16).padStart(4, "0")).join("");
+    const entry = entryFor(id, s, this.deps.now(), sim.mode, sim.state === "won", sim.day());
+    const out = { score: s, record: recordHighscore(this.deps.storage, entry) };
+    this._recorded.set(sim, out);
+    return out;
+  }
+
+  /** The local highscores, best first (menu and start screen). */
+  highscores(): HighscoreEntry[] {
+    return loadHighscores(this.deps.storage);
   }
 
   private _setSpeed(i: number): void {
@@ -868,6 +892,12 @@ export class Game implements GameApi {
         }
         if (n.pressure > 0.01) body += `\nBlackout-Gefahr: ${roundi(n.pressure * 100)} %`;
         if (n.demand > 0.05 || (n.rooftopPv > 0.0 && sim.rooftopNow(n) > 0.05)) {
+          // Play-test 3: which plants, not only which kind (they glow on the map too).
+          const from = sim.origins(n.id);
+          if (from.length > 0) {
+            body += "\n\nAus diesen Kraftwerken (leuchten auf der Karte):";
+            for (const d of from.slice(0, 5)) body += `\n· ${this._where(sim.nodes.get(d[0])!)}: ${f1(d[1])} GW`;
+          }
           body += "\n\nWoher der Strom kommt:";
           mix = this._consumerMix(n);
         }
@@ -897,7 +927,7 @@ export class Game implements GameApi {
     if (n.kind === K.WIND || n.kind === K.SOLAR || n.kind === K.COAL || n.kind === K.BATTERY || n.kind === K.IMPORT) {
       const dest = sim.destinations(n.id);
       if (dest.length > 0) {
-        body += "\n\nWohin der Strom geht:";
+        body += "\n\nWohin der Strom geht (leuchtet auf der Karte):";
         for (const d of dest.slice(0, 5)) body += `\n· ${this._where(sim.nodes.get(d[0])!)}: ${f1(d[1])} GW`;
       }
     }

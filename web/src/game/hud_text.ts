@@ -136,7 +136,7 @@ export function toolHelp(tool: string): ToolHelp {
     case "solar":
       return { title: "Solarpark", text: "Auf die Karte klicken. Gelbe Zonen: viel Sonne, je 4 Plätze. Parks nah beieinander verbinden sich selbst. Nachts kein Strom." };
     case "battery":
-      return { title: "Speicher", text: "Lädt mit Ökostrom, der sonst abgeregelt würde, und hilft abends und nachts." };
+      return { title: "Speicher", text: "Lädt mit Ökostrom, der sonst abgeregelt würde, und hilft abends und nachts. Geht auch auf See in den Offshore-Zonen, direkt neben den Windparks." };
     case "hub":
       return { title: "Umspannwerk", text: "Verteilt kostenlos: verbindet sich ohne Trasse mit Städten in der Nähe und mit Parks direkt daneben. Auf eine Trasse gesetzt, teilt es sie und versorgt die Orte daneben mit.\n\nAuch zum Verzweigen und um Gebirge herum." };
     case "buerger_pv":
