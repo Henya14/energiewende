@@ -273,6 +273,8 @@ export function InfoSheet({ game }: { game: GameApi }) {
     if (key === lastKey.current) return;
     lastKey.current = key;
     if (info.title === "" || game.sim === null) return setOpen(false);
+    // Moving: the sheet steps aside, the next tap on the map is the new spot.
+    if (game.moving !== -1) return setOpen(false);
     if (!help) return setOpen(true);
     if (game.tool !== "select" && !helpShown.has(game.tool)) {
       helpShown.add(game.tool);
@@ -322,7 +324,7 @@ export function InfoSheet({ game }: { game: GameApi }) {
         <span class="sheet-x">×</span>
       </button>
       <div class="sheet-body">
-        <InfoCard info={info} width={Math.min(420, window.innerWidth) - 44} bare />
+        <InfoCard info={info} width={Math.min(420, window.innerWidth) - 44} bare onAction={() => game.infoAction()} />
       </div>
     </div>
   );

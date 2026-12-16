@@ -92,6 +92,14 @@ export interface PlacePreview extends Payable {
   nodeId?: number;
 }
 
+/** Moving a built node (play-test 4): where it would go and what happens to
+ * its lines. `keep` are the lines that follow it (with their new path), `drop`
+ * the ones that no longer fit there and go back to the inventory. */
+export interface MovePreview extends PlacePreview {
+  keep: { id: number; path: Vec2[]; length: number }[];
+  drop: number[];  label?: string;
+}
+
 export interface SplitTarget {
   line: number;
   pos: Vec2;
@@ -113,7 +121,7 @@ export interface Wallet {
   inventory: Inventory;
 }
 
-export type JournalType = "build_line" | "remove_line" | "place" | "remove_node" | "buerger_pv" | "remove_buerger_pv" | "upgrade_line" | "trade_lines";
+export type JournalType = "build_line" | "remove_line" | "place" | "remove_node" | "buerger_pv" | "remove_buerger_pv" | "upgrade_line" | "trade_lines" | "move_node";
 
 /** One undoable action: { type, label, at, tokens: {key: delta}, ... }. */
 export interface JournalEntry {
@@ -129,6 +137,15 @@ export interface JournalEntry {
   /** "remove_node": the lines it had. */
   lines?: PowerLine[];
   oldRefundToken?: boolean;
+  /** "move_node": where it stood, and what depended on the spot. */
+  from?: MovedFrom;
+}
+
+interface MovedFrom {
+  pos: Vec2;
+  siteFactor: number;
+  capacity: number;
+  stored: number;
 }
 
 interface JournalData {
@@ -138,6 +155,7 @@ interface JournalData {
   achieved?: string[];
   lines?: PowerLine[];
   oldRefundToken?: boolean;
+  from?: MovedFrom;
 }
 
 /** running | upgrade | lost | won */
@@ -1254,10 +1272,11 @@ export class Sim {
     [K.COAL]: "coal",
   };
 
-  nodeAt(p: Vec2, radius = 16.0): number {
+  nodeAt(p: Vec2, radius = 16.0, except = -1): number {
     let best = -1;
     let bestD = radius;
     for (const n of this.nodes.values()) {
+      if (n.id === except) continue;
       const d = n.pos.distanceTo(p);
       if (d <= bestD) {
         bestD = d;
@@ -1284,30 +1303,118 @@ export class Sim {
       result.splitsLine = split.line;
       result.splitSegment = split.segment;
     }
+    if (!this._siteFits(result, kind, p, -1)) return result;
+    return this._withToken(result, Sim.BUILD_KEYS[kind]);
+  }
+
+  /** The rules for a spot, shared by building and moving (`except`: the node
+   * that moves, which does not block its own way). Fills reason, or zone and
+   * factor; true when the spot is fine. */
+  _siteFits(result: PlacePreview, kind: number, p: Vec2, except: number): boolean {
     // Play-test 3: Speicher may go to sea too, next to the offshore wind.
     const offshore = (kind === K.WIND || kind === K.BATTERY) && Geo.inOffshoreZone(p);
     if (!Geo.isLand(p) && !offshore) {
       result.reason = Sim.notHereReason(kind, Geo.isSea(p));
-      return result;
+      return false;
     }
     const mountain = Geo.mountainAt(p);
     if (mountain !== "" && !Rules.placeAllowsMountain(this, kind)) {
       result.reason = `${mountain}: hier kann man nicht bauen`;
-      return result;
+      return false;
     }
     // A coal plant has a supply ring like a town, so it needs more room.
-    if (this.nodeAt(p, kind === K.COAL ? 34.0 : 20.0) !== -1) {
+    if (this.nodeAt(p, kind === K.COAL ? 34.0 : 20.0, except) !== -1) {
       result.reason = "Zu nah an einem anderen Punkt";
-      return result;
+      return false;
     }
-    const slots = this.zoneSlots(kind, p);
+    const slots = this.zoneSlots(kind, p, except);
     if (slots.name !== "" && slots.used >= Config.ZONE_SLOTS) {
       result.reason = `${slots.name} voll (${slots.used}/${Config.ZONE_SLOTS}): Park abreißen oder woanders bauen`;
-      return result;
+      return false;
     }
     result.zone = slots;
     result.factor = Geo.siteFactor(kind, p);
-    return this._withToken(result, Sim.BUILD_KEYS[kind]);
+    return true;
+  }
+
+  // --- Moving a built node (play-test 4) -----------------------------------------------
+  // "Das Bewegen von Bauwerken erlauben, ohne sie immer erst Löschen und dann
+  // neuplatzieren zu müssen." Its lines follow it; a line that no longer fits
+  // (mountain in the way, sea for a small line) goes back to the inventory.
+
+  /** Only what the player built: towns, imports and the old coal stay. */
+  canMoveNode(id: number): boolean {
+    const n = this.nodes.get(id);
+    return n !== undefined && n.built && n.kind in Sim.BUILD_KEYS;
+  }
+
+  /** What moving node `id` to p would do. Never changes state. */
+  movePreview(id: number, p: Vec2): MovePreview {
+    const result: MovePreview = { ok: false, reason: "", factor: 1.0, usesToken: false, pos: p, keep: [], drop: [] };
+    if (!this.canMoveNode(id)) {
+      result.reason = "Verschieben geht nur bei eigenen Bauwerken";
+      return result;
+    }
+    const n = this.nodes.get(id)!;
+    if (n.pos.distanceTo(p) < 4.0) {
+      result.reason = "Neuen Ort antippen";
+      return result;
+    }
+    if (!this._siteFits(result, n.kind, p, id)) return result;
+    for (const line of this.lines.values()) {
+      if (line.auto || (line.a !== id && line.b !== id)) continue;
+      const other = line.a === id ? line.b : line.a;
+      const avoid: Vec2[] = [];
+      for (const o of this.nodes.values()) {
+        if (o.id !== id && o.id !== other) avoid.push(o.pos);
+      }
+      // The path keeps its direction a -> b.
+      const r = line.a === id ? Geo.route(p, this.nodes.get(other)!.pos, avoid) : Geo.route(this.nodes.get(other)!.pos, p, avoid);
+      if (r.blockedBy !== "" || Rules.lineNeedsBig(this, r.path, line.size)) result.drop.push(line.id);
+      else result.keep.push({ id: line.id, path: r.path, length: r.length });
+    }
+    result.ok = true;
+    return result;
+  }
+
+  /** All checks are in movePreview; nothing below can fail, so the move is all
+   * or nothing. The old line objects stay untouched in the journal: undo puts
+   * exactly them back. */
+  moveNode(id: number, p: Vec2): MovePreview {
+    const pv = this.movePreview(id, p);
+    if (!pv.ok) return pv;
+    const n = this.nodes.get(id)!;
+    const before = this._wallet();
+    const from: MovedFrom = { pos: n.pos, siteFactor: n.siteFactor, capacity: n.capacity, stored: n.stored };
+    const oldLines: PowerLine[] = [];
+    for (const line of [...this.lines.values()]) {
+      if (line.a !== id && line.b !== id) continue;
+      oldLines.push(line);
+      this.lines.delete(line.id);
+    }
+    for (const lineId of pv.drop) {
+      const line = oldLines.find((l) => l.id === lineId)!;
+      if (line.refundToken) this.inventory[Sim.lineKey(line.size)] = get(this.inventory, Sim.lineKey(line.size)) + 1;
+    }
+    n.pos = pv.pos!;
+    n.siteFactor = pv.factor;
+    if (n.kind === K.BATTERY) {
+      n.capacity = Rules.batteryCapacityAt(this, n.pos);
+      n.stored = Math.min(n.stored, Rules.batteryCapacity(n));
+    }
+    for (const k of pv.keep) {
+      const old = oldLines.find((l) => l.id === k.id)!;
+      const line = Object.assign(new PowerLine(), old, { path: k.path, lengthPx: k.length, flowBySource: [...old.flowBySource] });
+      this._applyCapacity(line);
+      this.lines.set(line.id, line);
+    }
+    this._autoLink(n);
+    const got = this._checkBuildAchievements();
+    pv.label = `${n.name} verschieben`;
+    this._record("move_node", pv.label, before, { node: n, lines: oldLines, from, achieved: got });
+    this.solve(0.0);
+    pv.nodeId = id;
+    return pv;
   }
 
   place(kind: number, p: Vec2): PlacePreview {
@@ -1343,11 +1450,12 @@ export class Sim {
   }
 
   /** The good zone of this kind at p and how many of its slots are taken. */
-  zoneSlots(kind: number, p: Vec2): ZoneSlots {
+  zoneSlots(kind: number, p: Vec2, except = -1): ZoneSlots {
     for (const z of Geo.zones()) {
       if (z.kind !== kind || p.distanceTo(z.center) > z.radius) continue;
       let used = 0;
       for (const n of this.nodes.values()) {
+        if (n.id === except) continue;
         if (n.kind === kind && n.pos.distanceTo(z.center) <= z.radius) used += 1;
       }
       return { name: z.name, used };
@@ -1600,6 +1708,25 @@ export class Sim {
         this.nodes.set(e.node!.id, e.node!);
         for (const line of e.lines!) this._restoreLine(line);
         break;
+      case "move_node": {
+        const node = e.node!;
+        for (const id of e.achieved ?? []) {
+          const at = this.achieved.indexOf(id);
+          if (at !== -1) this.achieved.splice(at, 1);
+        }
+        for (const line of [...this.lines.values()]) {
+          if (line.a === node.id || line.b === node.id) this.lines.delete(line.id);
+        }
+        const f = e.from!;
+        node.pos = f.pos;
+        node.siteFactor = f.siteFactor;
+        node.capacity = f.capacity;
+        node.stored = Math.min(node.stored, Rules.batteryCapacity(node));
+        for (const line of e.lines!) this._restoreLine(line);
+        // A town that came up next to it meanwhile keeps its hub link.
+        this._autoLink(node);
+        break;
+      }
       case "buerger_pv":
         e.node!.rooftopPv -= Config.BUERGER_PV_RATED;
         break;
@@ -1649,6 +1776,15 @@ export class Sim {
           const other = line.a === e.node!.id ? line.b : line.a;
           if (!this.nodes.has(other)) return "Eine Verbindung gibt es nicht mehr";
         }
+        break;
+      case "move_node":
+        if (!this.nodes.has(e.node!.id)) return "Das gibt es nicht mehr";
+        for (const line of e.lines!) {
+          const other = line.a === e.node!.id ? line.b : line.a;
+          if (!this.nodes.has(other)) return "Eine Verbindung gibt es nicht mehr";
+        }
+        // A new town may have come up on the old spot meanwhile.
+        if (this.nodeAt(e.from!.pos, e.node!.kind === K.COAL ? 34.0 : 20.0, e.node!.id) !== -1) return "Der alte Platz ist inzwischen belegt";
         break;
     }
     return "";

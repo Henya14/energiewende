@@ -52,12 +52,12 @@ export function App({ game, refresh, fullscreen, helpOpen = false }: AppProps) {
         {desktop && <TopButtons game={game} fullscreen={fullscreen} />}
         {desktop && game.statsOpen && game.sim !== null && <StatsPanel game={game} refresh={refresh} />}
         {desktop && <Toasts toasts={game.toasts} />}
-        {desktop && <InfoCard info={game.info} />}
+        {desktop && <InfoCard info={game.info} onAction={() => game.infoAction()} />}
         {landscape && <StatusBlock game={game} />}
         {landscape && bar}
         {landscape && (
           <div class="ph-info">
-            <InfoCard info={game.info} width={COLUMN_TEXT_W} />
+            <InfoCard info={game.info} width={COLUMN_TEXT_W} onAction={() => game.infoAction()} />
           </div>
         )}
         {landscape && <Toasts toasts={game.toasts} latestOnly />}

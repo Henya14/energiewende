@@ -204,14 +204,21 @@ export function MixBar({ mix, width = INFO_TEXT_W }: { mix: NonNullable<Info["mi
 }
 
 /** `width`: inner text width in CSS px (the phone layouts are not 266 wide). */
-export function InfoCard({ info, width = INFO_TEXT_W, bare = false }: { info: Info; width?: number; bare?: boolean }) {
+export function InfoCard({ info, width = INFO_TEXT_W, bare = false, onAction }: { info: Info; width?: number; bare?: boolean; onAction?: () => void }) {
   if (info.title === "") return null;
   // Play-testing: "Hochtemperaturseile" broke mid-word. A long word makes
   // the text smaller instead (hud.gd _wrap_words).
   const size = fitFontSize((w, s) => measureText(w, s, 700), info.body, width, 12, 10);
   return (
     <div class={bare ? "info" : "card info"}>
-      <h3>{info.title}</h3>
+      <div class="info-head">
+        <h3>{info.title}</h3>
+        {info.action !== undefined && onAction !== undefined && (
+          <button class="btn info-action" data-tip={info.action.tip} onClick={onAction}>
+            {info.action.label}
+          </button>
+        )}
+      </div>
       {info.body !== "" && (
         <div class="info-body" style={size !== 12 ? { fontSize: `${size}px` } : undefined}>
           {info.body}

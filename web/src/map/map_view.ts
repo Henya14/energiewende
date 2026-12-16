@@ -221,7 +221,9 @@ export class MapView implements LayoutState {
   dragPreview: DragPreview = {};
   placeKind = -1;
   placePos: Vec2 = Vec2.ZERO;
-  placePreview: PlacePreviewLike = {};
+  placePreview: PlacePreviewLike & { keep?: { path: Vec2[] }[]; drop?: number[] } = {};
+  /** The node being moved: no dashed link to itself, its lines drawn to the new spot. */
+  placeExcept = -1;
   showZoneKind = -1;
   /** Line whose numbers are shown because the mouse is over it. */
   infoLine = -1;
@@ -1115,7 +1117,8 @@ export class MapView implements LayoutState {
       const at = pv.pos ?? this.placePos;
       circle(c, at.x, at.y, 12, withAlpha(ok2 ? Config.C_INK : Config.C_DANGER, 0.25));
       if (ok2) {
-        for (const id of sim.autoLinkPartners(this.placeKind, at)) {
+        for (const k of pv.keep ?? []) polyline(c, k.path, withAlpha(Config.C_STICK[1], 0.7), 5.0);
+        for (const id of sim.autoLinkPartners(this.placeKind, at, this.placeExcept)) {
           const q = sim.nodes.get(id)!.pos;
           dashedLine(c, at.x, at.y, q.x, q.y, Config.C_INK_SOFT, 2.0, 4.0);
         }
@@ -1131,6 +1134,8 @@ export class MapView implements LayoutState {
         text2 = Config.KIND_NAMES[this.placeKind];
       }
       if (pv.splitsLine !== undefined) text2 += " · Wird in die Trasse eingefügt";
+      const back = pv.drop?.length ?? 0;
+      if (back > 0) text2 += ` · ${back === 1 ? "1 Trasse" : `${back} Trassen`} zurück in den Vorrat`;
       if (!ok2) text2 = pv.reason ?? "";
       this._drawTag(c, this.placePos.x + 16, this.placePos.y - 12, text2, ok2);
     }

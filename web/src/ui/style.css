@@ -358,6 +358,19 @@ h4 {
   white-space: pre-line;
 }
 
+/* Info card head: title, and a button for the picked node (Verschieben). */
+.info-head {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 8px;
+}
+.info-action {
+  flex: none;
+  font-size: 12px;
+  min-height: 24px;
+  padding: 2px 10px;
+}
 /* --- Balance bar ---------------------------------------------------------- */
 .bbar {
   position: relative;

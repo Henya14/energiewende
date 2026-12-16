@@ -119,6 +119,8 @@ export class Game implements GameApi {
   /** Achievement ids reached since the list was last opened. */
   private _unseen: string[] = [];
   info: Info = { title: "", body: "", mix: null };
+  /** Play-test 4: the node to move; the next tap on the map is its new spot. */
+  moving = -1;
   overlay: Overlay = { kind: "none" };
   statsOpen = false;
   statsTab = 0;
@@ -517,6 +519,8 @@ export class Game implements GameApi {
   private _onToolSelected(t: Tool): void {
     this.tool = this.selection.chooseTool(t);
     this._cancelDrag();
+    this.moving = -1;
+    this.view.placeExcept = -1;
     // main.gd:189-191 sets these from the requested tool; with the same tool
     // again (back to select) the zones stayed lit. Here: from the active tool.
     this.view.placeKind = PLACE_KINDS[this.tool] ?? -1;
@@ -545,10 +549,40 @@ export class Game implements GameApi {
     this._changed();
   }
 
+  infoAction(): void {
+    if (this._blocked()) return;
+    const sim = this.sim;
+    if (sim === null || sim.state !== "running" || this.pendingCoal !== -1) return;
+    if (this.moving !== -1) {
+      this._endMove();
+    } else if (sim.canMoveNode(this.selection.node)) {
+      this._cancelDrag();
+      const kind = sim.nodes.get(this.selection.node)!.kind;
+      this.moving = this.selection.node;
+      this.view.placeKind = kind;
+      this.view.placeExcept = this.moving;
+      this.view.placePreview = {};
+      this.view.showZoneKind = kind === K.WIND || kind === K.SOLAR ? kind : -1;
+      this.toast("Tippe auf den neuen Ort");
+    }
+    this._updateInfo();
+    this._changed();
+  }
+
+  /** Back to plain selecting; the moved (or not moved) node stays picked. */
+  private _endMove(): void {
+    this.moving = -1;
+    this.view.placeKind = PLACE_KINDS[this.tool] ?? -1;
+    this.view.placeExcept = -1;
+    this.view.placePreview = {};
+    this.view.showZoneKind = this.tool === "wind" ? K.WIND : this.tool === "solar" ? K.SOLAR : -1;
+  }
+
   undo(): void {
     if (this._blocked()) return;
     const sim = this.sim;
     if (sim === null || sim.state !== "running" || this.pendingCoal !== -1) return;
+    if (this.moving !== -1) this._endMove();
     this._cancelDrag();
     const r = sim.undo();
     this.toast(r.ok ? "Zurückgenommen: " + r.label : r.reason, !r.ok);
@@ -747,7 +781,9 @@ export class Game implements GameApi {
       this._onLeftDown(p);
     } else if (button === 2) {
       this._cancelDrag();
-      this._demolishAt(p);
+      // Right click while moving: cancel, never demolish by surprise.
+      if (this.moving !== -1) this._endMove();
+      else this._demolishAt(p);
     }
     this._updateInfo();
     this._changed();
@@ -785,7 +821,9 @@ export class Game implements GameApi {
     } else if (key === "Tab") {
       this.toggleNumbers();
     } else if (key === "Escape") {
-      if (this.dragFrom !== -1) {
+      if (this.moving !== -1) {
+        this._endMove();
+      } else if (this.dragFrom !== -1) {
         this._cancelDrag();
       } else {
         this.selection.escape();
@@ -823,7 +861,10 @@ export class Game implements GameApi {
       if (n !== -1 && n !== this.dragFrom) view.dragPreview = sim.linePreview(this.dragFrom, n, this._lineSize());
       else view.dragPreview = { reason: "Ziel wählen", ok: false };
     }
-    if (this.tool in PLACE_KINDS) {
+    if (this.moving !== -1) {
+      view.placePos = pos;
+      view.placePreview = sim.movePreview(this.moving, pos);
+    } else if (this.tool in PLACE_KINDS) {
       view.placePos = pos;
       view.placePreview = sim.placePreview(PLACE_KINDS[this.tool], pos);
     }
@@ -833,6 +874,18 @@ export class Game implements GameApi {
     const sim = this.sim!;
     const view = this.view;
     const n = view.nodeAt(pos);
+    if (this.moving !== -1) {
+      const r = sim.moveNode(this.moving, pos);
+      if (!r.ok) {
+        this.toast(r.reason, true);
+        view.placePreview = sim.movePreview(this.moving, pos);
+        return;
+      }
+      const back = r.drop.length;
+      this.toast(back === 0 ? `${r.label}: Trassen gehen mit` : `${r.label}: ${back === 1 ? "1 Trasse passt" : `${back} Trassen passen`} nicht mehr, zurück im Vorrat`, back > 0);
+      this._endMove();
+      return;
+    }
     switch (this.tool) {
       case "select":
         this.selection.click(n, n === -1 ? view.lineAt(pos) : -1);
@@ -1003,6 +1056,15 @@ export class Game implements GameApi {
         body = "Verteilt kostenlos: Städte in der Nähe und Parks direkt daneben hängen ohne eigene Trasse daran. Auch neue Gebiete, die hier auftauchen.\n\nAußerdem Knotenpunkt für Abzweige und Umwege um Gebirge.";
         break;
     }
+    if (this.moving === n.id) {
+      return {
+        title: `${n.name} verschieben`,
+        body: "Tippe auf den neuen Ort. Die Trassen gehen mit; passt eine dort nicht mehr (Gebirge, Wasser), kommt sie zurück in den Vorrat.\n\nEsc oder Rechtsklick: abbrechen. Danach mit Z zurücknehmen.",
+        mix: null,
+        action: { label: "Abbrechen", tip: "Bleibt, wo es ist" },
+      };
+    }
+    const action = sim.canMoveNode(n.id) ? { label: "Verschieben", tip: "An einen anderen Ort, die Trassen gehen mit" } : undefined;
     if (n.kind === K.WIND || n.kind === K.SOLAR || n.kind === K.COAL || n.kind === K.NUCLEAR || n.kind === K.BATTERY || n.kind === K.IMPORT) {
       const dest = sim.destinations(n.id);
       if (dest.length > 0) {
@@ -1010,7 +1072,7 @@ export class Game implements GameApi {
         for (const d of dest.slice(0, 5)) body += `\n· ${this._where(sim.nodes.get(d[0])!)}: ${f1(d[1])} GW`;
       }
     }
-    return { title, body, mix };
+    return { title, body, mix, action };
   }
 
   /** The power mix of a place as parts of its demand (they add up to 100 %). */

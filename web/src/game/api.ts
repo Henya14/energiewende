@@ -51,6 +51,8 @@ export interface Info {
   title: string;
   body: string;
   mix: { parts: MixPart[]; total: number } | null;
+  /** A button on the card ("Verschieben", "Abbrechen"): game.infoAction(). */
+  action?: { label: string; tip: string };
 }
 
 /** What covers the map (hud.gd overlays and menu.gd screens). */
@@ -97,6 +99,8 @@ export interface GameApi {
   /** Achievements reached since the player last looked at the list (menu badge). */
   unseenAchievements(): number;
   readonly info: Info;
+  /** The node being moved (its new spot is the next tap on the map), or -1. */
+  readonly moving: number;
   readonly overlay: Overlay;
   readonly statsOpen: boolean;
   readonly statsTab: number;
@@ -128,6 +132,8 @@ export interface GameApi {
   togglePause(): void;
   undo(): void;
   undoLabel(): string;
+  /** The info card's button: start moving the picked node, or stop moving. */
+  infoAction(): void;
   /** 3 small lines from the inventory for 1 HGÜ (play-test 4). */
   tradeLines(): void;
   chooseUpgrade(index: number, supplyIndex: number): void;
