@@ -14,6 +14,7 @@
 import * as Config from "./config";
 import type { Achievement, Inventory, SupplyItem, Upgrade } from "./config";
 import { EcoTier, Kind as K, LineSize, Mode } from "./config";
+import * as Blackout from "./blackout";
 import * as FlowSolver from "./flow_solver";
 import {
   PI,
@@ -290,6 +291,9 @@ export class Sim {
    * hour of day), and the finished day for the evening card. */
   dayLog: DayLog = emptyDayLog();
   lastDayLog: DayLog | null = null;
+  // Roadmap r4
+  /** GWh switched off by Lastabwurf (blackout.ts); counts as not delivered in the score. */
+  totalShed = 0.0;
   /** Result of the last finished day: Config.EcoTier, its green share and its
    * CO₂ as a share of one day's budget (1.0 = exactly the daily share). */
   ecoTier: number = EcoTier.NORMAL;
@@ -608,6 +612,7 @@ export class Sim {
           n.available = Config.RATED[K.GAS];
           break;
       }
+      Blackout.applyShed(this, n); // Lastabwurf (new rules): a shed industry takes nothing
     }
   }
 
@@ -771,6 +776,7 @@ export class Sim {
     this.totalCurtailed += this.nowCurtailed * dt;
     this.totalExport += this.nowExport * dt;
     this.totalGas += this.nowGas * dt;
+    this.totalShed += Blackout.shedNow(this) * dt;
     const co2 = (this.nowCoal + this.nowGas * Config.GAS_CO2_PER_GWH) * dt;
     this.co2Used += co2;
     this.dayCo2 += co2;
@@ -799,12 +805,18 @@ export class Sim {
         n.pressure -= dt / Config.RECOVER_HOURS;
       }
       n.pressure = clampf(n.pressure, 0.0, 1.0);
+      Blackout.stageTick(this, n); // yellow / red stage and the red toast (new rules)
       if (n.pressure >= 1.0) {
         this._lose(L(`Blackout in ${n.name}! Das Gebiet war zu lange unterversorgt.`, `Blackout in ${placeName(n.name)}! The area went short of power for too long.`));
         return;
       }
     }
     if (this.co2Used > this.co2Budget) this._lose(L("Das CO₂-Budget ist aufgebraucht. Zu viel Kohlestrom.", "The CO₂ budget is used up. Too much coal power."));
+  }
+
+  /** Lastabwurf on an industry (new rules, blackout.ts). */
+  shedLoad(id: number): Blackout.ShedResult {
+    return Blackout.shedLoad(this, id);
   }
 
   _lose(reason: string): void {

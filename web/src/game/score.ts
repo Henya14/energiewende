@@ -54,9 +54,11 @@ export function weekLasted(sim: Sim): number {
 
 /** 0..1: 1 when every GWh was delivered, 0 at UNSERVED_FOR_ZERO missing. */
 export function supplyShare(sim: Sim): number {
-  const asked = sim.totalDelivered + sim.totalUnserved;
+  // Roadmap r4: power switched off by Lastabwurf counts as not delivered.
+  const missing = sim.totalUnserved + sim.totalShed;
+  const asked = sim.totalDelivered + missing;
   if (asked <= 0.01) return 1.0;
-  return clampf(1.0 - sim.totalUnserved / asked / UNSERVED_FOR_ZERO, 0.0, 1.0);
+  return clampf(1.0 - missing / asked / UNSERVED_FOR_ZERO, 0.0, 1.0);
 }
 
 /** 0..1: share of the old coal plants shut down (1 when the map had none). */
