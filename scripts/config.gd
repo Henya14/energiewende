@@ -23,6 +23,11 @@ const REAL_SECONDS_PER_DAY := 150.0
 ## Speed buttons: Pause, 0.5x, 1x, 2x.
 const SPEEDS := [0.0, 0.5, 1.0, 2.0]
 const DAYS_TO_WIN := 7
+## Sent with feedback, so a report can be matched to a build.
+const GAME_VERSION := "0.6"
+## The feedback worker's address (tools/feedback-worker). Empty: the window
+## explains that feedback is not connected yet.
+const FEEDBACK_URL := ""
 const START_HOUR := 7.0
 const TICK_HOURS := 1.0 / 16.0
 

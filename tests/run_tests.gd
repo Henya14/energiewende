@@ -101,6 +101,7 @@ func _initialize() -> void:
 	]:
 		call(t)
 	preload("res://tests/meta_tests.gd").new().run(self) # save/load, settings, credits, sound
+	preload("res://tests/feedback_tests.gd").new().run(self) # feedback window rules
 	print("\n%d checks, %d failures" % [checks, failures])
 	quit(1 if failures > 0 else 0)
 

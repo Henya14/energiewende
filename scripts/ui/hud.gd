@@ -785,7 +785,7 @@ func show_confirm(title: String, body: String) -> void:
 	row.add_child(yes)
 	v.add_child(row)
 
-func show_end(won: bool, reason: String, stats: String) -> void:
+func show_end(won: bool, reason: String, stats: String) -> VBoxContainer:
 	var v := _open_overlay("Woche geschafft!" if won else "Spiel vorbei", reason + "\n\n" + stats, 520)
 	var row := HBoxContainer.new()
 	row.add_theme_constant_override("separation", 12)
@@ -796,3 +796,4 @@ func show_end(won: bool, reason: String, stats: String) -> void:
 	row.add_child(a)
 	row.add_child(b)
 	v.add_child(row)
+	return v
