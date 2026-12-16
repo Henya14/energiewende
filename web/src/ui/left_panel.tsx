@@ -10,6 +10,7 @@ import { roundi } from "../sim/gdmath";
 import { clockText, dayText, dialLook, pct, toolStock } from "./format";
 import * as T from "./texts";
 import * as Geo from "../sim/geo";
+import { incidentText, incidentTip } from "../sim/incidents";
 
 /** Day/night dial (hud.gd Dial): the sky follows the light, the sun sinks and the moon rises. */
 export function Dial({ light, size = 46 }: { light: number; size?: number }) {
@@ -190,6 +191,12 @@ export function LeftPanel({ game }: { game: GameApi }) {
       {sim !== null && sim.lullText() !== "" && (
         <div class="lull" data-tip={T.TIP_LULL}>
           {sim.lullText()}
+        </div>
+      )}
+      {/* Roadmap r1: announced and running incidents (storm, outage, demand peak). */}
+      {sim !== null && incidentText(sim) !== "" && (
+        <div class="incident" data-tip={incidentTip()}>
+          {incidentText(sim)}
         </div>
       )}
       <div class="lp-speed">

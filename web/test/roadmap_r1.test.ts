@@ -9,6 +9,10 @@ import { fromJson, toJson } from "../src/sim/save";
 import { Sim } from "../src/sim/sim";
 import { K } from "./gd_helpers";
 import { playBot } from "./bot";
+import { Game } from "../src/game/game";
+import { MapView } from "../src/map/map_view";
+import { drawIncidents } from "../src/map/incidents_draw";
+import { FakeStorage, seeded } from "./fakes";
 
 afterAll(() => Geo.setCountry("de"));
 
@@ -280,4 +284,42 @@ describe("r1 · Zwischenfälle am Tag", () => {
       expect(r.day).toBeLessThanOrEqual(Config.DAYS_TO_WIN);
     }
   }, 60000);
+
+  it("the info card of a failed plant says it and until when", () => {
+    const g = new Game(new MapView(), { storage: new FakeStorage(), channel: null, fetch: (() => Promise.reject(new Error("offline"))) as never, feedbackUrl: "", random: seeded(7) });
+    g.startGame(Config.Mode.TOKENS, 5);
+    const s = g.sim!;
+    s.co2Budget = 1e9;
+    runUntil(s, (x) => x.hourTotal >= 10);
+    const inc = inject(s, "outage", 1.0, 3.0);
+    runUntil(s, () => inc.phase === "on");
+    const plant = s.nodes.get(inc.target)!;
+    g.pointerDown(plant.pos, 0);
+    g.pointerUp(plant.pos, 0);
+    expect(g.info.body).toContain("Ausgefallen bis 14 Uhr");
+  });
+
+  it("the map draws the warnings, the cut line and the greyed plant, each with a tag", () => {
+    const s = sim();
+    runUntil(s, (x) => x.hourTotal >= 10);
+    const storm = inject(s, "storm", 1.0, 3.0);
+    const out = inject(s, "outage", 2.0, 3.0);
+    tick(s);
+    const calls: string[] = [];
+    const ctx = new Proxy({} as Record<string, unknown>, {
+      get: (_t, key) => (key === "canvas" ? { width: 100, height: 100 } : (..._a: unknown[]) => calls.push(String(key))),
+      set: () => true,
+    }) as unknown as CanvasRenderingContext2D;
+    const paths = new Map([...s.lines.values()].map((l) => [l.id, [s.nodes.get(l.a)!.pos, s.nodes.get(l.b)!.pos]]));
+    const tags: string[] = [];
+    drawIncidents(ctx, s, paths, 1.0, (_x, _y, t) => tags.push(t));
+    expect(tags).toEqual(["Sturm in 1 h", "Ausfall in 2 h"]);
+    runUntil(s, () => out.phase === "on");
+    tags.length = 0;
+    calls.length = 0;
+    drawIncidents(ctx, s, paths, 1.0, (_x, _y, t) => tags.push(t));
+    expect(storm.phase).toBe("on");
+    expect(tags).toEqual(["Sturm · noch 2 h", "Aus · noch 3 h"]);
+    expect(calls.length).toBeGreaterThan(0);
+  });
 });

@@ -2054,3 +2054,12 @@ h4 {
 .day-review-tip.bad {
   color: #a3321f;
 }
+
+/* Roadmap r1 */
+/* Announced and running incidents in the left panel, under the Dunkelflaute. */
+.incident {
+  font-size: 12px;
+  font-weight: 800;
+  line-height: 1.3;
+  color: #b5651d;
+}
