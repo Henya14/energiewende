@@ -28,6 +28,22 @@ export interface NewsEntry {
 /** Newest first. Add a new entry on top for the next update. */
 export const NEWS: readonly NewsEntry[] = [
   {
+    id: "2026-12-17",
+    date: L("17. Dezember 2026", "December 17, 2026"),
+    items: [
+      { title: L("Zwischenfälle", "Incidents"), text: L("Ab Tag 2: Ein Sturm kappt eine Trasse, ein Kraftwerk fällt aus oder eine Stadt braucht plötzlich mehr Strom. Jeder Zwischenfall wird 1–2 Stunden vorher auf der Karte angesagt.", "From day 2: a storm cuts a line, a plant breaks down or a city suddenly needs more power. Each incident is announced on the map 1–2 hours ahead.") },
+      { title: L("Blackout mit Vorwarnung", "Blackout with a warning"), text: L("Eine Stadt mit zu wenig Strom blinkt erst gelb, dann rot mit „Blackout in … h“. Notbremse: „Lastabwurf“ in der Info-Karte einer Industrie nimmt sie 3 Stunden vom Netz.", "A city short of power first flashes yellow, then red with “Blackout in … h”. Emergency brake: “Shed load” on an industry's info card takes it off the grid for 3 hours.") },
+      { title: L("Elektrolyseur", "Electrolyser"), text: L("Macht aus Ökostrom-Überschuss Wasserstoff. Gaskraftwerke verbrennen ihn zuerst, ohne CO₂. Jedes Land startet mit einem. Taste E.", "Turns surplus green power into hydrogen. Gas plants burn it first, with no CO₂. Every country starts with one. Key E.") },
+      { title: L("Herausforderung des Tages", "Daily challenge"), text: L("Jeden Tag ein Land und eine Karte, für alle gleich. Eigene Bestenliste und ein Ergebnis zum Teilen.", "One country and one map a day, the same for everyone. Its own leaderboard and a result to share.") },
+      { title: L("Kampagne mit Sternen", "Campaign with stars"), text: L("Bis zu 3 Sterne je Land für deinen Bestwert. Ein Vorschlag zeigt das nächste Land, und Sterne bringen ein paar Extra-Teile zum Start.", "Up to 3 stars per country for your best score. A suggestion shows the next country, and stars bring a few extra pieces to start.") },
+      { title: L("Abendangebote mit Haken", "Evening deals with a catch"), text: L("Jeden Abend eine starke Karte, die etwas kostet: Vorrat, CO₂-Budget oder weniger Leistung.", "Every evening one strong card that costs something: stock, CO₂ budget or less output.") },
+      { title: L("24-Stunden-Prognose", "24-hour forecast"), text: L("Wind und Sonne für die nächsten 24 Stunden, die Dunkelflaute in Grau. So lassen sich Speicher und Reserven planen.", "Wind and sun for the next 24 hours, the dark lull in gray. Plan storage and reserves with it.") },
+      { title: L("Tagesrückblick", "Day review"), text: L("Am Abend: der Tag Stunde für Stunde, die schwierigste Stunde und ein Tipp.", "In the evening: the day hour by hour, the hardest hour and one tip.") },
+      { title: L("Kohle abschalten", "Shut down coal"), text: L("Die Info-Karte eines Kohlekraftwerks hat jetzt einen Knopf „Abschalten“ und zeigt, wie viel es gestern lief.", "A coal plant's info card now has a “Shut down” button and shows how much it ran yesterday.") },
+      { title: L("Länder neu abgestimmt", "Countries rebalanced"), text: L("Alle Länder sind jetzt ungefähr gleich schwer. Frankreich, Italien und Polen starten mit einem anderen Vorrat.", "All countries are now about equally hard. France, Italy and Poland start with a different stock.") },
+    ],
+  },
+  {
     // Same day as the entry below, which was already live: a new id, so
     // players who saw that one still get this card.
     id: "2026-12-16b",
