@@ -7,13 +7,16 @@
 // before one) and suspended while the sound is off or the tab is hidden, so
 // a muted game does no audio work at all.
 import { type EffectName, SILENT_DB, type SoundOutput } from "./director";
+import type { Instrument } from "./score";
 import { type Sound, type SoundName, make } from "./synth";
-import { DEFAULT_CHOICE, type Music, type SoundChoice, effectVariant, musicVariant } from "./variants";
+import { DEFAULT_CHOICE, type Music, type SoundChoice, effectVariant, melodyNote, musicVariant } from "./variants";
 
 /** Godot has four effect players; a fifth effect stops the oldest. */
 const MAX_EFFECTS = 4;
 /** Eight pad players: two halves of four voices, crossfading. */
 const PAD_VOICES = 8;
+/** Melody notes at once; a new one stops the oldest (they are sparse). */
+const MAX_NOTES = 8;
 
 function dbToGain(db: number): number {
   return Math.pow(10, db / 20);
@@ -33,6 +36,8 @@ export class WebAudioOutput implements SoundOutput {
   private pads: (Voice | null)[] = new Array<Voice | null>(PAD_VOICES).fill(null);
   private windVoice: Voice | null = null;
   private loopVoice: Voice | null = null;
+  private notes: AudioBufferSourceNode[] = [];
+  private noteBuffers = new Map<Instrument, AudioBuffer>();
   private lastWind = [NaN, NaN];
   /** Variant buffers, by "name:variant" (the pick can change between plays). */
   private variantBuffers = new Map<string, AudioBuffer>();
@@ -170,6 +175,8 @@ export class WebAudioOutput implements SoundOutput {
     } else {
       this.loopVoice?.src.stop();
       this.loopVoice = null;
+      for (const n of this.notes) n.stop();
+      this.notes = [];
       for (let i = 0; i < PAD_VOICES; i++) {
         this.pads[i]?.src.stop();
         this.pads[i] = null;
@@ -205,6 +212,47 @@ export class WebAudioOutput implements SoundOutput {
         old.src.stop(now + 4.0);
         this.pads[i] = null;
       }
+    }
+  }
+
+  note(instrument: Instrument, semis: number, db: number): void {
+    const ctx = this.ctx;
+    const music = this.currentMusic();
+    // Notes belong to the chord music (A, B); C has its own loop, D is only wind.
+    if (ctx === null || music === null || music.m.kind !== "chords" || this.ambientIn === null) return;
+    let buf = this.noteBuffers.get(instrument);
+    if (buf === undefined) {
+      buf = this.toBuffer(melodyNote(instrument));
+      this.noteBuffers.set(instrument, buf);
+    }
+    if (this.notes.length >= MAX_NOTES) this.notes.shift()!.stop();
+    const src = ctx.createBufferSource();
+    src.buffer = buf;
+    src.playbackRate.value = Math.pow(2.0, semis / 12.0);
+    const gain = ctx.createGain();
+    gain.gain.value = dbToGain(db + music.m.dbOffset);
+    src.connect(gain).connect(this.ambientIn);
+    src.onended = () => {
+      const i = this.notes.indexOf(src);
+      if (i >= 0) this.notes.splice(i, 1);
+      gain.disconnect();
+    };
+    this.notes.push(src);
+    src.start();
+  }
+
+  release(seconds: number): void {
+    const ctx = this.ctx;
+    if (ctx === null) return;
+    const now = ctx.currentTime;
+    for (let i = 0; i < PAD_VOICES; i++) {
+      const old = this.pads[i];
+      if (old === null) continue;
+      old.gain.gain.cancelScheduledValues(now);
+      old.gain.gain.setValueAtTime(Math.max(old.gain.gain.value, 1e-4), now);
+      old.gain.gain.exponentialRampToValueAtTime(dbToGain(-60.0), now + seconds);
+      old.src.stop(now + seconds);
+      this.pads[i] = null;
     }
   }
 

@@ -7,6 +7,7 @@
 // the pick from localStorage and plays the chosen variant.
 // No DOM here except the storage passed in, so the tests build them in Node.
 import { CHORDS, type EffectName } from "./director";
+import type { Instrument } from "./score";
 import { PAD_RATE, RATE, type Sound, make } from "./synth";
 
 export type Row = EffectName | "music";
@@ -29,7 +30,7 @@ export const VARIANT_NAMES: Readonly<Record<Row, Readonly<Record<VariantKey, str
   demolish: { A: "Dumpfer Schlag", B: "Marimba abwärts", C: "Luftzug", D: "Kurzes Wummern" },
   warning: { A: "Zwei tiefe Töne", B: "Marimba, fragend", C: "Zwei leise Klopfer", D: "Brummen, schwillt an" },
   chime: { A: "Glocken", B: "Marimba-Lauf", C: "Kalimba", D: "Eine weiche Glocke" },
-  music: { A: "Akkord-Teppich", B: "Wärmer und leiser", C: "Kalimba-Tropfen", D: "Keine Musik, nur Wind" },
+  music: { A: "Wechselnde Stücke", B: "Wechselnde Stücke, wärmer und leiser", C: "Kalimba-Tropfen", D: "Keine Musik, nur Wind" },
 };
 
 export type SoundChoice = Record<Row, VariantKey>;
@@ -313,6 +314,30 @@ function kalimbaLoop(): Sound {
     out[i] += 0.05 * Math.sin(TAU * 55 * tt) * (0.8 + 0.2 * Math.sin((TAU * tt) / len));
   }
   return { samples: toPeak(out, 0.8), rate: RATE, loop: true };
+}
+
+/** Soft bell for the night pieces: the octave and an inharmonic partial die early. */
+function softBell(f: number, len: number, amp: number): Float32Array {
+  const b = buf(len);
+  for (let i = 0; i < b.length; i++) {
+    const t = i / RATE;
+    let v = Math.sin(TAU * f * t) * Math.exp(-t / 1.1);
+    v += 0.3 * Math.sin(TAU * f * 2.0 * t) * Math.exp(-t / 0.5);
+    v += 0.1 * Math.sin(TAU * f * 2.76 * t) * Math.exp(-t / 0.2);
+    b[i] = v * Math.min(t / 0.006, 1.0) * amp;
+  }
+  return b;
+}
+
+/** One melody note at A4 (the output pitches it by playback rate), peak 0.8,
+ * silent at the end so it can just stop. */
+export function melodyNote(instrument: Instrument): Sound {
+  const len = instrument === "bell" ? 3.0 : instrument === "kalimba" ? 2.4 : 1.4;
+  const s = instrument === "bell" ? softBell(A4, len, 1.0) : instrument === "kalimba" ? kalimba(A4, len, 1.0) : marimba(A4, len, 1.0, 0.4);
+  // Last 0.1 s fades to zero: no click when the buffer ends mid-tail.
+  const fade = Math.trunc(0.1 * RATE);
+  for (let i = 0; i < fade; i++) s[s.length - 1 - i] *= i / fade;
+  return { samples: toPeak(s, 0.8), rate: RATE, loop: false };
 }
 
 export function musicVariant(key: VariantKey): Music {
