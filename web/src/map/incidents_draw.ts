@@ -42,7 +42,7 @@ function dashedRing(c: Ctx, p: Vec2, r: number, col: ColorLike, time: number, wi
 }
 
 /** Every announced or running incident. `tag` draws a small label (MapView._drawTag). */
-export function drawIncidents(c: Ctx, sim: Sim, paths: ReadonlyMap<number, Vec2[]>, time: number, tag: (x: number, y: number, s: string, ok: boolean) => void): void {
+export function drawIncidents(c: Ctx, sim: Sim, paths: ReadonlyMap<number, Vec2[]>, time: number, tag: (x: number, y: number, s: string, ok: boolean, leftOf?: boolean) => void): void {
   if (sim.incidents.length === 0) return;
   const pulse = 0.5 + 0.5 * Math.sin(time * 3.0);
   for (const inc of sim.incidents) {
@@ -65,7 +65,24 @@ export function drawIncidents(c: Ctx, sim: Sim, paths: ReadonlyMap<number, Vec2[
         line(c, pos.x - z * 0.2, pos.y + z * 0.1, pos.x + z * 0.2, pos.y - z * 0.1, Config.C_DANGER_DARK, 3.0);
         line(c, pos.x + z * 0.2, pos.y - z * 0.1, pos.x + z, pos.y + z, Config.C_DANGER_DARK, 3.0);
       }
-      tag(pos.x + 12, pos.y - 12, label(inc, sim), inc.phase === "soon");
+      // Beside the line, on the side away from the two place names (they sit
+      // under their nodes): at the midpoint the tag covered a city's name.
+      const a = sim.nodes.get(l.a);
+      const b = sim.nodes.get(l.b);
+      let dx = 1.0;
+      let dy = 0.0;
+      if (a !== undefined && b !== undefined) {
+        const len = Math.hypot(b.pos.x - a.pos.x, b.pos.y - a.pos.y) || 1.0;
+        dx = -(b.pos.y - a.pos.y) / len;
+        dy = (b.pos.x - a.pos.x) / len;
+        const names = [a, b].map((m) => ({ x: m.pos.x, y: m.pos.y + 24.0 }));
+        const room = (sx: number) => Math.min(...names.map((q) => Math.hypot(pos.x + dx * 30 * sx - q.x, pos.y + dy * 30 * sx - q.y)));
+        if (room(-1) > room(1)) {
+          dx = -dx;
+          dy = -dy;
+        }
+      }
+      tag(pos.x + dx * 26, pos.y + dy * 26 + 6, label(inc, sim), inc.phase === "soon", dx < -0.3);
       continue;
     }
     const n = sim.nodes.get(inc.target);

@@ -52,10 +52,11 @@ export function cardTextWidth(width: number, n: number, gap = 12): number {
 }
 
 /** A big clickable card: title, text, optional icon (hud.gd _card). */
-function Pick(props: { title: string; text: string; catchText?: string; onClick: () => void; on?: boolean; icon?: string; minHeight?: number; textWidth?: number }) {
+function Pick(props: { title: string; text: string; catchText?: string; onClick: () => void; on?: boolean; icon?: string; minHeight?: number; textWidth?: number; stacked?: boolean }) {
   const tw = props.textWidth ?? 0;
   const ts = tw > 0 ? titleSize(props.title, tw) : 17;
-  const ds = tw > 0 ? textSize(props.text, props.icon ? tw - 38 : tw) : 12;
+  // Stacked (five cards in a row): the icon sits under the text, not beside it.
+  const ds = tw > 0 ? textSize(props.text, props.icon && props.stacked !== true ? tw - 38 : tw) : 12;
   return (
     <button class={props.on ? "pick on" : "pick"} style={props.minHeight ? { minHeight: `${props.minHeight}px` } : undefined} onClick={props.onClick} aria-pressed={props.on}>
       <span class="pick-title" style={ts !== 17 ? { fontSize: `${ts}px` } : undefined}>
@@ -321,10 +322,10 @@ function UpgradeSheet({ game, finishedDay }: { game: GameApi; finishedDay: numbe
       {sections.map((items, section) => (
         <div key={section} style={{ display: "flex", flexDirection: "column", gap: "8px" }}>
           <div class="section-head">{heads[section]}</div>
-          <div class="ov-row picks">
+          <div class={items.length > 4 ? "ov-row picks many" : "ov-row picks"}>
             {items.map((it, i) => (
               <Pick key={it.id} title={it.title} text={it.text} catchText={"catchText" in it ? it.catchText : undefined} icon={CARD_ICONS[it.id]} on={picked[section] === i} minHeight={section === 0 ? 96 : 132}
-                textWidth={cardTextWidth(w, items.length)}
+                textWidth={cardTextWidth(w, items.length)} stacked={items.length > 4}
                 onClick={() => setPicked(section === 0 ? [i, picked[1]] : [picked[0], i])} />
             ))}
           </div>

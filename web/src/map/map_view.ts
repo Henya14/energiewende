@@ -1182,7 +1182,7 @@ export class MapView implements LayoutState {
       polyline(c, this.paths.drawnPaths.get(fl)!, withAlpha(Config.C_AMBER, 0.2 + 0.25 * pulse2), w + 12.0);
     }
     this._drawUpcoming(c, sim);
-    drawIncidents(c, sim, this.paths.drawnPaths, this.time, (x, y, s, ok) => this._drawTag(c, x, y, s, ok)); // Roadmap r1
+    drawIncidents(c, sim, this.paths.drawnPaths, this.time, (x, y, s, ok, leftOf) => this._drawTag(c, x, y, s, ok, leftOf)); // Roadmap r1
     this._drawPreviews(c, sim);
     this._drawPulses(c);
   }
@@ -1305,10 +1305,12 @@ export class MapView implements LayoutState {
     return t;
   }
 
-  private _drawTag(c: Ctx, x: number, y: number, s: string, ok: boolean): void {
+  /** A small label at (x, y); `leftOf` puts it to the left of x instead. */
+  private _drawTag(c: Ctx, x: number, y: number, s: string, ok: boolean, leftOf = false): void {
     const row: Row = { text: s, style: ok ? "num" : "badge", col: Config.C_INK };
     const size = this.labels.rowSize(row);
-    let rx = x - 6;
+    let rx = leftOf ? x - size.w + 6 : x - 6;
+    if (rx < BOARD.x + 8) rx = BOARD.x + 8;
     const ry = y - 14;
     if (rx + size.w > BOARD.x + BOARD.w - 8) rx -= size.w + 32;
     this._drawRow(c, row, rx, ry, size.w, size.h);

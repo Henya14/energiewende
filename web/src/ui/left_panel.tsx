@@ -219,7 +219,7 @@ export function LeftPanel({ game }: { game: GameApi }) {
       )}
       {/* Roadmap r1: announced and running incidents (storm, outage, demand peak). */}
       {sim !== null && incidentText(sim) !== "" && (
-        <div class="incident" data-tip={incidentTip()}>
+        <div class="incident" data-tip={`${incidentText(sim)}\n\n${incidentTip()}`}>
           {incidentText(sim)}
         </div>
       )}

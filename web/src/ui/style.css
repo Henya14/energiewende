@@ -375,6 +375,15 @@ h4 {
   justify-content: space-between;
   gap: 8px;
 }
+/* A long place name keeps its line ("Rhein-/Ruhr" broke next to a wide
+   button): the button moves under the title when both do not fit. */
+.info-head {
+  flex-wrap: wrap;
+}
+.info-head h3 {
+  flex: 1 1 auto;
+  min-width: 55%;
+}
 .info-action {
   flex: none;
   font-size: 12px;
@@ -1172,14 +1181,17 @@ h4 {
 }
 .country-top {
   display: flex;
+  flex-wrap: wrap;
   align-items: baseline;
-  gap: 8px;
+  gap: 2px 8px;
   font-size: 16px;
 }
+/* Stars and the best score may move to a second line, never past the card. */
 .country-best {
   margin-left: auto;
   font-size: 12px;
   color: var(--ink-soft);
+  white-space: nowrap;
 }
 .country-rule {
   font-size: 13px;
@@ -1206,7 +1218,7 @@ h4 {
   outline: 2px solid var(--hover-edge);
 }
 .portrait .country-grid {
-  grid-template-columns: 1fr 1fr;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
 }
 /* Badge families on the achievements screen (play-test 3). */
 .badge-grid {
@@ -1970,6 +1982,9 @@ h4 {
   min-height: 100%;
   margin: 0;
   flex: 1 0 auto;
+  /* Grow with a long start screen instead of stopping at the screen height
+     (the card background ended after 844 px and the map showed through). */
+  align-self: flex-start;
   border-radius: 0;
   border-bottom: none;
   gap: 10px;
@@ -2062,6 +2077,11 @@ h4 {
   font-weight: 800;
   line-height: 1.3;
   color: #b5651d;
+  /* One line, so the build list keeps its room; the tooltip has it all. */
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  flex: none; /* overflow: hidden would let the panel squeeze it to nothing */
 }
 
 /* Roadmap r7 */
@@ -2264,4 +2284,24 @@ h4 {
   font-size: 12.5px;
   font-weight: 800;
   cursor: pointer;
+}
+.portrait .news-card,
+.landscape .news-card {
+  max-height: 100dvh;
+}
+/* Five supply cards in one row (the Elektrolyseur card): the icon goes under
+   the text so the text keeps the card's whole width. */
+.picks.many .pick {
+  padding: 10px 11px;
+}
+.picks.many .pick-text {
+  flex-direction: column;
+  gap: 4px;
+}
+.picks.many .pick-text svg {
+  align-self: flex-end;
+  margin-top: auto;
+}
+.portrait .picks.many .pick-text {
+  flex-direction: row;
 }

@@ -284,9 +284,11 @@ export function incidentText(sim: Sim): string {
   for (const i of sim.incidents) {
     if (!live(i) || !targetExists(sim, i)) continue;
     const [p, pEn] = placeOf(sim, i);
-    const name = i.kind === "storm" ? L(`Sturm ${p}`, `Storm ${pEn}`) : i.kind === "outage" ? L(`Ausfall ${p}`, `Outage ${pEn}`) : L(`Spitze ${p} +${pctOf(i)} %`, `Peak ${pEn} +${pctOf(i)} %`);
-    if (i.phase === "soon") parts.push(L(`${name} in ${ceili(i.startAt - sim.hourTotal)} h`, `${name} in ${ceili(i.startAt - sim.hourTotal)} h`));
-    else parts.push(L(`${name}: noch ${ceili(i.endAt - sim.hourTotal)} h`, `${name}: ${ceili(i.endAt - sim.hourTotal)} h left`));
+    // Kind and time first, the place last: the panel line is cut at its end
+    // when it is too long, and the time is what the player needs.
+    const kind = i.kind === "storm" ? L("Sturm", "Storm") : i.kind === "outage" ? L("Ausfall", "Outage") : L(`Spitze +${pctOf(i)} %`, `Peak +${pctOf(i)} %`);
+    const when = i.phase === "soon" ? L(`in ${ceili(i.startAt - sim.hourTotal)} h`, `in ${ceili(i.startAt - sim.hourTotal)} h`) : L(`noch ${ceili(i.endAt - sim.hourTotal)} h`, `${ceili(i.endAt - sim.hourTotal)} h left`);
+    parts.push(L(`${kind} ${when}: ${p}`, `${kind} ${when}: ${pEn}`));
   }
   return parts.join(" · ");
 }
