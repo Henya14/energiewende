@@ -10,6 +10,7 @@
 //   dayEvents            the evening before: announcements as toasts
 // Pure functions of the sim and its country; with the Godot rules
 // (classicRules) every rule is off.
+import { L, placeName } from "../i18n";
 import * as Config from "./config";
 import { countryById } from "./countries";
 import type { RuleId } from "./countries/types";
@@ -131,11 +132,20 @@ export function dayEvents(sim: RuleSim, finishedDay: number, nodes: Iterable<Pow
   const out: RuleEvent[] = [];
   const rule = ruleOf(sim);
   if (rule === "heatwave" && sim.ruleDays.includes(next)) {
-    out.push({ text: `Morgen Hitzewelle: von ${HEAT_FROM}:00 bis ${HEAT_TO}:00 brauchen Wohngebiete 35 % mehr`, pos: null });
+    out.push({
+      text: L(
+        `Morgen Hitzewelle: von ${HEAT_FROM}:00 bis ${HEAT_TO}:00 brauchen Wohngebiete 35 % mehr`,
+        `Heat wave tomorrow: from ${HEAT_FROM}:00 to ${HEAT_TO}:00 residential areas need 35 % more`,
+      ),
+      pos: null,
+    });
   }
   if (rule === "nuclear") {
     for (const n of nodes) {
-      if (n.kind === K.NUCLEAR && n.offDay === next) out.push({ text: `Morgen Revision: ${n.name} liefert den ganzen Tag keinen Strom`, pos: n.pos });
+      if (n.kind === K.NUCLEAR && n.offDay === next) out.push({
+          text: L(`Morgen Revision: ${n.name} liefert den ganzen Tag keinen Strom`, `Maintenance tomorrow: ${placeName(n.name)} delivers no power all day`),
+          pos: n.pos,
+        });
     }
   }
   return out;
@@ -145,17 +155,17 @@ export function dayEvents(sim: RuleSim, finishedDay: number, nodes: Iterable<Pow
 export function startEvent(sim: RuleSim): string {
   switch (ruleOf(sim)) {
     case "pumped":
-      return "Pumpspeicher: Speicher gehen auch ins Gebirge und fassen dort dreimal so viel";
+      return L("Pumpspeicher: Speicher gehen auch ins Gebirge und fassen dort dreimal so viel", "Pumped storage: storage also goes into the mountains and holds three times as much there");
     case "seacable":
-      return "Seekabel: über Wasser gehen nur große Trassen (HGÜ)";
+      return L("Seekabel: über Wasser gehen nur große Trassen (HGÜ)", "Subsea cable: only big lines (HVDC) cross water");
     case "nuclear":
-      return "Atomkraft: AKWs laufen CO₂-frei, ändern ihre Leistung aber nur langsam";
+      return L("Atomkraft: AKWs laufen CO₂-frei, ändern ihre Leistung aber nur langsam", "Nuclear power: nuclear plants run CO₂-free but change their output only slowly");
     case "heatwave":
-      return "Hitzewelle: an zwei Tagen brauchen Wohngebiete nachmittags viel mehr Strom";
+      return L("Hitzewelle: an zwei Tagen brauchen Wohngebiete nachmittags viel mehr Strom", "Heat wave: on two days residential areas need much more power in the afternoon");
     case "teatime":
-      return "Tea Time: jeden Tag um 17 Uhr brauchen Wohngebiete eine halbe Stunde lang 40 % mehr";
+      return L("Tea Time: jeden Tag um 17 Uhr brauchen Wohngebiete eine halbe Stunde lang 40 % mehr", "Tea Time: every day at 5 pm residential areas need 40 % more for half an hour");
     case "coalexit":
-      return "Kohleausstieg: weniger CO₂-Budget, doppelte Strukturhilfe beim Abschalten";
+      return L("Kohleausstieg: weniger CO₂-Budget, doppelte Strukturhilfe beim Abschalten", "Coal phase-out: smaller CO₂ budget, double transition aid for shutdowns");
     default:
       return "";
   }

@@ -6,6 +6,7 @@
 // Dictionaries keyed by an enum are Records keyed by that number. Field names
 // of the data records are camelCase (double_title -> doubleTitle); the
 // inventory keys ("line_small", ...) are data and stay as they are.
+import { L, addPlaceNames } from "../i18n";
 
 /** MONEY (mode B, budget in Mio €) is gone (Henrik, 2026-12-16): the id stays
  * only so old saves and highscore entries of that mode are recognised and hidden. */
@@ -18,6 +19,9 @@ export type Kind = (typeof Kind)[keyof typeof Kind];
 export const LineSize = { SMALL: 0, BIG: 1 } as const;
 export type LineSize = (typeof LineSize)[keyof typeof LineSize];
 
+/** Data, always German: a place the player builds gets this name, saves keep
+ * it and the UI compares node names with it (a save made in German must load
+ * in English). English display: KIND_NAMES_EN or placeName(). */
 export const KIND_NAMES: Readonly<Record<number, string>> = {
   [Kind.INDUSTRY]: "Industrie",
   [Kind.HOUSING]: "Wohngebiet",
@@ -30,6 +34,32 @@ export const KIND_NAMES: Readonly<Record<number, string>> = {
   [Kind.NUCLEAR]: "Atomkraftwerk",
   [Kind.GAS]: "Gaskraftwerk",
 };
+
+/** English display names of the kinds (for the English side of L()). */
+export const KIND_NAMES_EN: Readonly<Record<number, string>> = {
+  [Kind.INDUSTRY]: "Industry",
+  [Kind.HOUSING]: "Residential area",
+  [Kind.COAL]: "Coal plant",
+  [Kind.WIND]: "Wind farm",
+  [Kind.SOLAR]: "Solar farm",
+  [Kind.BATTERY]: "Storage",
+  [Kind.HUB]: "Substation",
+  [Kind.IMPORT]: "Import",
+  [Kind.NUCLEAR]: "Nuclear plant",
+  [Kind.GAS]: "Gas plant",
+};
+// A place the player built carries its German kind name: show it in English.
+addPlaceNames({
+  Industrie: "Industry",
+  Wohngebiet: "Residential area",
+  Kohlekraftwerk: "Coal plant",
+  Windpark: "Wind farm",
+  Solarpark: "Solar farm",
+  Speicher: "Storage",
+  Umspannwerk: "Substation",
+  Atomkraftwerk: "Nuclear plant",
+  Gaskraftwerk: "Gas plant",
+});
 
 /** Inventory: item key -> count. Insertion order matters (undo journal). */
 export type Inventory = Record<string, number>;
@@ -126,7 +156,10 @@ export const CO2_BUDGET_GWH = 1500.0;
 
 // --- Lines --------------------------------------------------------------
 export const LINE_CAPACITY: Readonly<Record<number, number>> = { [LineSize.SMALL]: 3.0, [LineSize.BIG]: 8.0 };
-export const LINE_NAMES: Readonly<Record<number, string>> = { [LineSize.SMALL]: "Kleine Trasse", [LineSize.BIG]: "Große Trasse (HGÜ)" };
+export const LINE_NAMES: Readonly<Record<number, string>> = {
+  [LineSize.SMALL]: L("Kleine Trasse", "Small line"),
+  [LineSize.BIG]: L("Große Trasse (HGÜ)", "Big line (HVDC)"),
+};
 /** Usable share lost per km. HGUE (big) loses less, as in reality. */
 export const LOSS_PER_KM: Readonly<Record<number, number>> = { [LineSize.SMALL]: 0.0008, [LineSize.BIG]: 0.0004 };
 export const MIN_EFFICIENCY = 0.55;
@@ -194,10 +227,10 @@ export interface SupplyItem {
 
 /** After each day the player picks one small supply item AND one upgrade. */
 export const DAILY_SUPPLY: readonly SupplyItem[] = [
-  { id: "s_wind", title: "+1 Windpark", doubleTitle: "+2 Windparks", text: "Stark im Norden und auf See.", give: { wind: 1 } },
-  { id: "s_solar", title: "+1 Solarpark", doubleTitle: "+2 Solarparks", text: "Stark im Süden, nachts nichts.", give: { solar: 1 } },
-  { id: "s_lines", title: "+2 kleine Trassen", doubleTitle: "+4 kleine Trassen", text: "Für neue Verbindungen.", give: { line_small: 2 } },
-  { id: "s_battery", title: "+1 Speicher", doubleTitle: "+2 Speicher", text: "Bringt Strom vom Tag in die Nacht.", give: { battery: 1 } },
+  { id: "s_wind", title: L("+1 Windpark", "+1 wind farm"), doubleTitle: L("+2 Windparks", "+2 wind farms"), text: L("Stark im Norden und auf See.", "Strong in the north and at sea."), give: { wind: 1 } },
+  { id: "s_solar", title: L("+1 Solarpark", "+1 solar farm"), doubleTitle: L("+2 Solarparks", "+2 solar farms"), text: L("Stark im Süden, nachts nichts.", "Strong in the south, nothing at night."), give: { solar: 1 } },
+  { id: "s_lines", title: L("+2 kleine Trassen", "+2 small lines"), doubleTitle: L("+4 kleine Trassen", "+4 small lines"), text: L("Für neue Verbindungen.", "For new connections."), give: { line_small: 2 } },
+  { id: "s_battery", title: L("+1 Speicher", "+1 storage"), doubleTitle: L("+2 Speicher", "+2 storage"), text: L("Bringt Strom vom Tag in die Nacht.", "Carries power from day into night."), give: { battery: 1 } },
 ];
 
 // --- Öko-Korridor ----------------------------------------------------------
@@ -242,45 +275,45 @@ export interface AchievementFamily {
  * Each family has three steps; the first three (solar_2, eco_day, coal_off)
  * are the old achievements, unchanged, as bronze. */
 export const ACHIEVEMENT_FAMILIES: readonly AchievementFamily[] = [
-  { id: "sun", title: "Sonnenseite", icon: "solar" },
-  { id: "wind", title: "Rückenwind", icon: "wind" },
-  { id: "eco", title: "Grüner Tag", icon: "eco" },
-  { id: "coal", title: "Kohleausstieg", icon: "coal" },
-  { id: "storage", title: "Speicherkraft", icon: "battery" },
-  { id: "days", title: "Durchhalten", icon: "clock" },
+  { id: "sun", title: L("Sonnenseite", "Sunny Side"), icon: "solar" },
+  { id: "wind", title: L("Rückenwind", "Tailwind"), icon: "wind" },
+  { id: "eco", title: L("Grüner Tag", "Green Day"), icon: "eco" },
+  { id: "coal", title: L("Kohleausstieg", "Coal Phase-out"), icon: "coal" },
+  { id: "storage", title: L("Speicherkraft", "Storage Power"), icon: "battery" },
+  { id: "days", title: L("Durchhalten", "Stay the Course"), icon: "clock" },
   // Henrik: "wenn du ganz viel exportierst, bist du Exporter".
-  { id: "export", title: "Exportweltmeister", icon: "big_line" },
+  { id: "export", title: L("Exportweltmeister", "Export Champion"), icon: "big_line" },
 ];
 /** An Exporttag: at least this share of the whole country's export limit of the day went abroad. */
 export const EXPORT_DAY_SHARE = 0.5;
-export const TIER_NAMES: Readonly<Record<number, string>> = { 1: "Bronze", 2: "Silber", 3: "Gold" };
+export const TIER_NAMES: Readonly<Record<number, string>> = { 1: L("Bronze", "Bronze"), 2: L("Silber", "Silver"), 3: L("Gold", "Gold") };
 
 /** Each one unlocks once per game and gives its reward right away. */
 export const ECO_DAY_SHARE = 0.5;
 export const ECO_DAY_SILVER = 0.7;
 export const ECO_DAY_GOLD = 0.85;
 export const ACHIEVEMENTS: readonly Achievement[] = [
-  { id: "solar_2", family: "sun", tier: 1, title: "Sonnenseite", text: "2 Solarparks gebaut", goal: "2 Solarparks bauen", reward: "+1 Solarpark", give: { solar: 1 } },
-  { id: "eco_day", family: "eco", tier: 1, title: "Grüner Tag", text: "Ein ganzer Tag über 50 % Ökostrom", goal: "Einen ganzen Tag über 50 % Ökostrom", reward: "CO₂-Budget +10 %", co2Budget: 150.0 },
-  { id: "coal_off", family: "coal", tier: 1, title: "Kohleausstieg", text: "Ein altes Kohlekraftwerk abgeschaltet", goal: "Ein altes Kohlekraftwerk abschalten", reward: "+1 Speicher", give: { battery: 1 } },
-  { id: "solar_4", family: "sun", tier: 2, title: "Sonnenseite", text: "4 Solarparks gebaut", goal: "4 Solarparks bauen", reward: "+1 Solarpark", give: { solar: 1 } },
-  { id: "solar_6", family: "sun", tier: 3, title: "Sonnenseite", text: "6 Solarparks gebaut", goal: "6 Solarparks bauen", reward: "+1 Speicher", give: { battery: 1 } },
-  { id: "wind_2", family: "wind", tier: 1, title: "Rückenwind", text: "2 Windparks gebaut", goal: "2 Windparks bauen", reward: "+1 Windpark", give: { wind: 1 } },
-  { id: "wind_4", family: "wind", tier: 2, title: "Rückenwind", text: "4 Windparks gebaut", goal: "4 Windparks bauen", reward: "+1 Windpark", give: { wind: 1 } },
-  { id: "wind_sea_2", family: "wind", tier: 3, title: "Rückenwind", text: "2 Windparks auf See gebaut", goal: "2 Windparks auf See bauen", reward: "+1 große Trasse (HGÜ)", give: { line_big: 1 } },
-  { id: "eco_day_70", family: "eco", tier: 2, title: "Grüner Tag", text: "Ein ganzer Tag über 70 % Ökostrom", goal: "Einen ganzen Tag über 70 % Ökostrom", reward: "CO₂-Budget +10 %", co2Budget: 150.0 },
-  { id: "eco_day_85", family: "eco", tier: 3, title: "Grüner Tag", text: "Ein ganzer Tag über 85 % Ökostrom", goal: "Einen ganzen Tag über 85 % Ökostrom", reward: "CO₂-Budget +20 %", co2Budget: 300.0 },
-  { id: "coal_off_2", family: "coal", tier: 2, title: "Kohleausstieg", text: "Zwei alte Kohlekraftwerke abgeschaltet", goal: "Zwei alte Kohlekraftwerke abschalten", reward: "+1 Speicher", give: { battery: 1 } },
-  { id: "coal_off_all", family: "coal", tier: 3, title: "Kohleausstieg", text: "Alle alten Kohlekraftwerke abgeschaltet", goal: "Alle alten Kohlekraftwerke abschalten", reward: "+1 große Trasse (HGÜ)", give: { line_big: 1 } },
-  { id: "battery_2", family: "storage", tier: 1, title: "Speicherkraft", text: "2 Speicher gebaut", goal: "2 Speicher bauen", reward: "+1 kleine Trasse", give: { line_small: 1 } },
-  { id: "battery_4", family: "storage", tier: 2, title: "Speicherkraft", text: "4 Speicher gebaut", goal: "4 Speicher bauen", reward: "+1 Umspannwerk", give: { hub: 1 } },
-  { id: "battery_sea", family: "storage", tier: 3, title: "Speicherkraft", text: "Einen Speicher auf See gebaut", goal: "Einen Speicher auf See bauen (Offshore-Zone)", reward: "+1 Speicher", give: { battery: 1 } },
-  { id: "day_3", family: "days", tier: 1, title: "Durchhalten", text: "Tag 3 erreicht", goal: "Tag 3 erreichen", reward: "+1 kleine Trasse", give: { line_small: 1 } },
-  { id: "day_5", family: "days", tier: 2, title: "Durchhalten", text: "Tag 5 erreicht", goal: "Tag 5 erreichen", reward: "+1 große Trasse (HGÜ)", give: { line_big: 1 } },
-  { id: "export_1", family: "export", tier: 1, title: "Exportweltmeister", text: "Ein Exporttag", goal: "An einem Tag die Hälfte des Export-Limits ins Ausland liefern", reward: "+1 kleine Trasse", give: { line_small: 1 } },
-  { id: "export_3", family: "export", tier: 2, title: "Exportweltmeister", text: "3 Exporttage", goal: "An 3 Tagen die Hälfte des Export-Limits ins Ausland liefern", reward: "+1 große Trasse (HGÜ)", give: { line_big: 1 } },
-  { id: "export_5", family: "export", tier: 3, title: "Exportweltmeister", text: "5 Exporttage", goal: "An 5 Tagen die Hälfte des Export-Limits ins Ausland liefern", reward: "+1 Speicher", give: { battery: 1 } },
-  { id: "week", family: "days", tier: 3, title: "Durchhalten", text: "Die ganze Woche geschafft", goal: "Die Woche schaffen", reward: "Ruhm und Ehre" },
+  { id: "solar_2", family: "sun", tier: 1, title: L("Sonnenseite", "Sunny Side"), text: L("2 Solarparks gebaut", "2 solar farms built"), goal: L("2 Solarparks bauen", "Build 2 solar farms"), reward: L("+1 Solarpark", "+1 solar farm"), give: { solar: 1 } },
+  { id: "eco_day", family: "eco", tier: 1, title: L("Grüner Tag", "Green Day"), text: L("Ein ganzer Tag über 50 % Ökostrom", "A whole day above 50 % green power"), goal: L("Einen ganzen Tag über 50 % Ökostrom", "A whole day above 50 % green power"), reward: L("CO₂-Budget +10 %", "CO₂ budget +10 %"), co2Budget: 150.0 },
+  { id: "coal_off", family: "coal", tier: 1, title: L("Kohleausstieg", "Coal Phase-out"), text: L("Ein altes Kohlekraftwerk abgeschaltet", "An old coal plant shut down"), goal: L("Ein altes Kohlekraftwerk abschalten", "Shut down an old coal plant"), reward: L("+1 Speicher", "+1 storage"), give: { battery: 1 } },
+  { id: "solar_4", family: "sun", tier: 2, title: L("Sonnenseite", "Sunny Side"), text: L("4 Solarparks gebaut", "4 solar farms built"), goal: L("4 Solarparks bauen", "Build 4 solar farms"), reward: L("+1 Solarpark", "+1 solar farm"), give: { solar: 1 } },
+  { id: "solar_6", family: "sun", tier: 3, title: L("Sonnenseite", "Sunny Side"), text: L("6 Solarparks gebaut", "6 solar farms built"), goal: L("6 Solarparks bauen", "Build 6 solar farms"), reward: L("+1 Speicher", "+1 storage"), give: { battery: 1 } },
+  { id: "wind_2", family: "wind", tier: 1, title: L("Rückenwind", "Tailwind"), text: L("2 Windparks gebaut", "2 wind farms built"), goal: L("2 Windparks bauen", "Build 2 wind farms"), reward: L("+1 Windpark", "+1 wind farm"), give: { wind: 1 } },
+  { id: "wind_4", family: "wind", tier: 2, title: L("Rückenwind", "Tailwind"), text: L("4 Windparks gebaut", "4 wind farms built"), goal: L("4 Windparks bauen", "Build 4 wind farms"), reward: L("+1 Windpark", "+1 wind farm"), give: { wind: 1 } },
+  { id: "wind_sea_2", family: "wind", tier: 3, title: L("Rückenwind", "Tailwind"), text: L("2 Windparks auf See gebaut", "2 wind farms built at sea"), goal: L("2 Windparks auf See bauen", "Build 2 wind farms at sea"), reward: L("+1 große Trasse (HGÜ)", "+1 big line (HVDC)"), give: { line_big: 1 } },
+  { id: "eco_day_70", family: "eco", tier: 2, title: L("Grüner Tag", "Green Day"), text: L("Ein ganzer Tag über 70 % Ökostrom", "A whole day above 70 % green power"), goal: L("Einen ganzen Tag über 70 % Ökostrom", "A whole day above 70 % green power"), reward: L("CO₂-Budget +10 %", "CO₂ budget +10 %"), co2Budget: 150.0 },
+  { id: "eco_day_85", family: "eco", tier: 3, title: L("Grüner Tag", "Green Day"), text: L("Ein ganzer Tag über 85 % Ökostrom", "A whole day above 85 % green power"), goal: L("Einen ganzen Tag über 85 % Ökostrom", "A whole day above 85 % green power"), reward: L("CO₂-Budget +20 %", "CO₂ budget +20 %"), co2Budget: 300.0 },
+  { id: "coal_off_2", family: "coal", tier: 2, title: L("Kohleausstieg", "Coal Phase-out"), text: L("Zwei alte Kohlekraftwerke abgeschaltet", "Two old coal plants shut down"), goal: L("Zwei alte Kohlekraftwerke abschalten", "Shut down two old coal plants"), reward: L("+1 Speicher", "+1 storage"), give: { battery: 1 } },
+  { id: "coal_off_all", family: "coal", tier: 3, title: L("Kohleausstieg", "Coal Phase-out"), text: L("Alle alten Kohlekraftwerke abgeschaltet", "All old coal plants shut down"), goal: L("Alle alten Kohlekraftwerke abschalten", "Shut down all old coal plants"), reward: L("+1 große Trasse (HGÜ)", "+1 big line (HVDC)"), give: { line_big: 1 } },
+  { id: "battery_2", family: "storage", tier: 1, title: L("Speicherkraft", "Storage Power"), text: L("2 Speicher gebaut", "2 storage units built"), goal: L("2 Speicher bauen", "Build 2 storage units"), reward: L("+1 kleine Trasse", "+1 small line"), give: { line_small: 1 } },
+  { id: "battery_4", family: "storage", tier: 2, title: L("Speicherkraft", "Storage Power"), text: L("4 Speicher gebaut", "4 storage units built"), goal: L("4 Speicher bauen", "Build 4 storage units"), reward: L("+1 Umspannwerk", "+1 substation"), give: { hub: 1 } },
+  { id: "battery_sea", family: "storage", tier: 3, title: L("Speicherkraft", "Storage Power"), text: L("Einen Speicher auf See gebaut", "A storage unit built at sea"), goal: L("Einen Speicher auf See bauen (Offshore-Zone)", "Build a storage unit at sea (offshore zone)"), reward: L("+1 Speicher", "+1 storage"), give: { battery: 1 } },
+  { id: "day_3", family: "days", tier: 1, title: L("Durchhalten", "Stay the Course"), text: L("Tag 3 erreicht", "Reached day 3"), goal: L("Tag 3 erreichen", "Reach day 3"), reward: L("+1 kleine Trasse", "+1 small line"), give: { line_small: 1 } },
+  { id: "day_5", family: "days", tier: 2, title: L("Durchhalten", "Stay the Course"), text: L("Tag 5 erreicht", "Reached day 5"), goal: L("Tag 5 erreichen", "Reach day 5"), reward: L("+1 große Trasse (HGÜ)", "+1 big line (HVDC)"), give: { line_big: 1 } },
+  { id: "export_1", family: "export", tier: 1, title: L("Exportweltmeister", "Export Champion"), text: L("Ein Exporttag", "One export day"), goal: L("An einem Tag die Hälfte des Export-Limits ins Ausland liefern", "Send half the export limit abroad in one day"), reward: L("+1 kleine Trasse", "+1 small line"), give: { line_small: 1 } },
+  { id: "export_3", family: "export", tier: 2, title: L("Exportweltmeister", "Export Champion"), text: L("3 Exporttage", "3 export days"), goal: L("An 3 Tagen die Hälfte des Export-Limits ins Ausland liefern", "Send half the export limit abroad on 3 days"), reward: L("+1 große Trasse (HGÜ)", "+1 big line (HVDC)"), give: { line_big: 1 } },
+  { id: "export_5", family: "export", tier: 3, title: L("Exportweltmeister", "Export Champion"), text: L("5 Exporttage", "5 export days"), goal: L("An 5 Tagen die Hälfte des Export-Limits ins Ausland liefern", "Send half the export limit abroad on 5 days"), reward: L("+1 Speicher", "+1 storage"), give: { battery: 1 } },
+  { id: "week", family: "days", tier: 3, title: L("Durchhalten", "Stay the Course"), text: L("Die ganze Woche geschafft", "Made it through the whole week"), goal: L("Die Woche schaffen", "Make it through the week"), reward: L("Ruhm und Ehre", "Fame and glory") },
 ];
 /** The old three: the only ones when Sim.classicRules is on (Godot rules, golden traces). */
 export const CLASSIC_ACHIEVEMENTS: ReadonlySet<string> = new Set(["solar_2", "eco_day", "coal_off"]);
@@ -301,18 +334,18 @@ export interface Upgrade {
 
 /** Three of these are offered each day. */
 export const UPGRADES: readonly Upgrade[] = [
-  { id: "big_line", title: "+1 große Trasse (HGÜ)", text: "Viel Kapazität. Kann auch eine kleine Trasse aufwerten.", give: { line_big: 1 } },
-  { id: "wind", title: "+2 Windparks", text: "Stark im Norden und auf See.", give: { wind: 2 } },
-  { id: "solar", title: "+2 Solarparks", text: "Stark im Süden, nachts nichts.", give: { solar: 2 } },
-  { id: "battery", title: "+2 Speicher", text: "Laden tagsüber, liefern abends und nachts.", give: { battery: 2 } },
-  { id: "hubs", title: "+2 Umspannwerke, +2 kleine Trassen", text: "Knotenpunkte für Umwege und Verteilung.", give: { hub: 2, line_small: 2 } },
-  { id: "buerger_pv", title: "2× Bürger-PV", text: "Dächer von Wohngebieten: senkt den Bedarf am Tag.", give: { buerger_pv: 2 } },
-  { id: "solar_research", title: "Solarforschung", text: "Alle Solarparks +20 %.", solarMult: 0.2 },
-  { id: "wind_research", title: "Größere Rotoren", text: "Alle Windparks +15 %.", windMult: 0.15 },
-  { id: "cables", title: "Hochtemperaturseile", text: "Kleine Trassen +1 GW Kapazität.", smallBonus: 1.0 },
+  { id: "big_line", title: L("+1 große Trasse (HGÜ)", "+1 big line (HVDC)"), text: L("Viel Kapazität. Kann auch eine kleine Trasse aufwerten.", "Lots of capacity. Can also upgrade a small line."), give: { line_big: 1 } },
+  { id: "wind", title: L("+2 Windparks", "+2 wind farms"), text: L("Stark im Norden und auf See.", "Strong in the north and at sea."), give: { wind: 2 } },
+  { id: "solar", title: L("+2 Solarparks", "+2 solar farms"), text: L("Stark im Süden, nachts nichts.", "Strong in the south, nothing at night."), give: { solar: 2 } },
+  { id: "battery", title: L("+2 Speicher", "+2 storage"), text: L("Laden tagsüber, liefern abends und nachts.", "Charge by day, deliver in the evening and at night."), give: { battery: 2 } },
+  { id: "hubs", title: L("+2 Umspannwerke, +2 kleine Trassen", "+2 substations, +2 small lines"), text: L("Knotenpunkte für Umwege und Verteilung.", "Junctions for detours and distribution."), give: { hub: 2, line_small: 2 } },
+  { id: "buerger_pv", title: L("2× Bürger-PV", "2× rooftop solar"), text: L("Dächer von Wohngebieten: senkt den Bedarf am Tag.", "Roofs of residential areas: lowers daytime demand."), give: { buerger_pv: 2 } },
+  { id: "solar_research", title: L("Solarforschung", "Solar research"), text: L("Alle Solarparks +20 %.", "All solar farms +20 %."), solarMult: 0.2 },
+  { id: "wind_research", title: L("Größere Rotoren", "Bigger rotors"), text: L("Alle Windparks +15 %.", "All wind farms +15 %."), windMult: 0.15 },
+  { id: "cables", title: L("Hochtemperaturseile", "High-temp cables"), text: L("Kleine Trassen +1 GW Kapazität.", "Small lines +1 GW capacity."), smallBonus: 1.0 },
   // Play-test 4: "Verbesserung von HGÜ-Trassen ermöglichen".
-  { id: "gas", title: "+1 Gaskraftwerk", text: "Flüssiggas (LNG): springt sofort an, halb so viel CO₂ wie Kohle. Für die Dunkelflaute.", give: { gas: 1 }, newRules: true },
-  { id: "superconductor", title: "Supraleiter", text: "HGÜ-Trassen +3 GW Kapazität.", bigBonus: 3.0, newRules: true },
+  { id: "gas", title: L("+1 Gaskraftwerk", "+1 gas plant"), text: L("Flüssiggas (LNG): springt sofort an, halb so viel CO₂ wie Kohle. Für die Dunkelflaute.", "Liquefied gas (LNG): starts at once, half the CO₂ of coal. For the dark lull."), give: { gas: 1 }, newRules: true },
+  { id: "superconductor", title: L("Supraleiter", "Superconductors"), text: L("HGÜ-Trassen +3 GW Kapazität.", "HVDC lines +3 GW capacity."), bigBonus: 3.0, newRules: true },
 ];
 
 // --- Colors: flat map (game look) + wooden board-game pieces (style 6a) ----

@@ -5,6 +5,7 @@
 import * as Config from "../sim/config";
 import type { Sim } from "../sim/sim";
 import type { FeedbackStatus } from "./api";
+import { L } from "../i18n";
 
 export interface Category {
   /** Key sent to the server. */
@@ -15,21 +16,30 @@ export interface Category {
 }
 
 export const CATEGORIES: readonly Category[] = [
-  { key: "bug", label: "Fehler", hint: "Etwas funktioniert nicht oder sieht falsch aus" },
-  { key: "idea", label: "Idee", hint: "Ein Vorschlag, was das Spiel besser macht" },
-  { key: "balance", label: "Balancing", hint: "Zu leicht, zu schwer, zu schnell, zu langsam" },
+  { key: "bug", label: L("Fehler", "Bug"), hint: L("Etwas funktioniert nicht oder sieht falsch aus", "Something doesn't work or looks wrong") },
+  { key: "idea", label: L("Idee", "Idea"), hint: L("Ein Vorschlag, was das Spiel besser macht", "A suggestion to make the game better") },
+  { key: "balance", label: L("Balancing", "Balancing"), hint: L("Zu leicht, zu schwer, zu schnell, zu langsam", "Too easy, too hard, too fast, too slow") },
 ];
 export const MAX_CHARS = 2000;
 export const TIMEOUT_SECONDS = 15.0;
 
 export const TITLE = "Feedback";
-export const INTRO = "Was ist dir aufgefallen? Das Team liest jede Nachricht. Mitgeschickt werden nur Spieltag, Modus und Version, nichts Persönliches.";
-export const HEADING = "WORUM GEHT ES?";
-export const PLACEHOLDER = "Zum Beispiel: An Tag 4 nachts ging Hamburg aus, obwohl der Speicher voll war.";
-export const SENDING_TEXT = "Wird gesendet …";
-export const SENT_TEXT = "Danke! Dein Feedback ist angekommen.";
-export const NO_CONNECTION = "Keine Verbindung zum Server. Dein Text bleibt hier, versuch es gleich nochmal.";
-export const TOO_MANY = "Gerade zu viele Nachrichten. Warte eine Minute, dein Text bleibt hier.";
+export const INTRO = L(
+  "Was ist dir aufgefallen? Das Team liest jede Nachricht. Mitgeschickt werden nur Spieltag, Modus und Version, nichts Persönliches.",
+  "What did you notice? The team reads every message. Only the game day, mode and version are sent along, nothing personal.",
+);
+export const HEADING = L("WORUM GEHT ES?", "WHAT IS IT ABOUT?");
+export const PLACEHOLDER = L(
+  "Zum Beispiel: An Tag 4 nachts ging Hamburg aus, obwohl der Speicher voll war.",
+  "For example: on day 4 at night Hamburg went dark, although the storage was full.",
+);
+export const SENDING_TEXT = L("Wird gesendet …", "Sending …");
+export const SENT_TEXT = L("Danke! Dein Feedback ist angekommen.", "Thanks! Your feedback arrived.");
+export const NO_CONNECTION = L(
+  "Keine Verbindung zum Server. Dein Text bleibt hier, versuch es gleich nochmal.",
+  "No connection to the server. Your text stays here, try again in a moment.",
+);
+export const TOO_MANY = L("Gerade zu viele Nachrichten. Warte eine Minute, dein Text bleibt hier.", "Too many messages right now. Wait a minute, your text stays here.");
 
 /** Godot's String.length(): characters, not UTF-16 units. */
 function chars(s: string): number {
@@ -38,15 +48,15 @@ function chars(s: string): number {
 
 /** "12 / 2000 Zeichen" under the text field when nothing blocks sending. */
 export function countText(text: string): string {
-  return `${chars(text)} / ${MAX_CHARS} Zeichen`;
+  return L(`${chars(text)} / ${MAX_CHARS} Zeichen`, `${chars(text)} / ${MAX_CHARS} characters`);
 }
 
 /** Why sending is not possible right now, or "". */
 export function blocker(category: string, text: string, url: string): string {
-  if (url === "") return "Feedback ist noch nicht verbunden (der Server fehlt noch).";
-  if (category === "") return "Wähle oben, worum es geht.";
-  if (chars(text.trim()) < 3) return "Schreib ein paar Worte.";
-  if (chars(text) > MAX_CHARS) return `Zu lang: höchstens ${MAX_CHARS} Zeichen (jetzt ${chars(text)}).`;
+  if (url === "") return L("Feedback ist noch nicht verbunden (der Server fehlt noch).", "Feedback is not connected yet (the server is still missing).");
+  if (category === "") return L("Wähle oben, worum es geht.", "Pick above what it is about.");
+  if (chars(text.trim()) < 3) return L("Schreib ein paar Worte.", "Write a few words.");
+  if (chars(text) > MAX_CHARS) return L(`Zu lang: höchstens ${MAX_CHARS} Zeichen (jetzt ${chars(text)}).`, `Too long: at most ${MAX_CHARS} characters (now ${chars(text)}).`);
   return "";
 }
 
@@ -76,7 +86,7 @@ export function payload(id: string, category: string, text: string, sim: Sim | n
 export async function errorText(res: { status: number; text(): Promise<string> }): Promise<string> {
   if (res.status === 429) return TOO_MANY;
   if (res.status >= 400) {
-    let reason = `Fehler ${res.status}`;
+    let reason = L(`Fehler ${res.status}`, `Error ${res.status}`);
     try {
       const reply: unknown = JSON.parse(await res.text());
       if (reply !== null && typeof reply === "object" && !Array.isArray(reply)) {
@@ -86,7 +96,7 @@ export async function errorText(res: { status: number; text(): Promise<string> }
     } catch {
       // not JSON: the code is enough
     }
-    return `Der Server hat abgelehnt: ${reason}`;
+    return L(`Der Server hat abgelehnt: ${reason}`, `The server refused: ${reason}`);
   }
   return NO_CONNECTION;
 }

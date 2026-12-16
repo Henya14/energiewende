@@ -72,6 +72,14 @@ import { type BeadTrack, newTrack, stepBeads } from "./beads";
 import { isShort } from "./shortage";
 import { EASE_SECONDS, gameDaylight, rotorSpeed } from "./weather";
 import * as Rules from "../sim/rules";
+import { L } from "../i18n";
+
+/** The drag preview's "no target yet" reason. sim.ts and game.ts set it as
+ * L("Ziel wählen", "Pick a target"), so it is compared in the page's language
+ * (and as the German key, for previews made before translation). */
+function isPickTarget(reason: string): boolean {
+  return reason === "Ziel wählen" || reason === L("Ziel wählen", "Pick a target");
+}
 
 /** Play-test 4 "Energy Vibe": the lit supply ring and its spark. */
 const C_ENERGY = "#21c45d";
@@ -1206,7 +1214,7 @@ export class MapView implements LayoutState {
     if (this.dragFrom !== -1 && sim.nodes.has(this.dragFrom)) {
       const from = sim.nodes.get(this.dragFrom)!.pos;
       let path: Vec2[] = this.dragPreview.path ?? [from, this.dragPos];
-      if ((this.dragPreview.reason ?? "") === "Ziel wählen") path = Geo.route(from, this.dragPos).path;
+      if (isPickTarget(this.dragPreview.reason ?? "")) path = Geo.route(from, this.dragPos).path;
       const ok = this.dragPreview.ok ?? false;
       polyline(c, path, ok ? withAlpha(Config.C_STICK[1], 0.8) : withAlpha(Config.C_DANGER, 0.6), 6.0);
       this._drawTag(c, this.dragPos.x + 14, this.dragPos.y - 10, MapView.linePreviewText(this.dragPreview), ok);
@@ -1225,17 +1233,23 @@ export class MapView implements LayoutState {
       }
       let text2: string;
       if (this.placeKind === K.WIND || this.placeKind === K.SOLAR) {
-        text2 = `Ertrag ${roundi((pv.factor ?? 1.0) * 100)} %`;
+        const pct = roundi((pv.factor ?? 1.0) * 100);
+        text2 = L(`Ertrag ${pct} %`, `Yield ${pct} %`);
         const zone = pv.zone;
-        if (zone !== undefined && zone.name !== "") text2 += ` · Platz ${zone.used + 1}/${Config.ZONE_SLOTS}`;
+        if (zone !== undefined && zone.name !== "") {
+          const slot = `${zone.used + 1}/${Config.ZONE_SLOTS}`;
+          text2 += L(` · Platz ${slot}`, ` · Spot ${slot}`);
+        }
       } else if (this.placeKind === K.COAL) {
-        text2 = `Kohlekraftwerk · ${formatFixed(Config.NEW_COAL_RATED, 0)} GW`;
+        const gw = formatFixed(Config.NEW_COAL_RATED, 0);
+        text2 = L(`Kohlekraftwerk · ${gw} GW`, `Coal plant · ${gw} GW`);
       } else {
-        text2 = Config.KIND_NAMES[this.placeKind];
+        text2 = L(Config.KIND_NAMES[this.placeKind], Config.KIND_NAMES_EN[this.placeKind]);
       }
-      if (pv.splitsLine !== undefined) text2 += " · Wird in die Trasse eingefügt";
+      if (pv.splitsLine !== undefined) text2 += L(" · Wird in die Trasse eingefügt", " · Goes into the line");
       const back = pv.drop?.length ?? 0;
-      if (back > 0) text2 += ` · ${back === 1 ? "1 Trasse" : `${back} Trassen`} zurück in den Vorrat`;
+      if (back === 1) text2 += L(" · 1 Trasse zurück in den Vorrat", " · 1 line back to stock");
+      else if (back > 1) text2 += L(` · ${back} Trassen zurück in den Vorrat`, ` · ${back} lines back to stock`);
       if (!ok2) text2 = pv.reason ?? "";
       this._drawTag(c, this.placePos.x + 16, this.placePos.y - 12, text2, ok2);
     }
@@ -1243,12 +1257,18 @@ export class MapView implements LayoutState {
 
   static linePreviewText(p: DragPreview): string {
     const reason = p.reason ?? "";
-    if (reason !== "" && reason !== "Ziel wählen") return reason;
+    if (reason !== "" && !isPickTarget(reason)) return reason;
     const cap = p.capacity ?? 0.0;
-    let t = `${roundi(p.km ?? 0.0)} km · ${formatFixed(cap, 1)} GW nutzbar`;
+    const km = roundi(p.km ?? 0.0);
+    const gw = formatFixed(cap, 1);
+    let t = L(`${km} km · ${gw} GW nutzbar`, `${km} km · ${gw} GW usable`);
     const loss = 1.0 - (p.efficiency ?? 1.0);
-    if (loss > 0.01) t += ` (−${roundi(loss * 100)} % Verlust${p.viaHub ? ", halbiert" : ""})`;
-    if (reason === "Ziel wählen") t = "Ziehen bis zu einem Punkt";
+    if (loss > 0.01) {
+      const pct = roundi(loss * 100);
+      if (p.viaHub) t += L(` (−${pct} % Verlust, halbiert)`, ` (−${pct} % loss, halved)`);
+      else t += L(` (−${pct} % Verlust)`, ` (−${pct} % loss)`);
+    }
+    if (isPickTarget(reason)) t = L("Ziehen bis zu einem Punkt", "Drag to a point");
     return t;
   }
 

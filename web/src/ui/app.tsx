@@ -9,6 +9,7 @@
 // the root's <main> (the slot before it may be empty, never removed).
 import { useState } from "preact/hooks";
 import type { GameApi } from "../game/api";
+import { L } from "../i18n";
 import { BalanceBar } from "./balance_bar";
 import { useLayout } from "./layout";
 import { LeftPanel } from "./left_panel";
@@ -42,7 +43,7 @@ export function App({ game, refresh, fullscreen, helpOpen = false }: AppProps) {
       <main class="ew-center">
         {landscape ? null : bar}
         <div class="ew-stage">
-          <canvas aria-label="Karte" />
+          <canvas aria-label={L("Karte", "Map")} />
           <MedalBanner medal={game.medal} />
           {game.moving !== -1 && <MoveBanner game={game} touch={!desktop} />}
           {/* While moving, the banner takes the toast's place at the top. */}
@@ -79,12 +80,14 @@ function MoveBanner({ game, touch }: { game: GameApi; touch: boolean }) {
     <div class="move-banner" role="status">
       <span>
         {game.moveDrag
-          ? `${name}: zum neuen Platz ziehen, dort loslassen`
-          : `${name} verschieben: ${touch ? "tippe" : "klicke"} auf den neuen Platz`}
+          ? L(`${name}: zum neuen Platz ziehen, dort loslassen`, `${name}: drag to the new spot, let go there`)
+          : touch
+            ? L(`${name} verschieben: tippe auf den neuen Platz`, `Move ${name}: tap the new spot`)
+            : L(`${name} verschieben: klicke auf den neuen Platz`, `Move ${name}: click the new spot`)}
       </span>
       {!game.moveDrag && (
         <button class="btn" onClick={() => game.cancelMove()}>
-          Abbrechen
+          {L("Abbrechen", "Cancel")}
         </button>
       )}
     </div>

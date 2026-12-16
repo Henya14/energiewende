@@ -38,9 +38,16 @@ import { PowerNode } from "./power_node";
 import { Rng } from "./random";
 import * as Rules from "./rules";
 import { countryById } from "./countries";
+import { L, placeName } from "../i18n";
 import { Geometry2D, Vec2 } from "./vec2";
 
 export { PowerLine, PowerNode };
+
+/** English labels only: a place the player built by its kind in lower case
+ * ("Build wind farm"), any other place by the name shown on the map. */
+function lowerName(n: PowerNode): string {
+  return n.name === Config.KIND_NAMES[n.kind] ? Config.KIND_NAMES_EN[n.kind].toLowerCase() : placeName(n.name);
+}
 
 /** Messages for the UI. */
 export interface SimEvent {
@@ -344,7 +351,13 @@ export class Sim {
       // One gas plant to start with (play-test 4); more from the evening card.
       if (this.mode === Mode.TOKENS) this.inventory.gas = get(this.inventory, "gas") + 1;
       this.lullFrom = (Config.LULL_DAY - 1) * 24.0 + Config.LULL_FROM_HOUR;
-      this.events.push({ text: `Wetterbericht: Ab Tag ${Config.LULL_DAY}, ${Config.LULL_FROM_HOUR} Uhr kommt eine Dunkelflaute, ${Config.LULL_HOURS} Stunden kaum Wind und Sonne. Speicher und Reserven einplanen!`, pos: null });
+      this.events.push({
+        text: L(
+          `Wetterbericht: Ab Tag ${Config.LULL_DAY}, ${Config.LULL_FROM_HOUR} Uhr kommt eine Dunkelflaute, ${Config.LULL_HOURS} Stunden kaum Wind und Sonne. Speicher und Reserven einplanen!`,
+          `Weather report: from day ${Config.LULL_DAY}, ${Config.LULL_FROM_HOUR}:00 a dark lull arrives, ${Config.LULL_HOURS} hours of hardly any wind or sun. Plan storage and reserves!`,
+        ),
+        pos: null,
+      });
     }
   }
 
@@ -461,8 +474,8 @@ export class Sim {
   lullText(): string {
     if (this.lullFrom < 0.0) return "";
     const h = this.hourTotal;
-    if (this.inLull(h)) return `Dunkelflaute noch ${ceili(this.lullFrom + Config.LULL_HOURS - h)} h`;
-    if (h < this.lullFrom && this.lullFrom - h <= 24.0) return `Dunkelflaute in ${ceili(this.lullFrom - h)} h`;
+    if (this.inLull(h)) return L(`Dunkelflaute noch ${ceili(this.lullFrom + Config.LULL_HOURS - h)} h`, `Dark lull: ${ceili(this.lullFrom + Config.LULL_HOURS - h)} h left`);
+    if (h < this.lullFrom && this.lullFrom - h <= 24.0) return L(`Dunkelflaute in ${ceili(this.lullFrom - h)} h`, `Dark lull in ${ceili(this.lullFrom - h)} h`);
     return "";
   }
 
@@ -510,15 +523,18 @@ export class Sim {
     const lullBefore = this.inLull(this.hourTotal);
     this.hourTotal += dt;
     const lullNow = this.inLull(this.hourTotal);
-    if (lullNow && !lullBefore) this.events.push({ text: `Dunkelflaute: ${Config.LULL_HOURS} Stunden kaum Wind und Sonne`, pos: null });
-    if (!lullNow && lullBefore) this.events.push({ text: "Die Dunkelflaute ist vorbei: Wind und Sonne kommen zurück", pos: null });
+    if (lullNow && !lullBefore) this.events.push({ text: L(`Dunkelflaute: ${Config.LULL_HOURS} Stunden kaum Wind und Sonne`, `Dark lull: ${Config.LULL_HOURS} hours of hardly any wind or sun`), pos: null });
+    if (!lullNow && lullBefore) this.events.push({ text: L("Die Dunkelflaute ist vorbei: Wind und Sonne kommen zurück", "The dark lull is over: wind and sun are back"), pos: null });
     this.solve(dt);
     if (this.state !== "running") return;
     if (this.hourTotal >= this.nextSpawnAt && this.spawnPool.length > 0) this._spawnNext();
     const soon = this.upcoming();
     if (soon !== null && soon.name !== this._announced) {
       this._announced = soon.name;
-      this.events.push({ text: `Bald: ${soon.name} (${Config.KIND_NAMES[soon.kind]}) in ${ceili(soon.hours)} h`, pos: soon.pos });
+      this.events.push({
+        text: L(`Bald: ${soon.name} (${Config.KIND_NAMES[soon.kind]}) in ${ceili(soon.hours)} h`, `Soon: ${placeName(soon.name)} (${Config.KIND_NAMES_EN[soon.kind]}) in ${ceili(soon.hours)} h`),
+        pos: soon.pos,
+      });
     }
     if (this.day() > dayBefore) this._endOfDay(dayBefore);
   }
@@ -740,11 +756,11 @@ export class Sim {
       }
       n.pressure = clampf(n.pressure, 0.0, 1.0);
       if (n.pressure >= 1.0) {
-        this._lose(`Blackout in ${n.name}! Das Gebiet war zu lange unterversorgt.`);
+        this._lose(L(`Blackout in ${n.name}! Das Gebiet war zu lange unterversorgt.`, `Blackout in ${placeName(n.name)}! The area went short of power for too long.`));
         return;
       }
     }
-    if (this.co2Used > this.co2Budget) this._lose("Das CO₂-Budget ist aufgebraucht. Zu viel Kohlestrom.");
+    if (this.co2Used > this.co2Budget) this._lose(L("Das CO₂-Budget ist aufgebraucht. Zu viel Kohlestrom.", "The CO₂ budget is used up. Too much coal power."));
   }
 
   _lose(reason: string): void {
@@ -763,7 +779,10 @@ export class Sim {
       this.inventory[key] = get(this.inventory, key) + Config.NEW_AREA_GIFT[key];
     }
     this.events.push({
-      text: `Neu: ${n.name} (${Config.KIND_NAMES[n.kind]}, ${formatFixed(n.baseDemand * this.growth(), 1)} GW) · +1 kleine Trasse zum Anschließen`,
+      text: L(
+        `Neu: ${n.name} (${Config.KIND_NAMES[n.kind]}, ${formatFixed(n.baseDemand * this.growth(), 1)} GW) · +1 kleine Trasse zum Anschließen`,
+        `New: ${placeName(n.name)} (${Config.KIND_NAMES_EN[n.kind]}, ${formatFixed(n.baseDemand * this.growth(), 1)} GW) · +1 small line to connect it`,
+      ),
       pos: n.pos,
     });
     const progress = clampf((this.hourTotal - Config.START_HOUR) / (24.0 * Config.DAYS_TO_WIN), 0.0, 1.0);
@@ -1001,7 +1020,13 @@ export class Sim {
     }
     for (const e of Rules.dayEvents(this, finishedDay, this.nodes.values())) this.events.push(e);
     if (this.lullFrom >= 0.0 && finishedDay + 1 === Config.LULL_DAY) {
-      this.events.push({ text: `Morgen ab ${Config.LULL_FROM_HOUR} Uhr Dunkelflaute: Speicher voll machen, Reserven bereithalten`, pos: null });
+      this.events.push({
+        text: L(
+          `Morgen ab ${Config.LULL_FROM_HOUR} Uhr Dunkelflaute: Speicher voll machen, Reserven bereithalten`,
+          `Dark lull tomorrow from ${Config.LULL_FROM_HOUR}:00: fill your storage, keep reserves ready`,
+        ),
+        pos: null,
+      });
     }
     this.ecoShare = this.dayGreenShare();
     this.ecoCo2 = this.dayCo2 / maxf(this.co2Budget / Config.DAYS_TO_WIN, 0.001);
@@ -1018,7 +1043,7 @@ export class Sim {
     if (finishedDay >= Config.DAYS_TO_WIN) this._unlock("week");
     if (finishedDay >= Config.DAYS_TO_WIN) {
       this.state = "won";
-      this.endReason = "Eine Woche ohne Blackout und unter dem CO₂-Budget.";
+      this.endReason = L("Eine Woche ohne Blackout und unter dem CO₂-Budget.", "A week without a blackout and within the CO₂ budget.");
       return;
     }
     const pool: Upgrade[] = [];
@@ -1078,7 +1103,7 @@ export class Sim {
     this.co2Budget += a.co2Budget ?? 0.0;
     // The Godot texts stay as they were under classic rules (golden traces).
     const tier = this.classicRules ? "" : ` ${Config.TIER_NAMES[a.tier]}`;
-    this.events.push({ text: `Erfolg: ${a.title}${tier} · ${a.reward}`, pos: null, achievement: id });
+    this.events.push({ text: L(`Erfolg: ${a.title}${tier} · ${a.reward}`, `Achievement: ${a.title}${tier} · ${a.reward}`), pos: null, achievement: id });
     return true;
   }
 
@@ -1151,7 +1176,7 @@ export class Sim {
     this.upgradeChoices = [];
     this.supplyChoices = [];
     this.state = "running";
-    this.events.push({ text: `${sup.title} und ${u.title}`, pos: null });
+    this.events.push({ text: L(`${sup.title} und ${u.title}`, `${sup.title} and ${u.title}`), pos: null });
     this.solve(0.0);
   }
 
@@ -1161,12 +1186,12 @@ export class Sim {
   tradeLines(): ActionResult {
     const n = Config.TRADE_SMALL_FOR_BIG;
     if (get(this.inventory, "line_small") < n) {
-      return { ok: false, reason: `Zum Tauschen braucht es ${n} kleine Trassen im Vorrat` };
+      return { ok: false, reason: L(`Zum Tauschen braucht es ${n} kleine Trassen im Vorrat`, `Trading needs ${n} small lines in stock`) };
     }
     const before = this._wallet();
     this.inventory.line_small -= n;
     this.inventory.line_big = get(this.inventory, "line_big") + 1;
-    const label = `${n} kleine Trassen gegen 1 HGÜ getauscht`;
+    const label = L(`${n} kleine Trassen gegen 1 HGÜ getauscht`, `Traded ${n} small lines for 1 HVDC`);
     this._record("trade_lines", label, before, {});
     return { ok: true, reason: "", label };
   }
@@ -1215,7 +1240,7 @@ export class Sim {
   linePreview(a: number, b: number, size: number): LinePreview {
     const result: LinePreview = { ok: false, reason: "", path: [], km: 0.0, capacity: 0.0, efficiency: 1.0, usesToken: false };
     if (a === b || !this.nodes.has(a) || !this.nodes.has(b)) {
-      result.reason = "Ziel wählen";
+      result.reason = L("Ziel wählen", "Pick a target");
       return result;
     }
     const r = this.routeBetween(a, b);
@@ -1225,15 +1250,15 @@ export class Sim {
     result.efficiency = this.lineEfficiency(size, r.length, result.viaHub);
     result.capacity = this.lineBaseCapacity(size) * result.efficiency;
     if (r.blockedBy !== "") {
-      result.reason = `${r.blockedBy} im Weg: über ein Umspannwerk umleiten`;
+      result.reason = L(`${r.blockedBy} im Weg: über ein Umspannwerk umleiten`, `${placeName(r.blockedBy)} in the way: go around via a substation`);
       return result;
     }
     if (Rules.lineNeedsBig(this, r.path, size)) {
-      result.reason = "Seekabel: über Wasser nur große Trassen (HGÜ)";
+      result.reason = L("Seekabel: über Wasser nur große Trassen (HGÜ)", "Subsea cable: only big lines (HVDC) over water");
       return result;
     }
     if (this.parallelCount(a, b) >= Config.MAX_PARALLEL) {
-      result.reason = `Höchstens ${Config.MAX_PARALLEL} Trassen zwischen zwei Punkten`;
+      result.reason = L(`Höchstens ${Config.MAX_PARALLEL} Trassen zwischen zwei Punkten`, `At most ${Config.MAX_PARALLEL} lines between two points`);
       return result;
     }
     return this._withToken(result, Sim.lineKey(size));
@@ -1253,7 +1278,7 @@ export class Sim {
       result.usesToken = true;
       result.ok = true;
     } else {
-      result.reason = "Kein Vorrat mehr: Upgrades bringen Nachschub";
+      result.reason = L("Kein Vorrat mehr: Upgrades bringen Nachschub", "Out of stock: upgrades bring supplies");
     }
     return result;
   }
@@ -1268,7 +1293,7 @@ export class Sim {
     const before = this._wallet();
     this._pay(p, Sim.lineKey(size));
     const line = this._createLine(a, b, size, { path: p.path, length: p.km / Config.KM_PER_PX });
-    this._record("build_line", `${Config.LINE_NAMES[size]} bauen`, before, { line });
+    this._record("build_line", L(`${Config.LINE_NAMES[size]} bauen`, size === LineSize.SMALL ? "Build small line" : "Build big line (HVDC)"), before, { line });
     this.solve(0.0);
     p.lineId = line.id;
     return p;
@@ -1293,12 +1318,12 @@ export class Sim {
   upgradePreview(id: number): UpgradePreview {
     const result: UpgradePreview = { ok: false, reason: "", usesToken: false };
     if (!this.lines.has(id)) {
-      result.reason = "Keine Trasse";
+      result.reason = L("Keine Trasse", "No line");
       return result;
     }
     const line = this.lines.get(id)!;
     if (line.auto || line.size !== LineSize.SMALL) {
-      result.reason = "Nur kleine Trassen lassen sich aufwerten";
+      result.reason = L("Nur kleine Trassen lassen sich aufwerten", "Only small lines can be upgraded");
       return result;
     }
     const big = "line_big";
@@ -1306,7 +1331,7 @@ export class Sim {
       result.usesToken = true;
       result.ok = true;
     } else {
-      result.reason = "Keine große Trasse im Vorrat";
+      result.reason = L("Keine große Trasse im Vorrat", "No big line in stock");
     }
     return result;
   }
@@ -1323,7 +1348,7 @@ export class Sim {
     line.size = LineSize.BIG;
     line.refundToken = true;
     this._applyCapacity(line);
-    this._record("upgrade_line", "Trasse aufwerten", before, { line, oldRefundToken });
+    this._record("upgrade_line", L("Trasse aufwerten", "Upgrade line"), before, { line, oldRefundToken });
     this.solve(0.0);
     return p;
   }
@@ -1334,7 +1359,7 @@ export class Sim {
     if (line.auto) return;
     const before = this._wallet();
     this._dropLine(line);
-    this._record("remove_line", `${Config.LINE_NAMES[line.size]} abreißen`, before, { line });
+    this._record("remove_line", L(`${Config.LINE_NAMES[line.size]} abreißen`, line.size === LineSize.SMALL ? "Remove small line" : "Remove big line (HVDC)"), before, { line });
     this.solve(0.0);
   }
 
@@ -1381,7 +1406,7 @@ export class Sim {
   placePreview(kind: number, p: Vec2): PlacePreview {
     const result: PlacePreview = { ok: false, reason: "", factor: 1.0, usesToken: false, pos: p };
     if (!(kind in Sim.BUILD_KEYS)) {
-      result.reason = "Kann man nicht bauen";
+      result.reason = L("Kann man nicht bauen", "Can't build that");
       return result;
     }
     const split = this.splitTarget(kind, p);
@@ -1407,17 +1432,20 @@ export class Sim {
     }
     const mountain = Geo.mountainAt(p);
     if (mountain !== "" && !Rules.placeAllowsMountain(this, kind)) {
-      result.reason = `${mountain}: hier kann man nicht bauen`;
+      result.reason = L(`${mountain}: hier kann man nicht bauen`, `${placeName(mountain)}: can't build here`);
       return false;
     }
     // A coal plant has a supply ring like a town, so it needs more room.
     if (this.nodeAt(p, kind === K.COAL ? 34.0 : 20.0, except) !== -1) {
-      result.reason = "Zu nah an einem anderen Punkt";
+      result.reason = L("Zu nah an einem anderen Punkt", "Too close to another point");
       return false;
     }
     const slots = this.zoneSlots(kind, p, except);
     if (slots.name !== "" && slots.used >= Config.ZONE_SLOTS) {
-      result.reason = `${slots.name} voll (${slots.used}/${Config.ZONE_SLOTS}): Park abreißen oder woanders bauen`;
+      result.reason = L(
+        `${slots.name} voll (${slots.used}/${Config.ZONE_SLOTS}): Park abreißen oder woanders bauen`,
+        `${placeName(slots.name)} full (${slots.used}/${Config.ZONE_SLOTS}): remove a park or build elsewhere`,
+      );
       return false;
     }
     result.zone = slots;
@@ -1440,12 +1468,12 @@ export class Sim {
   movePreview(id: number, p: Vec2): MovePreview {
     const result: MovePreview = { ok: false, reason: "", factor: 1.0, usesToken: false, pos: p, keep: [], drop: [] };
     if (!this.canMoveNode(id)) {
-      result.reason = "Verschieben geht nur bei eigenen Bauwerken";
+      result.reason = L("Verschieben geht nur bei eigenen Bauwerken", "You can only move what you built");
       return result;
     }
     const n = this.nodes.get(id)!;
     if (n.pos.distanceTo(p) < 4.0) {
-      result.reason = "Neuen Ort antippen";
+      result.reason = L("Neuen Ort antippen", "Tap a new spot");
       return result;
     }
     if (!this._siteFits(result, n.kind, p, id)) return result;
@@ -1498,7 +1526,7 @@ export class Sim {
     }
     this._autoLink(n);
     const got = this._checkBuildAchievements();
-    pv.label = `${n.name} verschieben`;
+    pv.label = L(`${n.name} verschieben`, `Move ${lowerName(n)}`);
     this._record("move_node", pv.label, before, { node: n, lines: oldLines, from, achieved: got });
     this.solve(0.0);
     pv.nodeId = id;
@@ -1521,7 +1549,7 @@ export class Sim {
     if (pv.splitsLine !== undefined) split = this._splitLine(this.lines.get(pv.splitsLine)!, n, pv.splitSegment!);
     this._autoLink(n);
     const got = this._checkBuildAchievements();
-    this._record("place", `${n.name} bauen`, before, { node: n, split, achieved: got });
+    this._record("place", L(`${n.name} bauen`, `Build ${lowerName(n)}`), before, { node: n, split, achieved: got });
     this.solve(0.0);
     pv.nodeId = n.id;
     return pv;
@@ -1559,8 +1587,10 @@ export class Sim {
    * before). Play-test 3: neighbouring countries said "Nur an Land", which is
    * wrong there: it is land, just not ours. */
   static notHereReason(kind: number, sea: boolean): string {
-    if (!sea) return `Ausland: gebaut wird nur in ${Geo.country().name}`;
-    return kind === K.WIND || kind === K.BATTERY ? "Auf See nur in den Offshore-Zonen" : "Auf See gehen nur Windparks und Speicher (in den Offshore-Zonen)";
+    if (!sea) return L(`Ausland: gebaut wird nur in ${Geo.country().name}`, `Abroad: you can only build in ${Geo.country().name}`);
+    return kind === K.WIND || kind === K.BATTERY
+      ? L("Auf See nur in den Offshore-Zonen", "At sea only in the offshore zones")
+      : L("Auf See gehen nur Windparks und Speicher (in den Offshore-Zonen)", "At sea only wind farms and storage (in the offshore zones)");
   }
 
   /** Parks close to each other share one connection, and a Speicher next to a
@@ -1669,7 +1699,7 @@ export class Sim {
     const key = Sim.BUILD_KEYS[n.kind];
     this.inventory[key] = get(this.inventory, key) + 1;
     this.nodes.delete(id);
-    this._record("remove_node", `${n.name} abreißen`, before, { node: n, lines: itsLines });
+    this._record("remove_node", L(`${n.name} abreißen`, `Remove ${lowerName(n)}`), before, { node: n, lines: itsLines });
     this.solve(0.0);
   }
 
@@ -1686,7 +1716,7 @@ export class Sim {
     for (const key in Config.COAL_SHUTDOWN_REWARD) {
       this.inventory[key] = get(this.inventory, key) + Config.COAL_SHUTDOWN_REWARD[key] * Rules.shutdownRewardFactor(this);
     }
-    this.events.push({ text: `${n.name} abgeschaltet: Strukturhilfe erhalten`, pos: n.pos });
+    this.events.push({ text: L(`${n.name} abgeschaltet: Strukturhilfe erhalten`, `${placeName(n.name)} shut down: transition aid received`), pos: n.pos });
     this.coalShutdowns += 1;
     this._unlock("coal_off");
     if (this.coalShutdowns >= 2) this._unlock("coal_off_2");
@@ -1696,14 +1726,14 @@ export class Sim {
   }
 
   applyBuergerPv(id: number): ActionResult {
-    if (!this.nodes.has(id) || this.nodes.get(id)!.kind !== K.HOUSING) return { ok: false, reason: "Bürger-PV geht nur auf Wohngebieten" };
-    if (get(this.inventory, "buerger_pv") <= 0) return { ok: false, reason: "Keine Bürger-PV im Vorrat" };
+    if (!this.nodes.has(id) || this.nodes.get(id)!.kind !== K.HOUSING) return { ok: false, reason: L("Bürger-PV geht nur auf Wohngebieten", "Rooftop solar only goes on residential areas") };
+    if (get(this.inventory, "buerger_pv") <= 0) return { ok: false, reason: L("Keine Bürger-PV im Vorrat", "No rooftop solar in stock") };
     const n = this.nodes.get(id)!;
     const before = this._wallet();
     this.inventory.buerger_pv -= 1;
     n.rooftopPv += Config.BUERGER_PV_RATED;
-    this._record("buerger_pv", `Bürger-PV in ${n.name}`, before, { node: n });
-    this.events.push({ text: `Bürger-PV in ${n.name}`, pos: n.pos });
+    this._record("buerger_pv", L(`Bürger-PV in ${n.name}`, `Rooftop solar in ${placeName(n.name)}`), before, { node: n });
+    this.events.push({ text: L(`Bürger-PV in ${n.name}`, `Rooftop solar in ${placeName(n.name)}`), pos: n.pos });
     this.solve(0.0);
     return { ok: true, reason: "" };
   }
@@ -1711,14 +1741,14 @@ export class Sim {
   /** Play-test 2: Bürger-PV could not be taken off again. Demolish on a housing
    * area removes one package and gives its token back (it was never bought). */
   removeBuergerPv(id: number): ActionResult {
-    if (!this.nodes.has(id) || this.nodes.get(id)!.kind !== K.HOUSING) return { ok: false, reason: "Bürger-PV gibt es nur auf Wohngebieten" };
+    if (!this.nodes.has(id) || this.nodes.get(id)!.kind !== K.HOUSING) return { ok: false, reason: L("Bürger-PV gibt es nur auf Wohngebieten", "Rooftop solar only exists on residential areas") };
     const n = this.nodes.get(id)!;
-    if (n.rooftopPv < Config.BUERGER_PV_RATED - 0.001) return { ok: false, reason: "Hier ist keine Bürger-PV" };
+    if (n.rooftopPv < Config.BUERGER_PV_RATED - 0.001) return { ok: false, reason: L("Hier ist keine Bürger-PV", "No rooftop solar here") };
     const before = this._wallet();
     n.rooftopPv = maxf(0.0, n.rooftopPv - Config.BUERGER_PV_RATED);
     this.inventory.buerger_pv = get(this.inventory, "buerger_pv") + 1;
-    this._record("remove_buerger_pv", `Bürger-PV in ${n.name} abbauen`, before, { node: n });
-    this.events.push({ text: `Bürger-PV in ${n.name} abgebaut: zurück im Vorrat`, pos: n.pos });
+    this._record("remove_buerger_pv", L(`Bürger-PV in ${n.name} abbauen`, `Remove rooftop solar in ${placeName(n.name)}`), before, { node: n });
+    this.events.push({ text: L(`Bürger-PV in ${n.name} abgebaut: zurück im Vorrat`, `Rooftop solar in ${placeName(n.name)} removed: back in stock`), pos: n.pos });
     this.solve(0.0);
     return { ok: true, reason: "" };
   }
@@ -1765,7 +1795,7 @@ export class Sim {
 
   undo(): ActionResult {
     this._pruneJournal();
-    if (this.journal.length === 0) return { ok: false, reason: "Nichts zum Zurücknehmen" };
+    if (this.journal.length === 0) return { ok: false, reason: L("Nichts zum Zurücknehmen", "Nothing to undo") };
     const e = this.journal[this.journal.length - 1];
     const reason = this._undoBlocker(e);
     if (reason !== "") return { ok: false, reason };
@@ -1840,39 +1870,39 @@ export class Sim {
   /** Why the newest entry cannot be undone right now, or "". */
   _undoBlocker(e: JournalEntry): string {
     for (const key in e.tokens) {
-      if (get(this.inventory, key) - e.tokens[key] < 0) return "Zurück geht nicht: der Vorrat wurde schon verbaut";
+      if (get(this.inventory, key) - e.tokens[key] < 0) return L("Zurück geht nicht: der Vorrat wurde schon verbaut", "Can't undo: that stock is already used");
     }
     switch (e.type) {
       case "build_line":
       case "upgrade_line":
-        if (!this.lines.has(e.line!.id)) return "Die Trasse gibt es nicht mehr";
+        if (!this.lines.has(e.line!.id)) return L("Die Trasse gibt es nicht mehr", "That line is gone");
         break;
       case "remove_line":
-        if (!this.nodes.has(e.line!.a) || !this.nodes.has(e.line!.b)) return "Ein Ende der Trasse gibt es nicht mehr";
-        if (this.parallelCount(e.line!.a, e.line!.b) >= Config.MAX_PARALLEL) return `Höchstens ${Config.MAX_PARALLEL} Trassen zwischen zwei Punkten`;
+        if (!this.nodes.has(e.line!.a) || !this.nodes.has(e.line!.b)) return L("Ein Ende der Trasse gibt es nicht mehr", "One end of the line is gone");
+        if (this.parallelCount(e.line!.a, e.line!.b) >= Config.MAX_PARALLEL) return L(`Höchstens ${Config.MAX_PARALLEL} Trassen zwischen zwei Punkten`, `At most ${Config.MAX_PARALLEL} lines between two points`);
         break;
       case "place":
       case "buerger_pv":
       case "remove_buerger_pv":
-        if (!this.nodes.has(e.node!.id)) return "Das gibt es nicht mehr";
+        if (!this.nodes.has(e.node!.id)) return L("Das gibt es nicht mehr", "That is gone");
         for (const half of e.split?.halves ?? []) {
-          if (!this.lines.has(half.id)) return "Die Trasse gibt es nicht mehr";
+          if (!this.lines.has(half.id)) return L("Die Trasse gibt es nicht mehr", "That line is gone");
         }
         break;
       case "remove_node":
         for (const line of e.lines!) {
           const other = line.a === e.node!.id ? line.b : line.a;
-          if (!this.nodes.has(other)) return "Eine Verbindung gibt es nicht mehr";
+          if (!this.nodes.has(other)) return L("Eine Verbindung gibt es nicht mehr", "A connection is gone");
         }
         break;
       case "move_node":
-        if (!this.nodes.has(e.node!.id)) return "Das gibt es nicht mehr";
+        if (!this.nodes.has(e.node!.id)) return L("Das gibt es nicht mehr", "That is gone");
         for (const line of e.lines!) {
           const other = line.a === e.node!.id ? line.b : line.a;
-          if (!this.nodes.has(other)) return "Eine Verbindung gibt es nicht mehr";
+          if (!this.nodes.has(other)) return L("Eine Verbindung gibt es nicht mehr", "A connection is gone");
         }
         // A new town may have come up on the old spot meanwhile.
-        if (this.nodeAt(e.from!.pos, e.node!.kind === K.COAL ? 34.0 : 20.0, e.node!.id) !== -1) return "Der alte Platz ist inzwischen belegt";
+        if (this.nodeAt(e.from!.pos, e.node!.kind === K.COAL ? 34.0 : 20.0, e.node!.id) !== -1) return L("Der alte Platz ist inzwischen belegt", "The old spot is taken now");
         break;
     }
     return "";

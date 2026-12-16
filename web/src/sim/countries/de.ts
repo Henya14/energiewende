@@ -1,13 +1,17 @@
 // Germany: the original map (moved here unchanged from geo.ts).
 import { Kind, LineSize } from "../config";
+import { L, addPlaceNames } from "../../i18n";
 import type { Country } from "./types";
 
 export const DE: Country = {
   id: "de",
-  name: "Deutschland",
+  name: L("Deutschland", "Germany"),
   rule: "none",
-  ruleTitle: "Das Grundspiel",
-  blurb: "Wind im Norden, Sonne im Süden, Kohle im Westen und Osten. Der Klassiker.",
+  ruleTitle: L("Das Grundspiel", "The basic game"),
+  blurb: L(
+    "Wind im Norden, Sonne im Süden, Kohle im Westen und Osten. Der Klassiker.",
+    "Wind in the north, sun in the south, coal in the west and east. The classic.",
+  ),
   proj: { lon0: 5.2, lat0: 55.55, k: 80.0, cosLat: 0.63, originX: 392, originY: 40 },
   // Rough outline, clockwise from the Ems estuary.
   outline: [
@@ -106,3 +110,27 @@ export const DE: Country = {
   // Four border points share what the two old ones brought (Henrik: same difficulty).
   balance: { sharedDayPoints: 2 },
 };
+
+// English names for the German zone, region and place names on the map.
+addPlaceNames({
+  "Alpen": "Alps",
+  "Schwarzwald": "Black Forest",
+  "Thüringer Wald": "Thuringian Forest",
+  "Erzgebirge": "Ore Mountains",
+  "Bayerischer Wald": "Bavarian Forest",
+  "Nordsee offshore": "North Sea offshore",
+  "Ostsee offshore": "Baltic offshore",
+  "Küste Schleswig-Holstein": "Schleswig-Holstein coast",
+  "Küste Niedersachsen": "Lower Saxony coast",
+  "Bayern Süd": "South Bavaria",
+  "Oberrhein": "Upper Rhine",
+  "Rheinisches Revier": "Rhenish coalfield",
+  "Lausitz": "Lusatia",
+  "Rhein-Ruhr": "Rhine-Ruhr",
+  "Hannover": "Hanover",
+  "Chemiedreieck": "Chemical Triangle",
+  "Frankfurt/Rhein-Main": "Frankfurt/Rhine-Main",
+  "Nürnberg": "Nuremberg",
+  "Rhein-Neckar": "Rhine-Neckar",
+  "München": "Munich",
+});

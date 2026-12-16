@@ -30,6 +30,8 @@ import { score, type Score } from "./score";
 import * as Geo from "../sim/geo";
 import { countryById } from "../sim/countries";
 import * as Rules from "../sim/rules";
+import { COUNTRY_EN, L, placeName } from "../i18n";
+import { kindName, shownNodeName } from "./stats";
 
 /** Real seconds between autosaves while a game is open (menu.gd). Play-test 2:
  * after a hang the reload lost too much. An unchanged game is not written again. */
@@ -44,13 +46,13 @@ export const MEDAL_SECONDS = 5.0;
 /** BroadcastChannel name for the save ownership between tabs. */
 export const SAVE_CHANNEL = "energiewende.save";
 
-export const START_MESSAGE = "Pausiert: schau dir die Karte an, dann Leertaste oder 1×";
-export const LOADED_MESSAGE = "Spielstand geladen";
-export const SAVE_FAILED_MESSAGE = "Speichern geht gerade nicht";
-export const OTHER_TAB_MESSAGE = "Spiel ist in einem anderen Tab offen: hier wird nicht mehr gespeichert";
+export const START_MESSAGE = L("Pausiert: schau dir die Karte an, dann Leertaste oder 1×", "Paused: look at the map, then Space or 1×");
+export const LOADED_MESSAGE = L("Spielstand geladen", "Game loaded");
+export const SAVE_FAILED_MESSAGE = L("Speichern geht gerade nicht", "Saving doesn't work right now");
+export const OTHER_TAB_MESSAGE = L("Spiel ist in einem anderen Tab offen: hier wird nicht mehr gespeichert", "Game is open in another tab: no more saving here");
 
 /** Names of the power sources, in the order of PowerLine.Source. */
-export const MIX_NAMES: readonly string[] = ["Ökostrom (Wind, Sonne, Import)", "Speicher", "Kohle"];
+export const MIX_NAMES: readonly string[] = [L("Ökostrom (Wind, Sonne, Import)", "Green power (wind, sun, import)"), L("Speicher", "Storage"), L("Kohle", "Coal")];
 export const MIX_COLORS: readonly string[] = [Config.C_GREEN, Config.C_STORAGE, Config.C_COAL];
 /** "noch frei" in the line card: Color("e2d3b0"). */
 export const C_FREE = "#e2d3b0";
@@ -76,19 +78,33 @@ export function actionSignature(sim: Sim): string {
 /** "Gespeichert: Tag 3 von 7 · Modus A" on the start screen (menu.gd _describe). */
 export function describeSave(s: Sim): string {
   const name = countryById(s.country)?.name ?? s.country;
-  return `Gespeichert: Tag ${Math.min(s.day(), Config.DAYS_TO_WIN)} von ${Config.DAYS_TO_WIN} · ${name}`;
+  const day = Math.min(s.day(), Config.DAYS_TO_WIN);
+  return L(`Gespeichert: Tag ${day} von ${Config.DAYS_TO_WIN} · ${name}`, `Saved: day ${day} of ${Config.DAYS_TO_WIN} · ${COUNTRY_EN[name] ?? name}`);
 }
 
 /** The numbers on the end screen (main.gd _stats_text). */
 export function statsText(sim: Sim): string {
-  let t =
-    `Erreicht: Tag ${Math.min(sim.day(), Config.DAYS_TO_WIN)}\n` +
-    `Ökostrom-Anteil: ${roundi(sim.greenShare() * 100)} %\n` +
-    `CO₂-Budget verbraucht: ${roundi(sim.co2Share() * 100)} %\n` +
-    `Abgeregelter Ökostrom: ${roundi(sim.totalCurtailed)} GWh\n` +
-    `Nicht gelieferter Strom: ${roundi(sim.totalUnserved)} GWh`;
-  t += `\nErfolge: ${sim.achieved.length} von ${Config.ACHIEVEMENTS.length}`;
-  return t;
+  const day = Math.min(sim.day(), Config.DAYS_TO_WIN);
+  const green = roundi(sim.greenShare() * 100);
+  const co2 = roundi(sim.co2Share() * 100);
+  const curtailed = roundi(sim.totalCurtailed);
+  const unserved = roundi(sim.totalUnserved);
+  const done = sim.achieved.length;
+  const all = Config.ACHIEVEMENTS.length;
+  return L(
+    `Erreicht: Tag ${day}\n` +
+      `Ökostrom-Anteil: ${green} %\n` +
+      `CO₂-Budget verbraucht: ${co2} %\n` +
+      `Abgeregelter Ökostrom: ${curtailed} GWh\n` +
+      `Nicht gelieferter Strom: ${unserved} GWh\n` +
+      `Erfolge: ${done} von ${all}`,
+    `Reached: day ${day}\n` +
+      `Green power share: ${green} %\n` +
+      `CO₂ budget used: ${co2} %\n` +
+      `Curtailed green power: ${curtailed} GWh\n` +
+      `Unserved power: ${unserved} GWh\n` +
+      `Achievements: ${done} of ${all}`,
+  );
 }
 
 function defaultDeps(): GameDeps {
@@ -589,7 +605,7 @@ export class Game implements GameApi {
 
   get movingName(): string {
     const n = this.moving === -1 || this.sim === null ? undefined : this.sim.nodes.get(this.moving);
-    return n === undefined ? "" : Config.KIND_NAMES[n.kind];
+    return n === undefined ? "" : kindName(n.kind);
   }
 
   canDragMove(p: Vec2): boolean {
@@ -640,7 +656,14 @@ export class Game implements GameApi {
       return false;
     }
     const back = r.drop.length;
-    this.toast(back === 0 ? `${r.label}: Trassen gehen mit` : `${r.label}: ${back === 1 ? "1 Trasse passt" : `${back} Trassen passen`} nicht mehr, zurück im Vorrat`, back > 0);
+    // One whole sentence per language and count (no German endings glued on).
+    const text =
+      back === 0
+        ? L(`${r.label}: Trassen gehen mit`, `${r.label}: lines move along`)
+        : back === 1
+          ? L(`${r.label}: 1 Trasse passt nicht mehr, zurück im Vorrat`, `${r.label}: 1 line no longer fits, back in stock`)
+          : L(`${r.label}: ${back} Trassen passen nicht mehr, zurück im Vorrat`, `${r.label}: ${back} lines no longer fit, back in stock`);
+    this.toast(text, back > 0);
     this._endMove();
     return true;
   }
@@ -662,7 +685,7 @@ export class Game implements GameApi {
     if (this.moving !== -1) this._endMove();
     this._cancelDrag();
     const r = sim.undo();
-    this.toast(r.ok ? "Zurückgenommen: " + r.label : r.reason, !r.ok);
+    this.toast(r.ok ? L("Zurückgenommen: ", "Undone: ") + r.label : r.reason, !r.ok);
   }
 
   undoLabel(): string {
@@ -690,7 +713,7 @@ export class Game implements GameApi {
   toggleNumbers(): void {
     if (this._blocked() || this.sim === null) return;
     this.view.showAllNumbers = !this.view.showAllNumbers;
-    this.toast(this.view.showAllNumbers ? "Zahlen-Ansicht an" : "Zahlen-Ansicht aus");
+    this.toast(this.view.showAllNumbers ? L("Zahlen-Ansicht an", "Number view on") : L("Zahlen-Ansicht aus", "Number view off"));
   }
 
   setStatsOpen(open: boolean): void {
@@ -937,7 +960,7 @@ export class Game implements GameApi {
     if (this.dragFrom !== -1) {
       view.dragPos = pos;
       if (n !== -1 && n !== this.dragFrom) view.dragPreview = sim.linePreview(this.dragFrom, n, this._lineSize());
-      else view.dragPreview = { reason: "Ziel wählen", ok: false };
+      else view.dragPreview = { reason: L("Ziel wählen", "Pick a target"), ok: false };
     }
     if (this.moving !== -1) {
       view.placePos = pos;
@@ -966,14 +989,14 @@ export class Game implements GameApi {
           const l = view.lineAt(pos);
           if (l !== -1) {
             const ru = sim.upgradeLine(l);
-            this.toast(ru.ok ? "Trasse aufgewertet: die kleine ist zurück im Vorrat" : ru.reason, !ru.ok);
+            this.toast(ru.ok ? L("Trasse aufgewertet: die kleine ist zurück im Vorrat", "Line upgraded: the small one is back in stock") : ru.reason, !ru.ok);
           }
         }
         if (n !== -1) {
           this.dragFrom = n;
           view.dragFrom = n;
           view.dragPos = pos;
-          view.dragPreview = { reason: "Ziel wählen", ok: false };
+          view.dragPreview = { reason: L("Ziel wählen", "Pick a target"), ok: false };
         }
         break;
       case "wind":
@@ -1025,25 +1048,33 @@ export class Game implements GameApi {
         this.pendingCoal = n;
         // The real reward of this country (Polen: double Strukturhilfe).
         const f = Rules.shutdownRewardFactor(sim);
-        const reward = `+${Config.COAL_SHUTDOWN_REWARD.line_small * f} kleine Trassen und +${Config.COAL_SHUTDOWN_REWARD.wind * f} ${f > 1 ? "Windparks" : "Windpark"}`;
+        const lines = Config.COAL_SHUTDOWN_REWARD.line_small * f;
+        const winds = Config.COAL_SHUTDOWN_REWARD.wind * f;
+        const reward = L(
+          `+${lines} kleine Trassen und +${winds} ${f > 1 ? "Windparks" : "Windpark"}`,
+          `+${lines} small lines and +${winds} ${f > 1 ? "wind farms" : "wind farm"}`,
+        );
         this._cancelDrag();
         this.overlay = {
           kind: "confirm",
-          title: `${node.name} abschalten?`,
-          body: `Das Kraftwerk geht für immer vom Netz, seine Trassen kommen zurück in den Vorrat. Als Strukturhilfe bekommst du ${reward}.\n\nReicht die Versorgung ohne die Kohle?`,
+          title: L(`${node.name} abschalten?`, `Shut down ${placeName(node.name)}?`),
+          body: L(
+            `Das Kraftwerk geht für immer vom Netz, seine Trassen kommen zurück in den Vorrat. Als Strukturhilfe bekommst du ${reward}.\n\nReicht die Versorgung ohne die Kohle?`,
+            `The plant goes off the grid for good, its lines come back to your stock. As transition aid you get ${reward}.\n\nIs the supply enough without the coal?`,
+          ),
         };
       } else if (sim.canRemoveNode(n)) {
         sim.removeNode(n);
       } else if (node.kind === K.HOUSING && node.rooftopPv > 0.001) {
         sim.removeBuergerPv(n);
       } else if (node.isConsumer()) {
-        this.toast("Städte und Industrie kann man nicht abreißen", true);
+        this.toast(L("Städte und Industrie kann man nicht abreißen", "Cities and industry can't be demolished"), true);
       }
       return;
     }
     const l = this.view.lineAt(pos);
     if (l !== -1) {
-      if (sim.lines.get(l)!.auto) this.toast("Parkverbindung: verschwindet mit dem Park", true);
+      if (sim.lines.get(l)!.auto) this.toast(L("Parkverbindung: verschwindet mit dem Park", "Park connection: goes away with the park"), true);
       sim.removeLine(l);
     }
   }
@@ -1073,83 +1104,141 @@ export class Game implements GameApi {
   private _nodeInfo(n: PowerNode): Info {
     const sim = this.sim!;
     const f1 = (x: number): string => formatFixed(x, 1);
-    const title = n.name;
+    const title = shownNodeName(n);
     let body = "";
     let mix: Info["mix"] = null;
     switch (n.kind) {
       case K.INDUSTRY:
       case K.HOUSING:
-        body = n.kind === K.INDUSTRY ? "Industrie: braucht rund um die Uhr gleich viel Strom." : "Wohngebiet: braucht abends am meisten, nachts weniger.";
+        body =
+          n.kind === K.INDUSTRY
+            ? L("Industrie: braucht rund um die Uhr gleich viel Strom.", "Industry: needs the same power around the clock.")
+            : L("Wohngebiet: braucht abends am meisten, nachts weniger.", "Residential area: needs most in the evening, less at night.");
         if (n.rooftopPv > 0.0) {
           // Play-test 2: it was not visible how much came from the roofs.
           const gross = sim.grossDemand(n);
           const roof = sim.rooftopNow(n);
-          body += `\n\nBedarf: ${f1(gross)} GW\n· vom eigenen Dach (Bürger-PV): ${f1(Math.min(roof, gross))} GW\n· aus dem Netz: ${f1(n.demand)} GW, geliefert ${roundi(n.servedRatio() * 100)} %`;
-          if (roof > gross + 0.05) body += `\nÜberschuss vom Dach ins Netz: ${f1(roof - gross)} GW`;
-          body += `\nBürger-PV: ${formatFixed(n.rooftopPv, 2)} GW Spitze (Abreißen nimmt sie wieder ab)`;
+          body += L(
+            `\n\nBedarf: ${f1(gross)} GW\n· vom eigenen Dach (Bürger-PV): ${f1(Math.min(roof, gross))} GW\n· aus dem Netz: ${f1(n.demand)} GW, geliefert ${roundi(n.servedRatio() * 100)} %`,
+            `\n\nDemand: ${f1(gross)} GW\n· from its own roofs (rooftop solar): ${f1(Math.min(roof, gross))} GW\n· from the grid: ${f1(n.demand)} GW, delivered ${roundi(n.servedRatio() * 100)} %`,
+          );
+          if (roof > gross + 0.05) body += L(`\nÜberschuss vom Dach ins Netz: ${f1(roof - gross)} GW`, `\nSurplus from the roofs to the grid: ${f1(roof - gross)} GW`);
+          body += L(
+            `\nBürger-PV: ${formatFixed(n.rooftopPv, 2)} GW Spitze (Abreißen nimmt sie wieder ab)`,
+            `\nRooftop solar: ${formatFixed(n.rooftopPv, 2)} GW peak (Demolish takes it off again)`,
+          );
         } else {
-          body += `\n\nBedarf: ${f1(n.demand)} GW\nGeliefert: ${f1(n.delivered)} GW (${roundi(n.servedRatio() * 100)} %)`;
+          body += L(
+            `\n\nBedarf: ${f1(n.demand)} GW\nGeliefert: ${f1(n.delivered)} GW (${roundi(n.servedRatio() * 100)} %)`,
+            `\n\nDemand: ${f1(n.demand)} GW\nDelivered: ${f1(n.delivered)} GW (${roundi(n.servedRatio() * 100)} %)`,
+          );
         }
-        if (n.pressure > 0.01) body += `\nBlackout-Gefahr: ${roundi(n.pressure * 100)} %`;
+        if (n.pressure > 0.01) body += L(`\nBlackout-Gefahr: ${roundi(n.pressure * 100)} %`, `\nBlackout risk: ${roundi(n.pressure * 100)} %`);
         if (n.demand > 0.05 || (n.rooftopPv > 0.0 && sim.rooftopNow(n) > 0.05)) {
           // Play-test 3: which plants, not only which kind (they glow on the map too).
           const from = sim.origins(n.id);
           if (from.length > 0) {
-            body += "\n\nAus diesen Kraftwerken (leuchten auf der Karte):";
+            body += L("\n\nAus diesen Kraftwerken (leuchten auf der Karte):", "\n\nFrom these plants (they glow on the map):");
             for (const d of from.slice(0, 5)) body += `\n· ${this._where(sim.nodes.get(d[0])!)}: ${f1(d[1])} GW`;
           }
-          body += "\n\nWoher der Strom kommt:";
+          body += L("\n\nWoher der Strom kommt:", "\n\nWhere the power comes from:");
           mix = this._consumerMix(n);
         }
         break;
       case K.COAL:
-        body = `Zuverlässig, aber jede GWh verbraucht CO₂-Budget. Läuft nur, wenn Ökostrom nicht reicht.\n\nLiefert ${f1(n.produced)} von ${f1(n.available)} GW`;
-        body += n.built ? "\n\nSelbst gebaut. Rechtsklick: abreißen (ohne Strukturhilfe)" : "\n\nRechtsklick: abschalten (Strukturhilfe)";
+        body = L(
+          `Zuverlässig, aber jede GWh verbraucht CO₂-Budget. Läuft nur, wenn Ökostrom nicht reicht.\n\nLiefert ${f1(n.produced)} von ${f1(n.available)} GW`,
+          `Reliable, but every GWh uses CO₂ budget. Only runs when green power is not enough.\n\nDelivers ${f1(n.produced)} of ${f1(n.available)} GW`,
+        );
+        body += n.built
+          ? L("\n\nSelbst gebaut. Rechtsklick: abreißen (ohne Strukturhilfe)", "\n\nBuilt by you. Right-click: demolish (no transition aid)")
+          : L("\n\nRechtsklick: abschalten (Strukturhilfe)", "\n\nRight-click: shut down (transition aid)");
         break;
       case K.GAS:
-        body = `Flüssiggas (LNG): springt an, sobald Wind, Sonne, Speicher und Import nicht reichen, vor der Kohle. Halb so viel CO₂ wie Kohle, aber kein Ökostrom.\n\nLiefert ${f1(n.produced)} von ${f1(n.available)} GW`;
+        body = L(
+          `Flüssiggas (LNG): springt an, sobald Wind, Sonne, Speicher und Import nicht reichen, vor der Kohle. Halb so viel CO₂ wie Kohle, aber kein Ökostrom.\n\nLiefert ${f1(n.produced)} von ${f1(n.available)} GW`,
+          `Liquefied gas (LNG): starts as soon as wind, sun, storage and import are not enough, before coal. Half the CO₂ of coal, but not green power.\n\nDelivers ${f1(n.produced)} of ${f1(n.available)} GW`,
+        );
         break;
       case K.NUCLEAR: {
         const off = n.offDay > 0 && sim.day() === n.offDay;
-        body = `CO₂-frei, aber kein Ökostrom. Ändert die Leistung nur um ${roundi(Rules.NUCLEAR_RAMP * 100)} % pro Stunde: der Mindestteil läuft vor Wind und Sonne, auch wenn ihn keiner braucht.\n\nLiefert ${f1(n.produced)} GW, läuft auf ${roundi(n.level * 100)} %`;
-        if (n.curtailed > 0.1) body += `\nUngenutzt: ${f1(n.curtailed)} GW (kann nicht so schnell herunter)`;
-        body += off ? "\n\nHeute Revision: kein Strom." : n.offDay > sim.day() ? `\n\nRevision an Tag ${n.offDay}.` : "";
+        body = L(
+          `CO₂-frei, aber kein Ökostrom. Ändert die Leistung nur um ${roundi(Rules.NUCLEAR_RAMP * 100)} % pro Stunde: der Mindestteil läuft vor Wind und Sonne, auch wenn ihn keiner braucht.\n\nLiefert ${f1(n.produced)} GW, läuft auf ${roundi(n.level * 100)} %`,
+          `CO₂-free, but not green power. Changes its output by only ${roundi(Rules.NUCLEAR_RAMP * 100)} % per hour: the minimum part runs before wind and sun, even if nobody needs it.\n\nDelivers ${f1(n.produced)} GW, running at ${roundi(n.level * 100)} %`,
+        );
+        if (n.curtailed > 0.1) body += L(`\nUngenutzt: ${f1(n.curtailed)} GW (kann nicht so schnell herunter)`, `\nUnused: ${f1(n.curtailed)} GW (can't ramp down that fast)`);
+        body += off
+          ? L("\n\nHeute Revision: kein Strom.", "\n\nMaintenance today: no power.")
+          : n.offDay > sim.day()
+            ? L(`\n\nRevision an Tag ${n.offDay}.`, `\n\nMaintenance on day ${n.offDay}.`)
+            : "";
         break;
       }
       case K.WIND:
       case K.SOLAR:
-        body = `Standort-Ertrag: ${roundi(n.siteFactor * 100)} %\nVerfügbar: ${f1(n.available)} GW\nEingespeist: ${f1(n.produced)} GW\nAbgeregelt: ${f1(n.curtailed)} GW`;
-        if (n.curtailed > 0.2) body += "\n\nDer Strom kommt nicht weg: mehr Trassen oder ein Speicher helfen.";
+        body = L(
+          `Standort-Ertrag: ${roundi(n.siteFactor * 100)} %\nVerfügbar: ${f1(n.available)} GW\nEingespeist: ${f1(n.produced)} GW\nAbgeregelt: ${f1(n.curtailed)} GW`,
+          `Site yield: ${roundi(n.siteFactor * 100)} %\nAvailable: ${f1(n.available)} GW\nFed in: ${f1(n.produced)} GW\nCurtailed: ${f1(n.curtailed)} GW`,
+        );
+        if (n.curtailed > 0.2) body += L("\n\nDer Strom kommt nicht weg: mehr Trassen oder ein Speicher helfen.", "\n\nThe power can't get away: more lines or a storage help.");
         break;
       case K.BATTERY: {
         // "lädt".capitalize() in Godot: first letter upper case.
-        const state = n.batteryFlow > 0.05 ? "Lädt" : n.batteryFlow < -0.05 ? "Entlädt" : "Wartet";
-        body = `Füllstand: ${formatFixed(n.stored, 0)} / ${formatFixed(Rules.batteryCapacity(n), 0)} GWh\n${state} mit ${f1(Math.abs(n.batteryFlow))} GW\n\nLädt nur mit Ökostrom-Überschuss.`;
-        if (n.capacity > 0.0) body += "\nPumpspeicher im Gebirge: fasst dreimal so viel.";
+        const state =
+          n.batteryFlow > 0.05 ? L("Lädt", "Charging") : n.batteryFlow < -0.05 ? L("Entlädt", "Discharging") : L("Wartet", "Waiting");
+        body = L(
+          `Füllstand: ${formatFixed(n.stored, 0)} / ${formatFixed(Rules.batteryCapacity(n), 0)} GWh\n${state} mit ${f1(Math.abs(n.batteryFlow))} GW\n\nLädt nur mit Ökostrom-Überschuss.`,
+          `Level: ${formatFixed(n.stored, 0)} / ${formatFixed(Rules.batteryCapacity(n), 0)} GWh\n${state} at ${f1(Math.abs(n.batteryFlow))} GW\n\nCharges only with surplus green power.`,
+        );
+        if (n.capacity > 0.0) body += L("\nPumpspeicher im Gebirge: fasst dreimal so viel.", "\nPumped storage in the mountains: holds three times as much.");
         break;
       }
-      case K.IMPORT:
-        body = `Ökostrom aus den Nachbarländern (Wind und Wasser). Liefert bis ${f1(Config.RATED[K.IMPORT])} GW, Tag und Nacht, aber nur ${formatFixed(sim.importDayGwh(), 1).replace(".0", "")} GWh pro Tag. Läuft nach Wind, Sonne und Speicher, vor der Kohle.\n\nGerade: ${f1(n.produced)} GW\nHeute noch: ${formatFixed(n.stored, 0)} GWh (um Mitternacht wieder voll)`;
-        if (!sim.classicRules) body += `\n\nExport: Ökostrom, den keiner braucht, geht hierher statt abgeregelt zu werden (bis ${formatFixed(sim.exportDayGwh(), 0)} GWh pro Tag, gibt Punkte am Ende).\nGerade: ${f1(n.exported)} GW, heute noch ${formatFixed(n.exportLeft, 0)} GWh`;
-        body += "\n\nBraucht eine Trasse zu deinem Netz.";
+      case K.IMPORT: {
+        const perDay = formatFixed(sim.importDayGwh(), 1).replace(".0", "");
+        body = L(
+          `Ökostrom aus den Nachbarländern (Wind und Wasser). Liefert bis ${f1(Config.RATED[K.IMPORT])} GW, Tag und Nacht, aber nur ${perDay} GWh pro Tag. Läuft nach Wind, Sonne und Speicher, vor der Kohle.\n\nGerade: ${f1(n.produced)} GW\nHeute noch: ${formatFixed(n.stored, 0)} GWh (um Mitternacht wieder voll)`,
+          `Green power from the neighbouring countries (wind and water). Delivers up to ${f1(Config.RATED[K.IMPORT])} GW, day and night, but only ${perDay} GWh per day. Runs after wind, sun and storage, before coal.\n\nNow: ${f1(n.produced)} GW\nLeft today: ${formatFixed(n.stored, 0)} GWh (full again at midnight)`,
+        );
+        if (!sim.classicRules) {
+          body += L(
+            `\n\nExport: Ökostrom, den keiner braucht, geht hierher statt abgeregelt zu werden (bis ${formatFixed(sim.exportDayGwh(), 0)} GWh pro Tag, gibt Punkte am Ende).\nGerade: ${f1(n.exported)} GW, heute noch ${formatFixed(n.exportLeft, 0)} GWh`,
+            `\n\nExport: green power nobody needs goes here instead of being curtailed (up to ${formatFixed(sim.exportDayGwh(), 0)} GWh per day, scores points at the end).\nNow: ${f1(n.exported)} GW, ${formatFixed(n.exportLeft, 0)} GWh left today`,
+          );
+        }
+        body += L("\n\nBraucht eine Trasse zu deinem Netz.", "\n\nNeeds a line to your grid.");
         break;
+      }
       case K.HUB:
-        body = "Verteilt kostenlos: Städte in der Nähe und Parks direkt daneben hängen ohne eigene Trasse daran. Auch neue Gebiete, die hier auftauchen.\n\nAußerdem Knotenpunkt für Abzweige und Umwege um Gebirge.";
+        body = L(
+          "Verteilt kostenlos: Städte in der Nähe und Parks direkt daneben hängen ohne eigene Trasse daran. Auch neue Gebiete, die hier auftauchen.\n\nAußerdem Knotenpunkt für Abzweige und Umwege um Gebirge.",
+          "Distributes for free: nearby cities and parks right next to it connect without their own line. New areas that show up here too.\n\nAlso a junction for branches and detours around mountains.",
+        );
         break;
     }
     if (this.moving === n.id) {
       return {
-        title: `${n.name} verschieben`,
-        body: `${this.moveDrag ? "Zum neuen Ort ziehen und loslassen." : "Tippe auf den neuen Ort."} Die Trassen gehen mit; passt eine dort nicht mehr (Gebirge, Wasser), kommt sie zurück in den Vorrat.\n\nEsc oder Rechtsklick: abbrechen. Danach mit Z zurücknehmen.`,
+        title: L(`${n.name} verschieben`, `Move ${title}`),
+        body: L(
+          `${this.moveDrag ? "Zum neuen Ort ziehen und loslassen." : "Tippe auf den neuen Ort."} Die Trassen gehen mit; passt eine dort nicht mehr (Gebirge, Wasser), kommt sie zurück in den Vorrat.\n\nEsc oder Rechtsklick: abbrechen. Danach mit Z zurücknehmen.`,
+          `${this.moveDrag ? "Drag to the new spot and let go." : "Tap the new spot."} The lines move along; if one no longer fits there (mountains, water), it goes back to your stock.\n\nEsc or right-click: cancel. Afterwards, undo with Z.`,
+        ),
         mix: null,
-        action: { label: "Abbrechen", tip: "Bleibt, wo es ist" },
+        action: { label: L("Abbrechen", "Cancel"), tip: L("Bleibt, wo es ist", "Stays where it is") },
       };
     }
-    const action = sim.canMoveNode(n.id) ? { label: "Verschieben", tip: "An einen anderen Ort, die Trassen gehen mit. Schneller: das Bauwerk auf der Karte anfassen und ziehen." } : undefined;
+    const action = sim.canMoveNode(n.id)
+      ? {
+          label: L("Verschieben", "Move"),
+          tip: L(
+            "An einen anderen Ort, die Trassen gehen mit. Schneller: das Bauwerk auf der Karte anfassen und ziehen.",
+            "To another spot, the lines move along. Faster: grab the building on the map and drag it.",
+          ),
+        }
+      : undefined;
     if (n.kind === K.WIND || n.kind === K.SOLAR || n.kind === K.COAL || n.kind === K.NUCLEAR || n.kind === K.GAS || n.kind === K.BATTERY || n.kind === K.IMPORT) {
       const dest = sim.destinations(n.id);
       if (dest.length > 0) {
-        body += "\n\nWohin der Strom geht (leuchtet auf der Karte):";
+        body += L("\n\nWohin der Strom geht (leuchtet auf der Karte):", "\n\nWhere the power goes (glows on the map):");
         for (const d of dest.slice(0, 5)) body += `\n· ${this._where(sim.nodes.get(d[0])!)}: ${f1(d[1])} GW`;
       }
     }
@@ -1171,18 +1260,18 @@ export class Game implements GameApi {
     if (n.rooftopPv > 0.0) {
       const roof = Math.min(sim.rooftopNow(n), sim.grossDemand(n));
       total = n.demand + roof;
-      parts.push(part("Bürger-PV (eigenes Dach)", roof, total, Config.C_SOLAR));
+      parts.push(part(L("Bürger-PV (eigenes Dach)", "Rooftop solar (own roof)"), roof, total, Config.C_SOLAR));
     }
     for (let i = 0; i < 3; i++) parts.push(part(MIX_NAMES[i], n.deliveredBy[i], total, MIX_COLORS[i]));
     const missing = Math.max(0.0, n.demand - n.delivered);
-    if (missing > 0.05) parts.push(part("fehlt", missing, total, Config.C_DANGER));
+    if (missing > 0.05) parts.push(part(L("fehlt", "missing"), missing, total, Config.C_DANGER));
     return { parts, total };
   }
 
   /** A node's name for the line card. Parks the player built all share a
    * generic name, so they get the nearest named place: "Windpark bei Hamburg". */
   private _where(n: PowerNode): string {
-    if (n.name !== (Config.KIND_NAMES[n.kind] ?? "")) return n.name;
+    if (n.name !== (Config.KIND_NAMES[n.kind] ?? "")) return placeName(n.name);
     let best = "";
     let bestD = Infinity;
     for (const o of this.sim!.nodes.values()) {
@@ -1193,7 +1282,8 @@ export class Game implements GameApi {
         best = o.name;
       }
     }
-    return n.name + (best !== "" ? " bei " + best : "");
+    if (best === "") return kindName(n.kind);
+    return L(n.name + " bei " + best, `${kindName(n.kind)} near ${placeName(best)}`);
   }
 
   private _lineInfo(l: PowerLine): Info {
@@ -1207,21 +1297,27 @@ export class Game implements GameApi {
     if (l.flow < 0.0) [from, to] = [to, from];
     let body: string;
     let mix: Info["mix"] = null;
-    if (flow < 0.05) body = `Gerade fließt kein Strom.\nZwischen ${this._where(from)} und ${this._where(to)}`;
-    else body = `Von: ${this._where(from)}\nNach: ${this._where(to)}\nFließt gerade: ${f1(flow)} von ${f1(l.capacity)} GW möglich`;
-    body += `\nAuslastung: ${roundi(l.loadRatio() * 100)} %`;
-    const halved = sim.endsAtHub(l.a, l.b) && !sim.classicRules ? ", halbiert durch Umspannwerk" : "";
-    body += `\nLänge: ${roundi(km)} km (−${roundi((1.0 - l.capacity / l.baseCapacity) * 100)} % Verlust${halved})`;
-    if (l.loadRatio() >= 0.97) body += "\n\nEngpass! Eine zweite Trasse oder eine große Trasse hilft.";
+    const a = this._where(from);
+    const b = this._where(to);
+    if (flow < 0.05) body = L(`Gerade fließt kein Strom.\nZwischen ${a} und ${b}`, `No power flowing right now.\nBetween ${a} and ${b}`);
+    else body = L(`Von: ${a}\nNach: ${b}\nFließt gerade: ${f1(flow)} von ${f1(l.capacity)} GW möglich`, `From: ${a}\nTo: ${b}\nFlowing now: ${f1(flow)} of ${f1(l.capacity)} GW possible`);
+    body += L(`\nAuslastung: ${roundi(l.loadRatio() * 100)} %`, `\nLoad: ${roundi(l.loadRatio() * 100)} %`);
+    const hub = sim.endsAtHub(l.a, l.b) && !sim.classicRules;
+    const loss = roundi((1.0 - l.capacity / l.baseCapacity) * 100);
+    body += L(
+      `\nLänge: ${roundi(km)} km (−${loss} % Verlust${hub ? ", halbiert durch Umspannwerk" : ""})`,
+      `\nLength: ${roundi(km)} km (−${loss} % loss${hub ? ", halved by substation" : ""})`,
+    );
+    if (l.loadRatio() >= 0.97) body += L("\n\nEngpass! Eine zweite Trasse oder eine große Trasse hilft.", "\n\nBottleneck! A second line or a big line helps.");
     if (flow >= 0.05) {
-      body += "\n\nWas die Trasse transportiert:";
+      body += L("\n\nWas die Trasse transportiert:", "\n\nWhat the line carries:");
       const by = lineMix(l);
       const parts: MixPart[] = [];
       for (let i = 0; i < 3; i++) {
         if (by[i] > 0.05) parts.push({ name: MIX_NAMES[i], value: `${f1(by[i])} GW · ${roundi((by[i] / flow) * 100)} %`, amount: by[i], color: MIX_COLORS[i] });
       }
       const free = Math.max(0.0, l.capacity - flow);
-      if (free > 0.05) parts.push({ name: "noch frei", value: `${f1(free)} GW`, amount: free, color: C_FREE });
+      if (free > 0.05) parts.push({ name: L("noch frei", "still free"), value: `${f1(free)} GW`, amount: free, color: C_FREE });
       mix = { parts, total: l.capacity };
     }
     return { title, body, mix };

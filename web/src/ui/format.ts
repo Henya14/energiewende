@@ -4,6 +4,7 @@ import * as Config from "../sim/config";
 import type { Sim } from "../sim/sim";
 import { gameDaylight } from "../map/weather";
 import { formatFixed, roundi } from "../sim/gdmath";
+import { L } from "../i18n";
 
 function pad2(n: number): string {
   return n < 10 ? `0${n}` : `${n}`;
@@ -11,14 +12,15 @@ function pad2(n: number): string {
 
 /** "Tag 3 / 7". */
 export function dayText(day: number): string {
-  return `Tag ${Math.min(day, Config.DAYS_TO_WIN)} / ${Config.DAYS_TO_WIN}`;
+  const d = Math.min(day, Config.DAYS_TO_WIN);
+  return L(`Tag ${d} / ${Config.DAYS_TO_WIN}`, `Day ${d} / ${Config.DAYS_TO_WIN}`);
 }
 
 /** "07:15 · Sonnenaufgang": minutes in quarter hours, the phase from the light. */
 export function clockText(hour: number, sun: number): string {
   const light = gameDaylight(hour);
-  let phase = sun <= 0.0 ? "Nacht" : "Tag";
-  if (light > 0.02 && light < 0.98) phase = hour < 12.0 ? "Sonnenaufgang" : "Sonnenuntergang";
+  let phase = sun <= 0.0 ? L("Nacht", "Night") : L("Tag", "Day");
+  if (light > 0.02 && light < 0.98) phase = hour < 12.0 ? L("Sonnenaufgang", "Sunrise") : L("Sonnenuntergang", "Sunset");
   const minutes = Math.floor(Math.floor((hour % 1.0) * 60.0) / 15) * 15;
   return `${pad2(Math.floor(hour))}:${pad2(minutes)} · ${phase}`;
 }

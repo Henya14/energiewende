@@ -3,14 +3,18 @@
 // Vienna basins. Rule "pumped": a Speicher may go into the mountains and holds
 // three times as much there (sim/rules.ts).
 import { Kind, LineSize } from "../config";
+import { L, addPlaceNames } from "../../i18n";
 import type { Country } from "./types";
 
 export const AT: Country = {
   id: "at",
-  name: "Österreich",
+  name: L("Österreich", "Austria"),
   rule: "pumped",
-  ruleTitle: "Pumpspeicher",
-  blurb: "Speicher dürfen in die Berge und fassen dort dreimal so viel. Trassen müssen durch die Täler.",
+  ruleTitle: L("Pumpspeicher", "Pumped storage"),
+  blurb: L(
+    "Speicher dürfen in die Berge und fassen dort dreimal so viel. Trassen müssen durch die Täler.",
+    "Storage may go into the mountains and holds three times as much there. Lines must run through the valleys.",
+  ),
   // Wide and flat: the width sets the scale (Bodensee to Neusiedler See ~616 px).
   proj: { lon0: 9.5, lat0: 49.1, k: 120.0, cosLat: 0.673, originX: 323.5, originY: 230 },
   // Rough outline, clockwise from the Rhine mouth at the Bodensee.
@@ -127,3 +131,21 @@ export const AT: Country = {
   // Mountains and little wind: one Speicher more, one Windpark less.
   balance: { startInventory: { wind: -1, battery: 1 } },
 };
+
+// English names for the German zone, region and place names on the map.
+addPlaceNames({
+  "Ötztaler Alpen": "Ötztal Alps",
+  "Lechtaler Alpen": "Lechtal Alps",
+  "Nordalpen": "Northern Alps",
+  "Niedere Tauern": "Lower Tauern",
+  "Gurktaler Alpen": "Gurktal Alps",
+  "Karawanken": "Karawanks",
+  "Parndorfer Platte": "Parndorf Plateau",
+  "Kärntner Becken": "Carinthian Basin",
+  "Südsteiermark": "South Styria",
+  "Wien": "Vienna",
+  "Obersteiermark": "Upper Styria",
+  "Unterinntal": "Lower Inn Valley",
+  "Rheintal": "Rhine Valley",
+  "Südburgenland": "South Burgenland",
+});

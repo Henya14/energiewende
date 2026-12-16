@@ -35,6 +35,7 @@ import {
 } from "./geometry";
 import { Geometry2D } from "../sim/vec2";
 import * as Rules from "../sim/rules";
+import { L, placeName } from "../i18n";
 
 export const PLATE_H = 18.0;
 export const BADGE_H = 20.0;
@@ -247,11 +248,12 @@ export class LabelLayout {
         // Play-testing: "2.7 / 3.0 GW" on a town looked like a line's load.
         // A short problem badge per kind: towns say what is missing, lines say they are full.
         if (isShort(n)) {
-          rows.push({ text: `fehlt ${formatFixed(n.demand - n.delivered, 1)} GW`, style: "badge" });
+          const gw = formatFixed(n.demand - n.delivered, 1);
+          rows.push({ text: L(`fehlt ${gw} GW`, `missing ${gw} GW`), style: "badge" });
         } else if (detail) {
           rows.push({ text: num, style: "num", col: Config.C_GREEN });
         }
-        rows.push({ text: n.name, style: "plate" });
+        rows.push({ text: placeName(n.name), style: "plate" });
         return rows;
       }
       case K.COAL:
@@ -259,7 +261,7 @@ export class LabelLayout {
       case K.GAS: {
         const rows: Row[] = [];
         if (detail) rows.push({ text: `${formatFixed(n.produced, 1)} / ${formatFixed(n.available, 0)} GW`, style: "num", col: n.kind === K.COAL ? Config.C_COAL : n.kind === K.GAS ? Config.C_GAS : Config.C_NUCLEAR });
-        rows.push({ text: n.name, style: "plate" });
+        rows.push({ text: placeName(n.name), style: "plate" });
         return rows;
       }
       case K.WIND:
@@ -267,8 +269,10 @@ export class LabelLayout {
         // Play-test 2: parks speak only when the mouse is on them or they are selected.
         if (!detail) return [];
         const rows: Row[] = [{ text: `${formatFixed(n.produced, 1)} GW`, style: "num", col: Config.C_GREEN }];
-        if (n.curtailed > 0.1) rows.push({ text: `+${formatFixed(n.curtailed, 1)} abgeregelt`, style: "sub" });
-        else if (n.kind === K.SOLAR && sim.sun() <= 0.0) rows.push({ text: "Nacht", style: "sub" });
+        if (n.curtailed > 0.1) {
+          const gw = formatFixed(n.curtailed, 1);
+          rows.push({ text: L(`+${gw} abgeregelt`, `+${gw} curtailed`), style: "sub" });
+        } else if (n.kind === K.SOLAR && sim.sun() <= 0.0) rows.push({ text: L("Nacht", "Night"), style: "sub" });
         return rows;
       }
       case K.BATTERY:
@@ -276,8 +280,12 @@ export class LabelLayout {
         break;
       case K.IMPORT: {
         const rows: Row[] = [];
-        if (detail) rows.push({ text: `${formatFixed(n.produced, 1)} GW · noch ${formatFixed(n.stored, 0)} GWh`, style: "num", col: Config.C_IMPORT });
-        rows.push({ text: n.name, style: "plate" });
+        if (detail) {
+          const gw = formatFixed(n.produced, 1);
+          const left = formatFixed(n.stored, 0);
+          rows.push({ text: L(`${gw} GW · noch ${left} GWh`, `${gw} GW · ${left} GWh left`), style: "num", col: Config.C_IMPORT });
+        }
+        rows.push({ text: placeName(n.name), style: "plate" });
         return rows;
       }
     }
@@ -329,11 +337,11 @@ export class LabelLayout {
     }
     for (const g of names) out.push(this.placeGroup(v, paths, g, placed, solid));
     if (soon !== null) {
-      const kindText = soon.kind === K.INDUSTRY ? "Industrie" : "Wohnen";
+      const kindText = soon.kind === K.INDUSTRY ? L("Industrie", "Industry") : L("Wohnen", "Residential");
       const g2 = this.group(
         "soon",
         [
-          { text: "Bald: " + soon.name, style: "ghost" },
+          { text: L("Bald: ", "Soon: ") + placeName(soon.name), style: "ghost" },
           { text: `${kindText} ${formatFixed(soon.demand * sim.growth(), 1)} GW · in ${ceili(soon.hours)} h`, style: "ghost_sub" },
         ],
         soon.pos,
@@ -347,7 +355,7 @@ export class LabelLayout {
       for (let i = 0; i < zones.length; i++) {
         const z = zones[i];
         if (z.kind === v.showZoneKind) {
-          const gz = this.group(`z${i}`, [{ text: `${z.name} · ${roundi(z.factor * 100)} %`, style: "zone" }], z.center, z.radius * 0.35, "above");
+          const gz = this.group(`z${i}`, [{ text: `${placeName(z.name)} · ${roundi(z.factor * 100)} %`, style: "zone" }], z.center, z.radius * 0.35, "above");
           gz.optional = true;
           out.push(this.placeGroup(v, paths, gz, placed, solid));
         }
@@ -407,7 +415,8 @@ export class LabelLayout {
     for (const l of lens) total += l;
     // Short lines in dense areas would cover their own nodes.
     if (total < 60.0 && !(full || line.id === v.infoLine)) return null;
-    const text = full ? `Trasse voll · ${formatFixed(line.capacity, 1)} GW` : `${formatFixed(Math.abs(line.flow), 1)} / ${formatFixed(line.capacity, 1)} GW`;
+    const cap = formatFixed(line.capacity, 1);
+    const text = full ? L(`Trasse voll · ${cap} GW`, `Line full · ${cap} GW`) : `${formatFixed(Math.abs(line.flow), 1)} / ${cap} GW`;
     const row: Row = { text, style: full ? "badge" : "num", col: Config.C_INK };
     const size = this.rowSize(row);
     // Spots run along the whole line, and the closest free one wins: first

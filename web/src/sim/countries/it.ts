@@ -3,14 +3,18 @@
 // have the sun and the wind. The Alps close the north, the Apennines run
 // down the spine with passes (Bologna–Florenz, Rom–Pescara, Neapel–Bari).
 import { Kind, LineSize } from "../config";
+import { L, addPlaceNames } from "../../i18n";
 import type { Country } from "./types";
 
 export const IT: Country = {
   id: "it",
-  name: "Italien",
+  name: L("Italien", "Italy"),
   rule: "heatwave",
-  ruleTitle: "Hitzewelle",
-  blurb: "Sonne im Süden, Bedarf im Norden. An zwei heißen Tagen laufen nachmittags alle Klimaanlagen.",
+  ruleTitle: L("Hitzewelle", "Heat wave"),
+  blurb: L(
+    "Sonne im Süden, Bedarf im Norden. An zwei heißen Tagen laufen nachmittags alle Klimaanlagen.",
+    "Sun in the south, demand in the north. On two hot days every air conditioner runs in the afternoon.",
+  ),
   // Italy is tall: the height (Alps to Capo Passero, 10.4°) fills the board.
   proj: { lon0: 6.6, lat0: 47.1, k: 56.0, cosLat: 0.743, originX: 386, originY: 105 },
   // Rough outline, clockwise from Ventimiglia: up the French border, along the
@@ -131,3 +135,25 @@ export const IT: Country = {
   // Sun country: two Solarparks more, two Windparks less.
   balance: { startInventory: { wind: -2, solar: 2 } },
 };
+
+// English names for the German zone, region and place names on the map.
+addPlaceNames({
+  "Alpen": "Alps",
+  "Nördlicher Apennin": "Northern Apennines",
+  "Umbrisch-Märkischer Apennin": "Umbria-Marche Apennines",
+  "Abruzzen": "Abruzzo",
+  "Lukanischer Apennin": "Lucanian Apennines",
+  "Ätna": "Etna",
+  "Westsizilien": "West Sicily",
+  "Sardinien Nord": "North Sardinia",
+  "Apulien": "Apulia",
+  "Sizilien": "Sicily",
+  "Sardinien Süd": "South Sardinia",
+  "Fusina (Venedig)": "Fusina (Venice)",
+  "Mailand": "Milan",
+  "Rom": "Rome",
+  "Florenz": "Florence",
+  "Neapel": "Naples",
+  "Genua": "Genoa",
+  "Tarent": "Taranto",
+});

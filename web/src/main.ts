@@ -23,6 +23,10 @@ import { setupCanvasInput, setupKeys } from "./ui/canvas_input";
 import { demoFrame, startDemo } from "./ui/demo_start";
 import { RenderScheduler } from "./ui/schedule";
 import { installTooltips } from "./ui/tooltip";
+import { lang } from "./i18n";
+
+// The page's language for the browser, screen readers and hyphenation.
+document.documentElement.lang = lang();
 
 /** Upper bound for the canvas size in device pixels (3840 x 2160). */
 const MAX_CANVAS_PIXELS = 3840 * 2160;

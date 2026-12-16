@@ -5,6 +5,7 @@
 import * as Config from "../sim/config";
 import { Kind as K } from "../sim/config";
 import { roundi } from "../sim/gdmath";
+import { L } from "../i18n";
 import type { Sim } from "../sim/sim";
 
 export interface AchievementRow {
@@ -35,7 +36,7 @@ function measure(id: string, sim: Sim): { progress: number; text: string } {
   const today = (goal: number): { progress: number; text: string } => {
     // Counted at the end of the day (sim._endOfDay): show today so far.
     const share = sim.dayGreenShare();
-    return { progress: Math.min(1, share / goal), text: `heute bisher ${roundi(share * 100)} %` };
+    return { progress: Math.min(1, share / goal), text: L(`heute bisher ${roundi(share * 100)} %`, `today so far ${roundi(share * 100)} %`) };
   };
   const day = Math.min(sim.day(), Config.DAYS_TO_WIN);
   switch (id) {

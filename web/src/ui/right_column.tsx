@@ -6,6 +6,7 @@
 import { useEffect, useMemo, useState } from "preact/hooks";
 import type { GameApi, Info, Medal, Toast } from "../game/api";
 import * as Config from "../sim/config";
+import { L } from "../i18n";
 import { BadgeIcon } from "./card_icon";
 import { fitFontSize } from "../game/hud_text";
 import { ACHIEVEMENTS_ROW_TIP, BUTTON_TIP, EMPTY_TEXT, ROW_TIP, type StatsRow, TABS, tabRows } from "../game/stats";
@@ -22,7 +23,7 @@ export function TopButtons({ game, fullscreen }: { game: GameApi; fullscreen: bo
     <div class="topbuttons">
       {fullscreen && (
         <button class="btn" data-tip={TOP_TIPS.fullscreen} onClick={toggleFullscreen}>
-          Vollbild
+          {L("Vollbild", "Fullscreen")}
         </button>
       )}
       <button class="btn" data-tip={TOP_TIPS.feedback} onClick={() => game.showOverlay({ kind: "feedback", back: inGame ? "game" : "start" })}>
@@ -32,12 +33,12 @@ export function TopButtons({ game, fullscreen }: { game: GameApi; fullscreen: bo
         Credits
       </button>
       <button class="btn" data-tip={TOP_TIPS.menu} disabled={!inGame} onClick={() => game.openMenu()}>
-        Menü
+        {L("Menü", "Menu")}
         <UnseenDot n={game.unseenAchievements()} />
       </button>
       {inGame && (
         <button class={game.statsOpen ? "btn on" : "btn"} data-tip={BUTTON_TIP} onClick={() => game.setStatsOpen(!game.statsOpen)}>
-          Statistik
+          {L("Statistik", "Stats")}
         </button>
       )}
     </div>
@@ -143,7 +144,7 @@ function ToastItem({ t }: { t: Toast }) {
 export function UnseenDot({ n }: { n: number }) {
   if (n <= 0) return null;
   return (
-    <span class="unseen-dot" aria-label={`${n} neue Erfolge`}>
+    <span class="unseen-dot" aria-label={L(`${n} neue Erfolge`, n === 1 ? "1 new achievement" : `${n} new achievements`)}>
       {n}
     </span>
   );
@@ -158,7 +159,7 @@ export function MedalBanner({ medal }: { medal: Medal | null }) {
     <div key={medal.key} class={`medal t${medal.tier}`} role="status" aria-live="polite">
       <BadgeIcon icon={medal.icon} tier={medal.tier} size={46} />
       <div class="medal-text">
-        <div class="medal-kicker">Erfolg erreicht · {tier}</div>
+        <div class="medal-kicker">{L("Erfolg erreicht", "Achievement unlocked")} · {tier}</div>
         <div class="medal-title">{medal.title}</div>
         <div class="medal-reward">{medal.reward}</div>
       </div>
