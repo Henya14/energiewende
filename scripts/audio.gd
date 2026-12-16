@@ -18,13 +18,15 @@ const CHORD_SECONDS := 10.0
 const FADE_SECONDS := 4.0
 const PAD_DB := -30.0
 const SFX_DB := {
-	"place": -9.0, "line": -4.0, "demolish": -9.0, "warning": -11.0, "chime": -12.0,
+	# Play-test 2: "the sounds are too aggressive, the background is cozy".
+	# All effects quieter, the cable and the warning the most.
+	"place": -13.0, "line": -12.0, "demolish": -14.0, "warning": -18.0, "chime": -16.0,
 }
 ## A consumer whose blackout ring passes this gets one warning; it is armed
 ## again once the ring is nearly empty.
 const WARN_PRESSURE := 0.35
 const WARN_REARM := 0.1
-const WARN_COOLDOWN := 5.0
+const WARN_COOLDOWN := 12.0
 
 var enabled := true
 ## Set by the first user input; before that nothing plays.
@@ -226,11 +228,13 @@ static func make(sound: String) -> AudioStreamWAV:
 			return _wav(_mix([_knock(0.26, 0.0, 190.0, 1.0), _knock(0.26, 0.07, 230.0, 0.35)]), RATE)
 		"line":
 			# Cable pulled tight: two plucked notes, a fifth apart.
-			return _wav(_mix([_pluck(0.5, 0.0, 330.0, 0.7), _pluck(0.5, 0.08, 495.0, 0.6)]), RATE)
+			# Lower and softer than before (a fourth lower, rounder attack).
+			return _wav(_mix([_pluck(0.6, 0.0, 220.0, 0.7), _pluck(0.6, 0.09, 330.0, 0.5)]), RATE)
 		"demolish":
 			return _wav(_mix([_thud(0.35), _knock(0.35, 0.02, 140.0, 0.5)]), RATE)
 		"warning":
-			return _wav(_mix([_tone(0.6, 0.0, 587.3, 0.18, 0.5), _tone(0.6, 0.2, 440.0, 0.22, 0.5)]), RATE)
+			# A low, slow two-note hint instead of a beep.
+			return _wav(_mix([_tone(0.9, 0.0, 392.0, 0.22, 0.45), _tone(0.9, 0.26, 329.6, 0.3, 0.45)]), RATE)
 		"chime":
 			return _wav(_mix([_bell(1.8, 0.0, 659.3, 0.45), _bell(1.8, 0.13, 784.0, 0.4), _bell(1.8, 0.26, 1046.5, 0.38)]), RATE)
 		"pad":
@@ -278,7 +282,7 @@ static func _knock(len_s: float, at: float, f: float, amp: float) -> PackedFloat
 		v += sin(TAU * f * 2.31 * t) * exp(-t / 0.025) * 0.35
 		v += sin(TAU * f * 5.4 * t) * exp(-t / 0.01) * 0.2
 		lp += (randf_range(-1.0, 1.0) - lp) * 0.35
-		v += lp * exp(-t / 0.004) * 0.6
+		v += lp * exp(-t / 0.004) * 0.25 # less click
 		b[i] = v * amp * 0.8
 	return b
 
@@ -287,8 +291,10 @@ static func _pluck(len_s: float, at: float, f: float, amp: float) -> PackedFloat
 	var b := _buf(len_s)
 	var n := int(RATE / f)
 	var ring := PackedFloat32Array()
+	var lp := 0.0
 	for i in n:
-		ring.append(randf_range(-1.0, 1.0))
+		lp += (randf_range(-1.0, 1.0) - lp) * 0.3 # darker noise: a softer pluck
+		ring.append(lp * 2.0)
 	var start := int(at * RATE)
 	for i in range(start, b.size()):
 		var k := (i - start) % n
@@ -313,10 +319,10 @@ static func _thud(len_s: float) -> PackedFloat32Array:
 static func _tone(len_s: float, at: float, f: float, dur: float, amp: float) -> PackedFloat32Array:
 	var b := _buf(len_s)
 	var start := int(at * RATE)
-	for i in range(start, mini(b.size(), start + int((dur + 0.15) * RATE))):
+	for i in range(start, mini(b.size(), start + int((dur + 0.5) * RATE))):
 		var t := float(i - start) / RATE
-		var env := minf(t / 0.02, 1.0) * (1.0 if t < dur else exp(-(t - dur) / 0.04))
-		b[i] = (sin(TAU * f * t) + 0.15 * sin(TAU * f * 3.0 * t)) * env * amp
+		var env := minf(t / 0.06, 1.0) * (1.0 if t < dur else exp(-(t - dur) / 0.12))
+		b[i] = (sin(TAU * f * t) + 0.05 * sin(TAU * f * 2.0 * t)) * env * amp
 	return b
 
 ## Bell: inharmonic partials, the high ones die first.
@@ -363,4 +369,11 @@ static func _wind() -> PackedFloat32Array:
 	for i in fade:
 		var t := float(i) / fade
 		out[i] = raw[i] * t + raw[n + i] * (1.0 - t)
+	# Random noise could now and then reach full scale and clip: scale the
+	# loudest sample to 0.8 (the level is set by the player volume anyway).
+	var peak := 0.001
+	for v in out:
+		peak = maxf(peak, absf(v))
+	for i in out.size():
+		out[i] *= 0.8 / peak
 	return out

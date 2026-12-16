@@ -29,6 +29,18 @@ const LAYOUT_MIN_FRAMES := 6
 
 var sim
 var time := 0.0
+## The layer being drawn into. Play-test 2 ("hangs about every 10 minutes"):
+## the browser build created ~40 000 GL buffers a second because the whole
+## map (sea, zones, mountains, every line and piece) was rebuilt each frame,
+## until WebGL's object table overflowed ("Invalid array length" in
+## glGenBuffers). The map is now split into layers: still ones redraw only
+## when what they show changes, the per-frame ones use cheap primitives and
+## pictures (no polygons).
+var _c: CanvasItem
+var _layers := {}
+var _net_sig := ""
+var _zone_sig := -2
+var _dot_tex: Texture2D
 var font: Font
 
 # Set by main.gd for previews and highlights.
@@ -97,6 +109,7 @@ var _streak_age := PackedFloat32Array()
 var _streak_life := PackedFloat32Array()
 
 func _ready() -> void:
+	texture_filter = CanvasItem.TEXTURE_FILTER_LINEAR_WITH_MIPMAPS
 	font = Fonts.body(700)
 	_f_plate = Fonts.heading(600, 14)
 	_f_num = Fonts.body(800)
@@ -124,6 +137,7 @@ func _ready() -> void:
 		for i in 3:
 			rings.append(_clip(_circle(z.center, z.radius * (1.0 - i * 0.22), 40)))
 		_zone_polys.append(rings)
+	_make_layers()
 	_rng.seed = 11
 	_streak_pos.resize(STREAKS)
 	_streak_age.resize(STREAKS)
@@ -140,7 +154,7 @@ func _process(delta: float) -> void:
 	for p in pulses:
 		p.t += delta
 	pulses = pulses.filter(func(p): return p.t < 2.4)
-	queue_redraw()
+	_refresh_layers()
 
 func _update_weather(delta: float) -> void:
 	if sim == null:
@@ -264,50 +278,165 @@ func _point_along(path: PackedVector2Array, seg_lens: Array, dist: float) -> Vec
 
 # --- Drawing ------------------------------------------------------------------
 
-func _draw() -> void:
-	_draw_board()
-	if sim == null:
+func _init() -> void:
+	_c = self
+
+## Bottom to top. "pulse" holds the red rims of full lines; it is drawn with
+## the grid but blinks through its opacity, so blinking costs no redraw.
+const LAYERS := ["board", "night", "dusk", "streaks", "pulse", "under", "beads", "over", "anim"]
+
+func _make_layers() -> void:
+	for key in LAYERS:
+		var layer := Node2D.new()
+		layer.name = key.capitalize()
+		add_child(layer)
+		layer.draw.connect(_draw_layer.bind(key, layer))
+		_layers[key] = layer
+
+func _draw_layer(key: String, layer: CanvasItem) -> void:
+	_c = layer
+	match key:
+		"board":
+			_draw_board()
+		"night", "dusk":
+			# White; the colour and strength come from the layer's modulate.
+			_c.draw_colored_polygon(_board_poly, Color.WHITE)
+		"streaks":
+			if sim != null:
+				_draw_streaks()
+		"pulse":
+			if sim != null:
+				_draw_full_rims()
+		"under":
+			if sim != null:
+				for n in sim.nodes.values():
+					_draw_ring(n)
+				_draw_lines()
+		"beads":
+			if sim != null:
+				_ensure_paths()
+				for line in sim.lines.values():
+					_draw_flow_beads(line, drawn_paths[line.id])
+		"over":
+			if sim != null:
+				for n in sim.nodes.values():
+					_draw_node(n)
+				var sig := _signature()
+				if layout_due(sig):
+					_layout = _make_layout()
+					_layout_age = 0.0
+					_layout_frames = 0
+					_layout_sig = sig
+				_draw_layout()
+			_c.draw_polyline(_closed(_board_poly), Color(1, 1, 1, 0.18), 1.0, true)
+		"anim":
+			if sim != null:
+				_draw_animated()
+	_c = self
+
+## Per frame: only the moving layers; the grid when the sim or the
+## selection changed; the board when the zone highlight changed.
+func _refresh_layers() -> void:
+	if _layers.is_empty():
 		return
-	# Night: the board darkens clearly; pieces and labels are drawn after the
-	# tint, so they stay readable. Dawn and dusk get a warm touch.
-	var night := 1.0 - _light
-	if night > 0.01:
-		draw_colored_polygon(_board_poly, Color(Config.C_NIGHT, night * NIGHT_TINT))
-	var dusk := 1.0 - absf(_light * 2.0 - 1.0)
-	if dusk > 0.02:
-		draw_colored_polygon(_board_poly, Color(0.95, 0.55, 0.25, dusk * 0.08))
-	_draw_streaks()
-	# Layers: ring discs and pips, then lines and beads, then the pieces. Lines
-	# run over the rings, so a short line between close neighbours stays visible.
+	var night := 1.0 - _light if sim != null else 0.0
+	_layers.night.modulate = Color(Config.C_NIGHT, night * NIGHT_TINT)
+	var dusk := 1.0 - absf(_light * 2.0 - 1.0) if sim != null else 0.0
+	_layers.dusk.modulate = Color(0.95, 0.55, 0.25, dusk * 0.08 if dusk > 0.02 else 0.0)
+	_layers.pulse.modulate.a = 0.7 + 0.3 * sin(time * 5.0)
+	if show_zone_kind != _zone_sig:
+		_zone_sig = show_zone_kind
+		_layers.board.queue_redraw()
+	var sig := net_signature()
+	# Labels also follow the numbers a few times a second while time runs.
+	if sig != _net_sig:
+		_net_sig = sig
+		_layers.pulse.queue_redraw()
+		_layers.under.queue_redraw()
+		_layers.over.queue_redraw()
+	_layers.streaks.queue_redraw()
+	_layers.beads.queue_redraw()
+	_layers.anim.queue_redraw()
+
+## Everything the grid layers show. Public for tests.
+func net_signature() -> String:
+	if sim == null:
+		return "none"
+	return "%d|%d|%d|%d|%d|%d|%d|%s|%d|%d|%d|%d|%s|%d|%s" % [sim.get_instance_id(), sim.revision, hover_node, hover_line,
+		selected_node, info_line, focus_node, focus_line, show_all_numbers, drag_from, place_kind,
+		show_zone_kind, hover_upgrade, sim.nodes.size(), sim.upcoming().get("name", "")]
+
+## Moving parts, every frame: rotors, smoke, glints, highlights, previews.
+## Only lines without antialiasing and pictures here: both are cheap
+## primitives, while circles, arcs and antialiased lines are polygons that
+## cost GL buffers each frame.
+func _draw_animated() -> void:
 	for n in sim.nodes.values():
-		_draw_ring(n)
-	_draw_lines()
-	for n in sim.nodes.values():
-		_draw_node(n)
+		match n.kind:
+			K.WIND:
+				var r := node_radius(n)
+				var spin: float = _rotor * (0.85 + 0.3 * fposmod(n.id * 0.618, 1.0)) + n.id * 1.3
+				var c: Vector2 = n.pos + Vector2(0, -2)
+				for i in 3:
+					var a: float = spin + i * TAU / 3.0
+					_c.draw_line(c, c + Vector2(cos(a), sin(a)) * r * 0.72, Config.C_BLADE, 2.0)
+				_dot(c, 1.9, Config.C_BLADE)
+			K.COAL:
+				var r2 := node_radius(n)
+				var share: float = clampf(n.produced / n.available, 0.0, 1.0) if n.available > 0.0 else 0.0
+				if share > 0.0:
+					for i in 3:
+						var t := fposmod(time * 0.5 + i / 3.0, 1.0)
+						var sp: Vector2 = n.pos + Vector2(r2 * 0.4 + t * 9.0, -r2 * 1.3 - t * 18.0)
+						_dot(sp, 3.0 + t * 4.0, Color(0.45, 0.42, 0.4, (1.0 - t) * 0.5 * share))
+			K.SOLAR:
+				var sun: float = clampf(sim.sun() * 1.5, 0.0, 1.0)
+				var ph := fposmod(time * 0.3 + n.id * 0.37, 1.0)
+				if sun > 0.05 and ph < 0.3:
+					var rr := node_radius(n) * 1.05
+					var c3: Vector2 = n.pos + Vector2(0, -2)
+					var x := lerpf(-rr * 0.75, rr * 0.75, ph / 0.3)
+					var a3 := sin(PI * ph / 0.3) * 0.8 * sun
+					_c.draw_line(c3 + Vector2(x - rr * 0.22, rr * 0.6), c3 + Vector2(x + rr * 0.22, -rr * 0.6), Color(1, 1, 1, a3), 2.5)
+		if n.id == focus_node:
+			var pulse := 0.5 + 0.5 * sin(time * 6.0)
+			_c.draw_arc(n.pos, node_extent(n) + 6.0 + 3.0 * pulse, 0.0, TAU, 40, Config.C_AMBER, 3.0, true)
+	if focus_line != -1 and drawn_paths.has(focus_line) and sim.lines.has(focus_line):
+		var pulse2 := 0.5 + 0.5 * sin(time * 6.0)
+		var w := W_BIG if sim.lines[focus_line].size == Config.LineSize.BIG else W_SMALL
+		_c.draw_polyline(drawn_paths[focus_line], Color(Config.C_AMBER, 0.2 + 0.25 * pulse2), w + 12.0, true)
 	_draw_upcoming()
-	var sig := _signature()
-	if layout_due(sig):
-		_layout = _make_layout()
-		_layout_age = 0.0
-		_layout_frames = 0
-		_layout_sig = sig
-	_draw_layout()
 	_draw_previews()
 	_draw_pulses()
-	draw_polyline(_closed(_board_poly), Color(1, 1, 1, 0.18), 1.0, true)
+
+## A soft round dot as a picture (no polygon per frame).
+func _dot(p: Vector2, r: float, col: Color) -> void:
+	if _dot_tex == null:
+		_dot_tex = bead_texture_plain()
+	_c.draw_texture_rect(_dot_tex, Rect2(p - Vector2(r, r), Vector2(r, r) * 2.0), false, col)
+
+static func bead_texture_plain() -> ImageTexture:
+	var size := 32
+	var img := Image.create_empty(size, size, true, Image.FORMAT_RGBA8)
+	for y in size:
+		for x in size:
+			var d := Vector2(x + 0.5, y + 0.5).distance_to(Vector2(16, 16))
+			img.set_pixel(x, y, Color(1, 1, 1, clampf(16.0 - d + 0.5, 0.0, 1.0)))
+	img.generate_mipmaps()
+	return ImageTexture.create_from_image(img)
 
 func _draw_board() -> void:
-	draw_style_box(_board_box, Config.BOARD)
+	_c.draw_style_box(_board_box, Config.BOARD)
 	for sea in _seas:
-		draw_colored_polygon(sea, Config.C_SEA)
+		_c.draw_colored_polygon(sea, Config.C_SEA)
 	for i in _zones.size():
 		var z: Dictionary = _zones[i]
 		var strong: bool = show_zone_kind == z.kind
 		var col: Color = Config.C_WIND if z.kind == K.WIND else Config.C_SOLAR
 		for ring in _zone_polys[i]:
 			for poly in ring:
-				draw_colored_polygon(poly, Color(col, 0.16 if strong else 0.07))
-	draw_colored_polygon(_outline, Config.C_LAND)
+				_c.draw_colored_polygon(poly, Color(col, 0.16 if strong else 0.07))
+	_c.draw_colored_polygon(_outline, Config.C_LAND)
 	# Re-tint zones on land (the land polygon covers them).
 	for i in _zones.size():
 		var z: Dictionary = _zones[i]
@@ -317,17 +446,17 @@ func _draw_board() -> void:
 		var col2: Color = Config.C_WIND if z.kind == K.WIND else Config.C_SOLAR
 		for ring in _zone_polys[i]:
 			for poly in ring:
-				draw_colored_polygon(poly, Color(col2, 0.15 if strong2 else 0.06))
+				_c.draw_colored_polygon(poly, Color(col2, 0.15 if strong2 else 0.06))
 	for r in _rivers:
-		draw_polyline(r, Color("a9c7d6"), 2.0, true)
+		_c.draw_polyline(r, Color("a9c7d6"), 2.0, true)
 	for m in _mountains:
 		for poly in m.polys:
-			draw_colored_polygon(poly, Config.C_MOUNTAIN)
+			_c.draw_colored_polygon(poly, Config.C_MOUNTAIN)
 		for dx in [-10.0, 0.0, 10.0]:
 			var base: Vector2 = m.center + Vector2(dx, 3)
 			if Config.BOARD.has_point(base):
-				draw_polyline(PackedVector2Array([base + Vector2(-4, 0), base + Vector2(0, -6), base + Vector2(4, 0)]), Color("b4a993"), 1.5, true)
-	draw_polyline(_closed(_outline), Config.C_BORDER, 2.0, true)
+				_c.draw_polyline(PackedVector2Array([base + Vector2(-4, 0), base + Vector2(0, -6), base + Vector2(4, 0)]), Color("b4a993"), 1.5, true)
+	_c.draw_polyline(_closed(_outline), Config.C_BORDER, 2.0, true)
 
 ## Light streaks drifting with the wind: more and faster when it blows, none
 ## in a calm. Under lines and pieces, so they never hide the game.
@@ -350,7 +479,7 @@ func _draw_streaks() -> void:
 		if fade <= 0.01:
 			continue
 		for k in 3:
-			draw_line(p0 + d * length * k / 3.0, p0 + d * length * (k + 1) / 3.0, Color(col, (0.15 + 0.25 * k) * fade), 1.0 + 0.4 * k, true)
+			_c.draw_line(p0 + d * length * k / 3.0, p0 + d * length * (k + 1) / 3.0, Color(col, (0.15 + 0.25 * k) * fade), 1.0 + 0.4 * k)
 
 # --- Lines and flow ---------------------------------------------------------------
 
@@ -565,36 +694,52 @@ func _draw_lines() -> void:
 	var shadow := Color(0.08, 0.05, 0.03, 0.3)
 	for line in sim.lines.values():
 		var w := W_BIG if line.size == Config.LineSize.BIG else W_SMALL
-		draw_polyline(_shifted(drawn_paths[line.id], Vector2(2, 3)), shadow, w, true)
+		_c.draw_polyline(_shifted(drawn_paths[line.id], Vector2(2, 3)), shadow, w, true)
 	for line in sim.lines.values():
 		var path: PackedVector2Array = drawn_paths[line.id]
 		if line.auto:
 			# Free link inside a park cluster: a short plain cable.
-			draw_polyline(path, Config.C_INK, 5.0, true)
-			draw_polyline(path, Config.C_PLATE, 1.6, true)
+			_c.draw_polyline(path, Config.C_INK, 5.0, true)
+			_c.draw_polyline(path, Config.C_PLATE, 1.6, true)
 			continue
 		var big: bool = line.size == Config.LineSize.BIG
 		var w := W_BIG if big else W_SMALL
 		var full: bool = line.load_ratio() >= FULL_LOAD
-		if line.id == focus_line:
-			var pulse := 0.5 + 0.5 * sin(time * 6.0)
-			draw_polyline(path, Color(Config.C_AMBER, 0.35 + 0.3 * pulse), w + 12.0, true)
 		if line.id == hover_line:
 			var hc := Color(Config.C_GREEN, 0.45) if hover_upgrade else Color(Config.C_DANGER, 0.35)
-			draw_polyline(path, hc if drag_from == -1 else Color(Config.C_INK, 0.2), w + 7.0, true)
+			_c.draw_polyline(path, hc if drag_from == -1 else Color(Config.C_INK, 0.2), w + 7.0, true)
+		# Play-test 2: colour by load (green, amber, red) as a rim around the
+		# cable, and a full line must jump out: a wide pulsing red rim with a
+		# dark edge and a red core, not a thin dashed line under the beads.
+		# The red rims of full lines are on the "pulse" layer (_draw_full_rims).
+		if not full and absf(line.flow) > 0.05:
+			_c.draw_polyline(path, Color(load_color(line.load_ratio()), 0.55), w + 5.0, true)
 		if big:
-			draw_polyline(path, Config.C_CABLE[0], w, true)
-			draw_polyline(_shifted(path, Vector2(-1, -1.6)), Config.C_CABLE[1], 2.0, true)
+			_c.draw_polyline(path, Config.C_DANGER_DARK if full else Config.C_CABLE[0], w, true)
+			_c.draw_polyline(_shifted(path, Vector2(-1, -1.6)), Color("f08a7a") if full else Config.C_CABLE[1], 2.0, true)
 		else:
-			draw_polyline(path, Config.C_STICK[1], w, true)
-			draw_polyline(path, Color("e0705f") if full else Config.C_STICK[0], w - 2.0, true)
-		if full:
-			var pulse := 0.5 + 0.5 * sin(time * 5.0)
-			var col := Color(Config.C_DANGER, 0.55 + 0.45 * pulse)
-			for i in path.size() - 1:
-				draw_dashed_line(path[i], path[i + 1], col, 4.0 if big else 2.5, 3.0, true, true)
+			_c.draw_polyline(path, Config.C_DANGER_DARK if full else Config.C_STICK[1], w, true)
+			_c.draw_polyline(path, Config.C_DANGER if full else Config.C_STICK[0], w - 2.0, true)
+
+## Full lines: a wide red rim with a dark edge. Blinks via the layer's
+## opacity (_refresh_layers), so it is drawn only when the grid changes.
+func _draw_full_rims() -> void:
+	_ensure_paths()
 	for line in sim.lines.values():
-		_draw_flow_beads(line, drawn_paths[line.id])
+		if line.auto or line.load_ratio() < FULL_LOAD:
+			continue
+		var w := W_BIG if line.size == Config.LineSize.BIG else W_SMALL
+		var path: PackedVector2Array = drawn_paths[line.id]
+		_c.draw_polyline(path, Color(Config.C_DANGER_DARK, 0.75), w + 12.0, true)
+		_c.draw_polyline(path, Config.C_DANGER, w + 8.0, true)
+
+## Load colour of a line: green up to half, then amber, red when full.
+static func load_color(ratio: float) -> Color:
+	if ratio < 0.5:
+		return Config.C_GREEN
+	if ratio < 0.8:
+		return Config.C_GREEN.lerp(Config.C_AMBER, (ratio - 0.5) / 0.3)
+	return Config.C_AMBER.lerp(Config.C_DANGER, clampf((ratio - 0.8) / 0.17, 0.0, 1.0))
 
 func _shifted(path: PackedVector2Array, d: Vector2) -> PackedVector2Array:
 	return Transform2D(0.0, d) * path
@@ -639,11 +784,52 @@ func _draw_flow_beads(line, path: PackedVector2Array) -> void:
 		k += 1
 
 ## Glass bead: shadow, body, lighter core and a small highlight.
+## Play-test 2 ("laggt bei 2x mit vielen Städten"): beads were four circles
+## each and took half of the map's drawing time. Now one picture per colour,
+## drawn once (BEAD_SCALE times larger, so it stays sharp when scaled).
+const BEAD_SCALE := 4.0
+const BEAD_R := 4.0 # radius the picture is made for
+const BEAD_PAD := 3.0 # room for the shadow, in bead units
+var _bead_tex := {}
+
 func _bead(p: Vector2, r: float, col: Color) -> void:
-	draw_circle(p + Vector2(1, 1.5), r, Color(0.08, 0.05, 0.03, 0.35))
-	draw_circle(p, r, col)
-	draw_circle(p + Vector2(-r * 0.2, -r * 0.25), r * 0.6, col.lightened(0.25))
-	draw_circle(p + Vector2(-r * 0.35, -r * 0.4), r * 0.3, Color(1, 1, 1, 0.85))
+	var tex: Texture2D = _bead_tex.get(col)
+	if tex == null:
+		tex = bead_texture(col)
+		_bead_tex[col] = tex
+	var k := r / BEAD_R
+	var half := (BEAD_R + BEAD_PAD) * k
+	_c.draw_texture_rect(tex, Rect2(p - Vector2(half, half), Vector2(half, half) * 2.0), false)
+
+## The bead as a picture: the same four circles as before, blended once.
+static func bead_texture(col: Color) -> ImageTexture:
+	var r := BEAD_R * BEAD_SCALE
+	var size := int(ceilf((BEAD_R + BEAD_PAD) * 2.0 * BEAD_SCALE))
+	var c := Vector2(size, size) / 2.0
+	var circles := [
+		[c + Vector2(1, 1.5) * BEAD_SCALE, r, Color(0.08, 0.05, 0.03, 0.35)],
+		[c, r, col],
+		[c + Vector2(-r * 0.2, -r * 0.25), r * 0.6, col.lightened(0.25)],
+		[c + Vector2(-r * 0.35, -r * 0.4), r * 0.3, Color(1, 1, 1, 0.85)],
+	]
+	var img := Image.create_empty(size, size, true, Image.FORMAT_RGBA8)
+	for y in size:
+		for x in size:
+			var px := Vector2(x + 0.5, y + 0.5)
+			var out := Color(0, 0, 0, 0)
+			for ci in circles:
+				var cover := clampf(ci[1] - px.distance_to(ci[0]) + 0.5, 0.0, 1.0)
+				if cover <= 0.0:
+					continue
+				var src: Color = ci[2]
+				var a: float = src.a * cover
+				var oa := a + out.a * (1.0 - a)
+				if oa > 0.0:
+					var rgb := (Vector3(src.r, src.g, src.b) * a + Vector3(out.r, out.g, out.b) * out.a * (1.0 - a)) / oa
+					out = Color(rgb.x, rgb.y, rgb.z, oa)
+			img.set_pixel(x, y, out)
+	img.generate_mipmaps()
+	return ImageTexture.create_from_image(img)
 
 # --- Pieces ------------------------------------------------------------------------
 
@@ -678,26 +864,23 @@ func _shape(kind: String, r: float) -> PackedVector2Array:
 ## Wooden piece: soft shadow, stacked side for depth, then the top face.
 func _piece(kind: String, p: Vector2, r: float, top: Color, side: Color, depth := 4) -> void:
 	var shape := _shape(kind, r)
-	draw_colored_polygon(Transform2D(0.0, Vector2(1.08, 1.08), 0.0, p + Vector2(3, 5 + depth)) * shape, Color(0.08, 0.05, 0.03, 0.12))
-	draw_colored_polygon(Transform2D(0.0, p + Vector2(2, 3 + depth)) * shape, Color(0.08, 0.05, 0.03, 0.22))
+	_c.draw_colored_polygon(Transform2D(0.0, Vector2(1.08, 1.08), 0.0, p + Vector2(3, 5 + depth)) * shape, Color(0.08, 0.05, 0.03, 0.12))
+	_c.draw_colored_polygon(Transform2D(0.0, p + Vector2(2, 3 + depth)) * shape, Color(0.08, 0.05, 0.03, 0.22))
 	for k in range(depth, 0, -1):
-		draw_colored_polygon(Transform2D(0.0, p + Vector2(0, k)) * shape, side)
-	draw_colored_polygon(Transform2D(0.0, p) * shape, top)
-	draw_polyline(_closed(Transform2D(0.0, Vector2(0.9, 0.9), 0.0, p) * shape), Color(1, 1, 1, 0.22), 1.0, true)
+		_c.draw_colored_polygon(Transform2D(0.0, p + Vector2(0, k)) * shape, side)
+	_c.draw_colored_polygon(Transform2D(0.0, p) * shape, top)
+	_c.draw_polyline(_closed(Transform2D(0.0, Vector2(0.9, 0.9), 0.0, p) * shape), Color(1, 1, 1, 0.22), 1.0, true)
 
 ## Under the lines: hover highlight, curtailment ring, supply pips, timer.
 func _draw_ring(n) -> void:
 	var p: Vector2 = n.pos
 	var r := node_radius(n)
 	if n.id == selected_node or n.id == hover_node:
-		draw_circle(p, node_extent(n) + 4.0, Color(Config.C_INK, 0.1))
-	if n.id == focus_node:
-		var pulse := 0.5 + 0.5 * sin(time * 6.0)
-		draw_arc(p, node_extent(n) + 6.0 + 3.0 * pulse, 0.0, TAU, 40, Config.C_AMBER, 3.0, true)
+		_c.draw_circle(p, node_extent(n) + 4.0, Color(Config.C_INK, 0.1))
 	if n.curtailed > 0.2 and n.curtailed > n.available * 0.2:
 		for i in 8:
-			var a0 := i * TAU / 8.0 + time * 0.4
-			draw_arc(p, r + 8, a0, a0 + TAU / 16.0, 4, Color(Config.C_INK_SOFT, 0.75), 2.0, true)
+			var a0 := i * TAU / 8.0
+			_c.draw_arc(p, r + 8, a0, a0 + TAU / 16.0, 4, Color(Config.C_INK_SOFT, 0.75), 2.0, true)
 	if n.is_consumer():
 		_pips(n, n.served_ratio(), false)
 		_timer(n)
@@ -712,69 +895,63 @@ func _draw_node(n) -> void:
 	match n.kind:
 		K.INDUSTRY:
 			_piece("square", p + Vector2(0, -2), r * 0.82, col[0], col[1])
-			draw_colored_polygon(Transform2D(0.0, p + Vector2(0, -2)) * _shape("factory", r * 0.5), Config.C_STAMP)
+			_c.draw_colored_polygon(Transform2D(0.0, p + Vector2(0, -2)) * _shape("factory", r * 0.5), Config.C_STAMP)
 		K.HOUSING:
 			_piece("disc", p + Vector2(0, -2), r * 0.95, col[0], col[1])
-			draw_colored_polygon(Transform2D(0.0, p + Vector2(0, -2.5)) * _shape("house", r * 0.5), Config.C_STAMP)
+			_c.draw_colored_polygon(Transform2D(0.0, p + Vector2(0, -2.5)) * _shape("house", r * 0.5), Config.C_STAMP)
 			if n.rooftop_pv > 0.0:
-				draw_rect(Rect2(p + Vector2(-r * 0.32, -r * 0.2), Vector2(r * 0.64, r * 0.18)), Config.PIECE[K.SOLAR][0])
+				_c.draw_rect(Rect2(p + Vector2(-r * 0.32, -r * 0.2), Vector2(r * 0.64, r * 0.18)), Config.PIECE[K.SOLAR][0])
 		K.COAL:
-			var share: float = clampf(n.produced / n.available, 0.0, 1.0) if n.available > 0.0 else 0.0
 			_piece("oct", p + Vector2(0, -3), r, col[0], col[1], 5)
 			var s := r * 0.5
 			var c := p + Vector2(0, -3)
-			draw_rect(Rect2(c + Vector2(-s, -s * 0.1), Vector2(s * 1.3, s * 0.9)), Color("a98d72"))
-			draw_rect(Rect2(c + Vector2(s * 0.45, -s), Vector2(s * 0.45, s * 1.8)), Color("a98d72"))
-			for i in 3:
-				var t := fposmod(time * 0.5 + i / 3.0, 1.0)
-				var sp := p + Vector2(r * 0.4 + t * 9.0, -r * 1.3 - t * 18.0)
-				draw_circle(sp, 3.0 + t * 4.0, Color(0.45, 0.42, 0.4, (1.0 - t) * 0.5 * share))
+			_c.draw_rect(Rect2(c + Vector2(-s, -s * 0.1), Vector2(s * 1.3, s * 0.9)), Color("a98d72"))
+			_c.draw_rect(Rect2(c + Vector2(s * 0.45, -s), Vector2(s * 0.45, s * 1.8)), Color("a98d72"))
+			# Smoke: _draw_animated.
 		K.WIND:
 			_piece("disc", p + Vector2(0, -2), r, col[0], col[1])
-			# Rotors turn with the wind (still in a calm); parks are a bit out of step.
-			var spin: float = _rotor * (0.85 + 0.3 * fposmod(n.id * 0.618, 1.0)) + n.id * 1.3
-			var c := p + Vector2(0, -2)
-			for i in 3:
-				var a: float = spin + i * TAU / 3.0
-				draw_line(c, c + Vector2(cos(a), sin(a)) * r * 0.72, Config.C_BLADE, 2.0, true)
-			draw_circle(c, 1.9, Config.C_BLADE)
+			# Rotors turn with the wind (still in a calm): _draw_animated.
 		K.SOLAR:
 			# Sunshine: a warm glow and a glint now and then. Night: a dull panel.
 			var sun: float = clampf(sim.sun() * 1.5, 0.0, 1.0)
 			var c := p + Vector2(0, -2)
 			var rr := r * 1.05
 			if sun > 0.01:
-				draw_circle(c, rr * 2.0, Color(1.0, 0.8, 0.3, 0.09 * sun))
-				draw_circle(c, rr * 1.5, Color(1.0, 0.84, 0.4, 0.15 * sun))
+				_c.draw_circle(c, rr * 2.0, Color(1.0, 0.8, 0.3, 0.09 * sun))
+				_c.draw_circle(c, rr * 1.5, Color(1.0, 0.84, 0.4, 0.15 * sun))
 			_piece("tile", c, rr, col[0].darkened(0.3).lerp(Color("3d68b0"), sun), col[1], 3)
 			var grid := Color(1, 1, 1, 0.15 + 0.45 * sun)
-			draw_line(c + Vector2(-rr * 0.35, -rr * 0.7), c + Vector2(-rr * 0.35, rr * 0.7), grid, 1.0)
-			draw_line(c + Vector2(rr * 0.35, -rr * 0.7), c + Vector2(rr * 0.35, rr * 0.7), grid, 1.0)
-			draw_line(c + Vector2(-rr, 0), c + Vector2(rr, 0), grid, 1.0)
-			var ph := fposmod(time * 0.3 + n.id * 0.37, 1.0)
-			if sun > 0.05 and ph < 0.3:
-				var x := lerpf(-rr * 0.75, rr * 0.75, ph / 0.3)
-				var a := sin(PI * ph / 0.3) * 0.8 * sun
-				draw_line(c + Vector2(x - rr * 0.22, rr * 0.6), c + Vector2(x + rr * 0.22, -rr * 0.6), Color(1, 1, 1, a), 2.5, true)
+			_c.draw_line(c + Vector2(-rr * 0.35, -rr * 0.7), c + Vector2(-rr * 0.35, rr * 0.7), grid, 1.0)
+			_c.draw_line(c + Vector2(rr * 0.35, -rr * 0.7), c + Vector2(rr * 0.35, rr * 0.7), grid, 1.0)
+			_c.draw_line(c + Vector2(-rr, 0), c + Vector2(rr, 0), grid, 1.0)
+			# Glint: _draw_animated.
 		K.BATTERY:
 			var c := p + Vector2(0, -3)
 			_piece("disc", c, r * 0.85, col[0], col[1], 6)
 			var level: float = clampf(n.stored / Config.BATTERY_CAPACITY, 0.0, 1.0)
 			if level > 0.01:
-				draw_arc(c, r * 0.55, -PI / 2, -PI / 2 + TAU * level, 24, Color(1, 1, 1, 0.85), 2.5, true)
-			draw_circle(c, 2.0, Color(1, 1, 1, 0.85))
+				_c.draw_arc(c, r * 0.55, -PI / 2, -PI / 2 + TAU * level, 24, Color(1, 1, 1, 0.85), 2.5, true)
+			_c.draw_circle(c, 2.0, Color(1, 1, 1, 0.85))
+		K.IMPORT:
+			# A border post: a teal disc with an arrow pointing inland.
+			var c := p + Vector2(0, -2)
+			_piece("disc", c, r, col[0], col[1])
+			var dir: Vector2 = (Vector2(640, 380) - p).normalized()
+			var tip := c + dir * r * 0.55
+			_c.draw_line(c - dir * r * 0.55, tip, Config.C_STAMP, 2.5, true)
+			_c.draw_colored_polygon(PackedVector2Array([tip + dir * 2.0, tip - dir * 5.0 + dir.orthogonal() * 4.0, tip - dir * 5.0 - dir.orthogonal() * 4.0]), Config.C_STAMP)
 		K.HUB:
-			draw_arc(p + Vector2(1, 3), 5.5, 0, TAU, 20, Color(0.08, 0.05, 0.03, 0.3), 4.0, true)
-			draw_arc(p, 5.5, 0, TAU, 20, col[1], 4.0, true)
-			draw_arc(p + Vector2(0, -1), 5.5, 0, TAU, 20, col[0], 2.2, true)
+			_c.draw_arc(p + Vector2(1, 3), 5.5, 0, TAU, 20, Color(0.08, 0.05, 0.03, 0.3), 4.0, true)
+			_c.draw_arc(p, 5.5, 0, TAU, 20, col[1], 4.0, true)
+			_c.draw_arc(p + Vector2(0, -1), 5.5, 0, TAU, 20, col[0], 2.2, true)
 
 ## Supply as a printed ring of pips: lit = share delivered (or plant output).
 func _pips(n, share: float, coal: bool) -> void:
 	var p: Vector2 = n.pos + Vector2(0, 2)
 	var R := ring_radius(n)
 	var ok: bool = coal or share >= Config.SERVED_RATIO
-	draw_circle(p, halo_radius(n), Color(Config.C_LAND, 0.92))
-	draw_arc(p, halo_radius(n), 0, TAU, 40, Color(0.48, 0.35, 0.23, 0.3), 1.0, true)
+	_c.draw_circle(p, halo_radius(n), Color(Config.C_LAND, 0.92))
+	_c.draw_arc(p, halo_radius(n), 0, TAU, 40, Color(0.48, 0.35, 0.23, 0.3), 1.0, true)
 	var count := 12 if coal else 14
 	var lit := roundi(share * count)
 	var on: Color = Config.C_COAL if coal else (Config.C_GREEN if ok else Config.C_AMBER)
@@ -784,10 +961,10 @@ func _pips(n, share: float, coal: bool) -> void:
 		var a := -PI / 2 + (k + 0.5) / count * TAU
 		var q := p + Vector2(cos(a), sin(a)) * R
 		if k < lit:
-			draw_circle(q, pr, on)
+			_c.draw_circle(q, pr, on)
 		else:
-			draw_circle(q, pr, Config.C_LAND)
-			draw_arc(q, pr - 0.4, 0, TAU, 10, off, 1.3, true)
+			_c.draw_circle(q, pr, Config.C_LAND)
+			_c.draw_arc(q, pr - 0.4, 0, TAU, 10, off, 1.3, true)
 
 ## Blackout timer: red arc that fills while the area is short, with a cube.
 func _timer(n) -> void:
@@ -796,8 +973,7 @@ func _timer(n) -> void:
 	var p: Vector2 = n.pos + Vector2(0, 2)
 	var R := ring_radius(n) + 8.0
 	var a1: float = -PI / 2 + TAU * n.pressure
-	var blink := 0.8 + 0.2 * sin(time * 6.0)
-	draw_arc(p, R, -PI / 2, a1, 40, Color(Config.C_DANGER, blink), 3.0, true)
+	_c.draw_arc(p, R, -PI / 2, a1, 40, Config.C_DANGER, 3.0, true)
 	var c := p + Vector2(cos(a1), sin(a1)) * R + Vector2(0, -2)
 	_piece("square", c, 3.5, Color("d9473a"), Config.C_DANGER_DARK, 2)
 
@@ -809,7 +985,7 @@ func _draw_upcoming() -> void:
 	var pulse := 0.5 + 0.5 * sin(time * 3.0)
 	for i in 12:
 		var a0 := i * TAU / 12.0 + time * 0.3
-		draw_arc(p, 14, a0, a0 + TAU / 24.0, 4, Color(Config.C_INK, 0.4 + 0.35 * pulse), 2.0, true)
+		_c.draw_arc(p, 14, a0, a0 + TAU / 24.0, 4, Color(Config.C_INK, 0.4 + 0.35 * pulse), 2.0, true)
 
 # --- Labels: placed as rectangles that never overlap ------------------------------------
 # Every label, badge and tag is a rectangle. Problem badges are placed first,
@@ -823,11 +999,11 @@ func layout_due(sig: String) -> bool:
 	return sig != _layout_sig or (_layout_age >= LAYOUT_EVERY and _layout_frames >= LAYOUT_MIN_FRAMES)
 
 func _signature() -> String:
-	return "%d|%d|%d|%d|%s|%s|%d" % [sim.nodes.size(), sim.lines.size(), hover_node, info_line, show_all_numbers, sim.upcoming().get("name", ""), show_zone_kind]
+	return "%d|%d|%d|%d|%d|%d|%s|%s|%d" % [sim.nodes.size(), sim.lines.size(), hover_node, selected_node, info_line, hover_line, show_all_numbers, sim.upcoming().get("name", ""), show_zone_kind]
 
 ## Rows for one node: { text, style } with style badge | plate | num | sub | ghost | ghost_sub.
 func _node_rows(n) -> Array:
-	var detail: bool = show_all_numbers or n.id == hover_node
+	var detail: bool = show_all_numbers or n.id == hover_node or n.id == selected_node
 	match n.kind:
 		K.INDUSTRY, K.HOUSING:
 			var rows := []
@@ -848,7 +1024,12 @@ func _node_rows(n) -> Array:
 			rows2.append({ "text": n.name, "style": "plate" })
 			return rows2
 		K.WIND, K.SOLAR:
-			if not (detail or n.curtailed > 0.1):
+			# Play-test 2: "too many tooltips, the screen is overloaded" - every
+			# park said it had too much power. Parks now speak only when the
+			# mouse is on them or they are selected; the statistics window
+			# (tab Abgeregelt) lists the curtailed ones. Towns and full lines
+			# still show their problems.
+			if not detail:
 				return []
 			var rows3 := [{ "text": "%.1f GW" % n.produced, "style": "num", "col": Config.C_GREEN }]
 			if n.curtailed > 0.1:
@@ -859,6 +1040,12 @@ func _node_rows(n) -> Array:
 		K.BATTERY:
 			if detail:
 				return [{ "text": "%.0f / %.0f GWh" % [n.stored, Config.BATTERY_CAPACITY], "style": "num", "col": Config.C_STORAGE }]
+		K.IMPORT:
+			var rows4 := []
+			if detail:
+				rows4.append({ "text": "%.1f GW · noch %.0f GWh" % [n.produced, n.stored], "style": "num", "col": Config.C_IMPORT })
+			rows4.append({ "text": n.name, "style": "plate" })
+			return rows4
 	return []
 
 func _row_font(style: String) -> Font:
@@ -999,7 +1186,11 @@ func _place_group(g: Dictionary, placed: Array, solid: Array) -> Dictionary:
 
 func _line_tag(line, placed: Array, solid: Array) -> Dictionary:
 	var full: bool = line.load_ratio() >= FULL_LOAD
-	if not (show_all_numbers or full or line.id == info_line):
+	# Play-test 2: "too many things on the screen" - six "Trasse voll" badges
+	# with leader lines covered the map. A full line already pulses red; its
+	# badge now appears only when the line is selected or under the mouse
+	# (or with "Zahlen zeigen"). The statistics window lists the full ones.
+	if not (show_all_numbers or line.id == info_line or line.id == hover_line):
 		return {}
 	var path: PackedVector2Array = drawn_paths.get(line.id, line.path)
 	var seg_lens := _seg_lens(path)
@@ -1127,16 +1318,16 @@ func _draw_layout() -> void:
 			# the line itself, so it is clear which of several lines is meant.
 			var edge := Vector2(clampf(anchor.x, rc.position.x + 6, rc.end.x - 6), clampf(anchor.y, rc.position.y + 4, rc.end.y - 4))
 			var col := Config.C_DANGER if g.rows[0].style == "badge" else Config.C_INK_SOFT
-			draw_line(edge, anchor, col, 2.0, true)
-			draw_circle(anchor, 4.0, col)
-			draw_circle(anchor, 1.8, Config.C_STAMP)
+			_c.draw_line(edge, anchor, col, 2.0, true)
+			_c.draw_circle(anchor, 4.0, col)
+			_c.draw_circle(anchor, 1.8, Config.C_STAMP)
 		elif g.has("center") and not g.key.begins_with("z"):
 			# Label pushed away from its piece: a thin leader shows what it belongs to.
 			var c: Vector2 = g.center
 			var near := Vector2(clampf(c.x, rc.position.x, rc.end.x), clampf(c.y, rc.position.y, rc.end.y))
 			if near.distance_to(c) > g.r + 16.0:
 				var from: Vector2 = c + (near - c).normalized() * (g.r - 2.0)
-				draw_line(from, near, Color(Config.C_INK_SOFT, 0.7), 1.0, true)
+				_c.draw_line(from, near, Color(Config.C_INK_SOFT, 0.7), 1.0, true)
 		var y := rc.position.y
 		var side: String = g.side
 		for k in g.rows.size():
@@ -1187,31 +1378,31 @@ func _draw_row(row: Dictionary, rc: Rect2) -> void:
 	var text_col := Config.C_INK
 	match style:
 		"badge":
-			draw_style_box(_box("badge_side"), Rect2(rc.position + Vector2(0, 2), rc.size - Vector2(0, 2)))
-			draw_style_box(_box("badge"), Rect2(rc.position, rc.size - Vector2(0, 2)))
-			draw_string(f, Vector2(rc.position.x + 8, rc.position.y + (rc.size.y - 2) / 2 + 4.6), row.text, HORIZONTAL_ALIGNMENT_LEFT, -1, fs, Color("fff6ea"))
+			_c.draw_style_box(_box("badge_side"), Rect2(rc.position + Vector2(0, 2), rc.size - Vector2(0, 2)))
+			_c.draw_style_box(_box("badge"), Rect2(rc.position, rc.size - Vector2(0, 2)))
+			_c.draw_string(f, Vector2(rc.position.x + 8, rc.position.y + (rc.size.y - 2) / 2 + 4.6), row.text, HORIZONTAL_ALIGNMENT_LEFT, -1, fs, Color("fff6ea"))
 			return
 		"ghost", "ghost_sub":
-			draw_style_box(_box("ghost"), rc)
+			_c.draw_style_box(_box("ghost"), rc)
 			var dash := Color(0.48, 0.35, 0.23, 0.8)
 			var c := [rc.position, Vector2(rc.end.x, rc.position.y), rc.end, Vector2(rc.position.x, rc.end.y)]
 			for i in 4:
-				draw_dashed_line(c[i], c[(i + 1) % 4], dash, 1.0, 3.0)
+				_c.draw_dashed_line(c[i], c[(i + 1) % 4], dash, 1.0, 3.0)
 			text_col = Config.C_INK if style == "ghost" else Config.C_INK_SOFT
 		"zone":
 			var zp := Vector2(rc.position.x + 3, rc.position.y + 11)
-			draw_string_outline(f, zp, row.text, HORIZONTAL_ALIGNMENT_LEFT, -1, fs, 4, Color(Config.C_LAND, 0.9))
-			draw_string(f, zp, row.text, HORIZONTAL_ALIGNMENT_LEFT, -1, fs, Config.C_INK_SOFT)
+			_c.draw_string_outline(f, zp, row.text, HORIZONTAL_ALIGNMENT_LEFT, -1, fs, 4, Color(Config.C_LAND, 0.9))
+			_c.draw_string(f, zp, row.text, HORIZONTAL_ALIGNMENT_LEFT, -1, fs, Config.C_INK_SOFT)
 			return
 		"sub":
-			draw_style_box(_box("plate"), rc)
+			_c.draw_style_box(_box("plate"), rc)
 			text_col = Config.C_INK_SOFT
 		"num":
-			draw_style_box(_box("plate"), rc)
+			_c.draw_style_box(_box("plate"), rc)
 			text_col = row.get("col", Config.C_INK)
 		_:
-			draw_style_box(_box("plate"), rc)
-	draw_string(f, Vector2(rc.position.x + 7, rc.position.y + rc.size.y / 2 + 4.4), row.text, HORIZONTAL_ALIGNMENT_LEFT, -1, fs, text_col)
+			_c.draw_style_box(_box("plate"), rc)
+	_c.draw_string(f, Vector2(rc.position.x + 7, rc.position.y + rc.size.y / 2 + 4.4), row.text, HORIZONTAL_ALIGNMENT_LEFT, -1, fs, text_col)
 
 # --- Build previews ----------------------------------------------------------------
 
@@ -1221,15 +1412,15 @@ func _draw_previews() -> void:
 		if drag_preview.get("reason", "") == "Ziel wählen":
 			path = Geo.route(sim.nodes[drag_from].pos, drag_pos).path
 		var ok: bool = drag_preview.get("ok", false)
-		draw_polyline(path, Color(Config.C_STICK[1], 0.8) if ok else Color(Config.C_DANGER, 0.6), 6.0, true)
+		_c.draw_polyline(path, Color(Config.C_STICK[1], 0.8) if ok else Color(Config.C_DANGER, 0.6), 6.0, true)
 		_draw_tag(drag_pos + Vector2(14, -10), _line_preview_text(drag_preview), ok)
 	if place_kind != -1 and not place_preview.is_empty():
 		var ok2: bool = place_preview.get("ok", false)
 		var at: Vector2 = place_preview.get("pos", place_pos)
-		draw_circle(at, 12, Color(Config.C_INK if ok2 else Config.C_DANGER, 0.25))
+		_c.draw_circle(at, 12, Color(Config.C_INK if ok2 else Config.C_DANGER, 0.25))
 		if ok2:
 			for id in sim.auto_link_partners(place_kind, at):
-				draw_dashed_line(at, sim.nodes[id].pos, Config.C_INK_SOFT, 2.0, 4.0, true, true)
+				_c.draw_dashed_line(at, sim.nodes[id].pos, Config.C_INK_SOFT, 2.0, 4.0, true, true)
 		var text2: String
 		if place_kind == K.WIND or place_kind == K.SOLAR:
 			text2 = "Ertrag %d %%" % roundi(place_preview.get("factor", 1.0) * 100)
@@ -1276,23 +1467,26 @@ func _draw_pulses() -> void:
 		var t: float = p.t / 2.4
 		for i in 2:
 			var tt := fposmod(t * 2.0 + i * 0.5, 1.0)
-			draw_arc(p.pos, 10 + tt * 40, 0, TAU, 40, Color(Config.C_INK, (1.0 - tt) * 0.5 * (1.0 - t)), 2.0, true)
+			_c.draw_arc(p.pos, 10 + tt * 40, 0, TAU, 40, Color(Config.C_INK, (1.0 - tt) * 0.5 * (1.0 - t)), 2.0, true)
 
 # --- Hit tests -------------------------------------------------------------------
+
+## Extra reach for a finger (phones and tablets): set by main on touch screens.
+var touch_pad := 0.0
 
 func node_at(pos: Vector2) -> int:
 	var best := -1
 	var best_d := INF
 	for n in sim.nodes.values():
 		var d: float = n.pos.distance_to(pos)
-		if d <= node_radius(n) + 7.0 and d < best_d:
+		if d <= node_radius(n) + 7.0 + touch_pad and d < best_d:
 			best_d = d
 			best = n.id
 	return best
 
 func line_at(pos: Vector2) -> int:
 	var best := -1
-	var best_d := 7.0
+	var best_d := 7.0 + touch_pad
 	for id in drawn_paths:
 		var path: PackedVector2Array = drawn_paths[id]
 		for i in path.size() - 1:

@@ -4,7 +4,7 @@ extends RefCounted
 
 enum Mode { TOKENS, MONEY }
 
-enum Kind { INDUSTRY, HOUSING, COAL, WIND, SOLAR, BATTERY, HUB }
+enum Kind { INDUSTRY, HOUSING, COAL, WIND, SOLAR, BATTERY, HUB, IMPORT }
 
 enum LineSize { SMALL, BIG }
 
@@ -16,6 +16,7 @@ const KIND_NAMES := {
 	Kind.SOLAR: "Solarpark",
 	Kind.BATTERY: "Speicher",
 	Kind.HUB: "Umspannwerk",
+	Kind.IMPORT: "Import",
 }
 
 # --- Time ---------------------------------------------------------------
@@ -33,7 +34,10 @@ const TICK_HOURS := 1.0 / 16.0
 
 # --- Consumers ----------------------------------------------------------
 ## Hours of total outage until a consumer causes a blackout (game over).
-const FAIL_HOURS := 8.0
+## Play-test 2: 8 h felt like "you never lose". Shortened to 6 h now that the
+## night has help (40 GWh storage, imports); the bot loses about half a day
+## earlier with it, not right after day 3.
+const FAIL_HOURS := 6.0
 ## Hours of full supply to recover a full pressure ring.
 const RECOVER_HOURS := 10.0
 ## A consumer counts as served above this ratio.
@@ -61,7 +65,13 @@ const RATED := {
 	Kind.WIND: 5.0,
 	Kind.SOLAR: 5.0,
 	Kind.BATTERY: 4.0, # charge/discharge power
+	Kind.IMPORT: 2.5,
 }
+## Play-test 2: "import over lines to the neighbours, at night we are lost".
+## Two fixed border points deliver green power (Scandinavian wind and water,
+## Alpine hydro) day and night, but only this much per day each, so they
+## help through a night without replacing your own parks. Refilled at midnight.
+const IMPORT_DAY_GWH := 15.0
 ## A coal plant the player builds: smaller than the old ones on the map.
 const NEW_COAL_RATED := 4.0
 ## Play-test 2 and the bot: at night the game was lost because 18 GWh could
@@ -91,6 +101,11 @@ const MAX_PARALLEL := 3
 const ZONE_SLOTS := 4
 ## Parks closer than this (about 55 km) connect by themselves.
 const AUTO_LINK_PX := 40.0
+## Play-test 2: the Umspannwerk had no value of its own (a town works as a
+## junction too). Now it distributes for free: it links itself to towns and
+## industry within this distance, also to areas that appear there later,
+## and parks next to it (AUTO_LINK_PX) join it like a park cluster.
+const HUB_LINK_PX := 60.0
 ## An Umspannwerk or Speicher placed this close to a line is put into it.
 const SPLIT_SNAP_PX := 8.0
 ## Routes keep this distance from places other than their two ends, so a
@@ -153,6 +168,11 @@ enum EcoTier { LOW, NORMAL, HIGH }
 ## Upgrades offered per tier. HIGH also doubles the supply pick.
 const ECO_CHOICES := [2, 3, 4]
 
+## Play-test 2: "no pressure to shut coal down" (44 % coal, three coal plants
+## built). The evening result now also looks at CO₂: a day that burns more
+## than its share of the week's budget (budget / 7) drops one step.
+const ECO_CO2_DAY_LIMIT := 1.0
+
 # --- Erfolge -----------------------------------------------------------------
 ## Each one unlocks once per game and gives its reward right away.
 const ECO_DAY_SHARE := 0.5
@@ -191,6 +211,7 @@ const C_DANGER_DARK := Color("8a2219")
 const C_AMBER := Color("e08a1e")
 const C_WIND := Color("2d9cb3")
 const C_SOLAR := Color("f0a32a")
+const C_IMPORT := Color("4f9a8a")
 const C_NIGHT := Color(0.09, 0.12, 0.25)
 
 # Pieces: [top, side]
@@ -202,6 +223,7 @@ const PIECE := {
 	Kind.SOLAR: [Color("2e4a78"), Color("1a2b47")],
 	Kind.BATTERY: [Color("7a5bb5"), Color("4b3574")],
 	Kind.HUB: [Color("e0bd6a"), Color("b08a35")],
+	Kind.IMPORT: [Color("4f9a8a"), Color("2f6157")],
 }
 const C_STICK := [Color("d9b07a"), Color("9c7244")]
 const C_CABLE := [Color("34363f"), Color("6a6e7c")]

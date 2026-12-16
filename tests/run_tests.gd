@@ -95,6 +95,12 @@ func _initialize() -> void:
 		"test_long_words_shrink_instead_of_breaking",
 		"test_stats_lists_busiest_lines_and_curtailed_parks",
 		"test_new_area_moves_off_a_line",
+		"test_solar_zones_are_buildable",
+		"test_line_colour_follows_load",
+		"test_plants_show_where_their_power_goes",
+		"test_green_split_into_wind_and_sun",
+		"test_hub_distributes_for_free",
+		"test_import_helps_at_night_but_runs_out",
 		"test_buerger_pv_can_be_removed_and_undone",
 		"test_wind_is_calmer_and_has_a_forecast",
 		"test_storage_carries_an_evening",
@@ -1424,6 +1430,13 @@ func test_eco_corridor_sets_the_number_of_choices() -> void:
 	check(Sim.eco_tier_for(0.39) == Config.EcoTier.LOW, "39 % is below")
 	check(Sim.eco_tier_for(0.4) == Config.EcoTier.NORMAL and Sim.eco_tier_for(0.7) == Config.EcoTier.NORMAL, "40 and 70 % are inside")
 	check(Sim.eco_tier_for(0.71) == Config.EcoTier.HIGH, "71 % is above")
+	# Play-test 2: CO₂ counts too. More than a day's share of the budget
+	# costs one step, but never below the lowest.
+	check(Sim.eco_tier_for(0.8, 1.2) == Config.EcoTier.NORMAL, "green but too much CO2: one step down")
+	check(Sim.eco_tier_for(0.5, 1.2) == Config.EcoTier.LOW, "corridor and too much CO2: low")
+	check(Sim.eco_tier_for(0.3, 2.0) == Config.EcoTier.LOW, "never below low")
+	check(Sim.eco_tier_for(0.8, 0.9) == Config.EcoTier.HIGH, "inside the daily CO2 share: no change")
+	check(Hud.eco_summary(3, 0.8, Config.EcoTier.NORMAL, 1.3).contains("Zu viel CO₂"), "the dialog says why")
 	# [finished day, share, upgrades offered, supply doubled, Grüner Tag reached]
 	for c in [[1, 0.1, 3, false, false], [2, 0.3, 2, false, false], [2, 0.55, 3, false, true], [3, 0.8, 4, true, true]]:
 		var s := day_end_sim(c[0], c[1])
@@ -1570,8 +1583,12 @@ func test_new_area_moves_off_a_line() -> void:
 	s.hour_total = s.next_spawn_at - 1.0
 	check(s.upcoming().pos == moved, "the warning ghost shows the moved spot")
 	s.advance(1.5)
-	var n = s.nodes[s._next_id - 1]
-	check(n.name == place.name and n.pos == moved, "the area appears there")
+	var n = null
+	for m in s.nodes.values():
+		if m.name == place.name:
+			n = m
+	check(n != null and n.pos == moved, "the area appears there")
+	check(n != null and s.parallel_count(n.id, h1.id) + s.parallel_count(n.id, h2.id) >= 1, "and the Umspannwerk next to it connects it for free")
 
 func test_buerger_pv_can_be_removed_and_undone() -> void:
 	print("play-test 2: Bürger-PV can be taken off again")
@@ -1608,9 +1625,113 @@ func test_wind_is_calmer_and_has_a_forecast() -> void:
 	check(Hud.wind_forecast(0.6, 0.2).contains("flaut ab"), "a coming calm is named")
 	check(Hud.wind_forecast(0.3, 0.7).contains("frischt auf"), "rising wind is named")
 	check(Hud.wind_forecast(0.5, 0.52).contains("bleibt"), "steady wind")
+	check(Hud.wind_level(0.8)[0] == "stark" and Hud.wind_level(0.5)[0] == "mittel" and Hud.wind_level(0.2)[0] == "schwach", "wind is named in words")
+	check(Hud.wind_level(0.2)[1] != Hud.wind_level(0.8)[1], "weak and strong wind have different colours")
 	near(s.wind(), s.wind_at(s.hour_total), "the forecast uses the same weather", 0.0001)
 
 func test_storage_carries_an_evening() -> void:
 	print("play-test 2: one storage carries 4 GW through a 10 h night")
 	check(Config.BATTERY_CAPACITY / Config.RATED[K.BATTERY] >= 10.0, "full power for at least 10 h")
 	check(Config.DAILY_SUPPLY.any(func(x): return x.give.has("battery")), "storage is a daily supply pick")
+
+func test_solar_zones_are_buildable() -> void:
+	print("play-test 2: zones lie on buildable land, not on mountains or towns")
+	for z in Geo.zones():
+		if z.kind != K.SOLAR: # coast wind zones reach into the sea on purpose
+			continue
+		var bad := 0
+		var n := 0
+		for i in 32:
+			for k in [0.3, 0.65, 1.0]:
+				var p: Vector2 = z.center + Vector2.from_angle(i * TAU / 32) * z.radius * k
+				n += 1
+				if not Geo.is_land(p) or Geo.mountain_at(p) != "":
+					bad += 1
+		check(bad <= n * 0.2, "%s: at most a fifth off land or on mountains (%d of %d)" % [z.name, bad, n])
+		check(Geo.mountain_at(z.center) == "", "%s: centre not on a mountain" % z.name)
+
+func test_line_colour_follows_load() -> void:
+	print("play-test 2: line colour by load")
+	check(WorldView.load_color(0.2) == Config.C_GREEN, "low load is green")
+	var mid := WorldView.load_color(0.8)
+	check(mid.is_equal_approx(Config.C_AMBER), "80 % is amber")
+	check(WorldView.load_color(1.0).is_equal_approx(Config.C_DANGER), "full is red")
+	check(WorldView.load_color(0.9).r > WorldView.load_color(0.6).r - 0.01 and WorldView.load_color(0.9).g < WorldView.load_color(0.6).g, "redder as it fills")
+
+func test_plants_show_where_their_power_goes() -> void:
+	print("play-test 2: a plant shows where its power goes")
+	var s := empty_sim(Config.Mode.TOKENS, 12.0)
+	var sol = add(s, K.SOLAR, 300, 0.0, 1.0)
+	var a = add(s, K.INDUSTRY, 420, 1.0)
+	var b = add(s, K.INDUSTRY, 560, 1.5)
+	s.build_line(sol.id, a.id, BIG)
+	s.build_line(a.id, b.id, BIG)
+	s.solve(0.0)
+	var dest: Array = s.destinations(sol.id)
+	var sum := 0.0
+	for d in dest:
+		sum += d[1]
+	near(sum, sol.produced, "everything the park feeds in arrives somewhere", 0.02)
+	check(dest.size() == 2 and dest[0][0] == b.id, "the bigger customer first, through the town in between")
+	near(dest[0][1], b.delivered_by[0], "the far town gets its green part from this park", 0.02)
+	check(s.destinations(a.id).is_empty(), "a town is no plant")
+
+func test_green_split_into_wind_and_sun() -> void:
+	print("play-test 2: top bar splits Ökostrom into wind and sun")
+	var s := empty_sim(Config.Mode.TOKENS, 12.0)
+	var sol = add(s, K.SOLAR, 300, 0.0, 1.0)
+	var w = add(s, K.WIND, 330, 0.0, 1.0)
+	var ind = add(s, K.INDUSTRY, 420, 20.0)
+	s.build_line(sol.id, ind.id, BIG)
+	s.build_line(w.id, ind.id, BIG)
+	s.solve(0.0)
+	var split: Array = s.green_split()
+	near(split[0] + split[1], s.now_green, "wind and sun add up to Ökostrom", 0.001)
+	near(split[0] / maxf(split[1], 0.001), w.produced / maxf(sol.produced, 0.001), "split like the parks feed in", 0.01)
+
+func test_hub_distributes_for_free() -> void:
+	print("play-test 2: the Umspannwerk links nearby towns and parks for free")
+	var s := empty_sim(Config.Mode.TOKENS, 12.0)
+	var town = add(s, K.INDUSTRY, 400, 2.0)
+	var far = add(s, K.INDUSTRY, 600, 2.0)
+	var tokens_before: int = s.inventory.line_small
+	var h := s.place(K.HUB, Vector2(450, 400))
+	check(h.ok, "hub placed")
+	check(s.parallel_count(h.node_id, town.id) == 1, "the town in reach is linked")
+	check(s.parallel_count(h.node_id, far.id) == 0, "the far town is not")
+	check(s.inventory.line_small == tokens_before, "no line token used")
+	var w := s.place(K.WIND, Vector2(480, 400))
+	check(w.ok and s.parallel_count(w.node_id, h.node_id) == 1, "a park next to the hub joins it")
+	s.solve(0.0)
+	check(town.delivered > 0.1, "the park's power reaches the town through the hub, no line bought")
+	check(s.undo().ok and s.undo().ok, "undo park and hub")
+	check(s.lines.is_empty() and s.inventory.line_small == tokens_before, "undo takes the free links away, nothing left over")
+
+func test_import_helps_at_night_but_runs_out() -> void:
+	print("play-test 2: import from the neighbours")
+	var full := Sim.new()
+	full.start(Config.Mode.TOKENS, 3)
+	check(full.nodes.values().filter(func(n): return n.kind == K.IMPORT).size() == Geo.IMPORTS.size(), "border points exist from the start")
+	for n in full.nodes.values().filter(func(n): return n.kind == K.IMPORT):
+		full.nodes.erase(n.id)
+	var old_save := SaveGame.from_json(SaveGame.to_json(full))
+	check(old_save != null and old_save.nodes.values().filter(func(n): return n.kind == K.IMPORT).size() == Geo.IMPORTS.size(), "an older save gets the border points on load")
+	var s := empty_sim(Config.Mode.TOKENS, 23.0) # night, no sun
+	s.noise.frequency = 0.0
+	var imp = s._new_node(K.IMPORT, Vector2(300, 400), "Import")
+	imp.stored = Config.IMPORT_DAY_GWH
+	var ind = add(s, K.INDUSTRY, 420, 4.0)
+	s.build_line(imp.id, ind.id, BIG)
+	s.solve(0.0)
+	near(imp.produced, Config.RATED[K.IMPORT], "delivers its full power at night")
+	check(s.now_coal == 0.0 and s.now_import > 0.0, "counted as import, no coal")
+	var co2: float = s.co2_used
+	for i in 10:
+		s.solve(1.0)
+	check(s.co2_used == co2, "no CO2 for imported power")
+	near(imp.stored, 0.0, "the day's import is used up after %d h" % int(Config.IMPORT_DAY_GWH / Config.RATED[K.IMPORT] + 1), 0.01)
+	s.solve(0.0)
+	check(imp.produced < 0.01, "then it stops")
+	check(not s.can_remove_node(imp.id), "a border point cannot be torn down")
+	s._end_of_day(1)
+	near(imp.stored, Config.IMPORT_DAY_GWH, "full again after midnight")

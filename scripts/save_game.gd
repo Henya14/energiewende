@@ -51,6 +51,7 @@ static func from_json(text: String) -> Sim:
 		return null
 	s.journal.clear()
 	s.events.clear()
+	s.add_missing_imports() # saves from before the imports existed
 	return s
 
 static func save_game(sim: Sim, path := PATH) -> bool:

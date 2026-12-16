@@ -294,9 +294,24 @@ func test_menu_flow_pauses_saves_and_resumes() -> void:
 	var first := SaveGame.load_game(TEST_PATH)
 	check(first != null and first.mode == Config.Mode.MONEY, "autosave writes the new game")
 	main.sim.advance(3.0)
-	menu.tick(5.0)
-	check(SaveGame.load_game(TEST_PATH).hour_total == first.hour_total, "no autosave before 10 s")
-	menu.tick(5.5)
-	check(SaveGame.load_game(TEST_PATH).hour_total == main.sim.hour_total, "autosave after 10 s")
+	menu.tick(menu.AUTOSAVE_SECONDS * 0.5)
+	check(SaveGame.load_game(TEST_PATH).hour_total == first.hour_total, "no autosave before the interval")
+	menu.tick(menu.AUTOSAVE_SECONDS * 0.6)
+	check(SaveGame.load_game(TEST_PATH).hour_total == main.sim.hour_total, "autosave after the interval")
+	check(menu.AUTOSAVE_SECONDS <= 2.0, "saves every 2 s (play-test 2: a reload after a hang lost too much)")
+	# Play-test 2: "a deleted solar park was still there". Build, delete and
+	# undo are saved in the same frame, not up to 2 s later.
+	main.sim.inventory["solar"] = 1
+	var zone: Dictionary = Geo.zones().filter(func(z): return z.kind == Config.Kind.SOLAR)[0]
+	var built: Dictionary = main.sim.place(Config.Kind.SOLAR, zone.center)
+	check(built.ok, "a solar park is built")
+	menu.tick(0.01)
+	check(SaveGame.load_game(TEST_PATH).nodes.has(built.node_id), "saved at once after building")
+	main.sim.remove_node(built.node_id)
+	menu.tick(0.01)
+	check(not SaveGame.load_game(TEST_PATH).nodes.has(built.node_id), "a reload right after deleting does not bring the park back")
+	main.sim.undo()
+	menu.tick(0.01)
+	check(SaveGame.load_game(TEST_PATH).nodes.has(built.node_id), "undo is saved at once too")
 	menu.autosave = false
 	main.free()

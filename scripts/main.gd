@@ -23,6 +23,11 @@ var hud
 var menu
 var stats
 var audio
+## A finger is less exact than a mouse: points and lines react this much further out.
+const TOUCH_PAD := 10.0
+var touch := false
+var rotate_hint: Control
+
 ## Index into Config.SPEEDS (0 = pause).
 var speed := 0
 var _speed_before_pause := 2
@@ -43,10 +48,14 @@ var _shot_path := ""
 var _shot_frames := -1
 
 func _ready() -> void:
+	# Phones: the canvas is scaled down to about half, so a finger needs more
+	# reach than a mouse, and portrait leaves the game tiny (rotate hint).
+	touch = DisplayServer.is_touchscreen_available() or "--touch" in OS.get_cmdline_user_args()
 	background = Background.new()
 	add_child(background)
 	world = WorldView.new()
 	add_child(world)
+	world.touch_pad = TOUCH_PAD if touch else 0.0
 	hud = Hud.new()
 	add_child(hud)
 	hud.tool_selected.connect(_on_tool_selected)
@@ -67,6 +76,8 @@ func _ready() -> void:
 	stats.hud = hud
 	stats.world = world
 	add_child(stats)
+	rotate_hint = Hud.RotateHint.new()
+	hud.add_child(rotate_hint)
 	if not _run_scenario_from_args():
 		menu.open_start()
 
@@ -115,6 +126,8 @@ func _reopen_state_overlay() -> void:
 
 func _process(delta: float) -> void:
 	_tick_screenshot()
+	var win := get_window().size
+	rotate_hint.visible = touch and win.y > win.x
 	if sim == null:
 		return
 	menu.tick(delta)
@@ -144,7 +157,7 @@ func _on_state_changed() -> void:
 	_cancel_drag()
 	match sim.state:
 		"upgrade":
-			hud.show_upgrades(sim.upgrade_choices, sim.supply_choices, sim.day() - 1, sim.eco_share, sim.eco_tier)
+			hud.show_upgrades(sim.upgrade_choices, sim.supply_choices, sim.day() - 1, sim.eco_share, sim.eco_tier, sim.eco_co2)
 		"running":
 			hud.close_overlay()
 		"lost", "won":
@@ -379,12 +392,20 @@ func _node_info(n) -> Array:
 		K.BATTERY:
 			var state := "lädt" if n.battery_flow > 0.05 else ("entlädt" if n.battery_flow < -0.05 else "wartet")
 			body = "Füllstand: %.0f / %.0f GWh\n%s mit %.1f GW\n\nLädt nur mit Ökostrom-Überschuss." % [n.stored, Config.BATTERY_CAPACITY, state.capitalize(), absf(n.battery_flow)]
+		K.IMPORT:
+			body = "Ökostrom aus den Nachbarländern (Wind und Wasser). Liefert bis %.1f GW, Tag und Nacht, aber nur %.0f GWh pro Tag. Läuft nach Wind, Sonne und Speicher, vor der Kohle.\n\nGerade: %.1f GW\nHeute noch: %.0f GWh (um Mitternacht wieder voll)\n\nBraucht eine Trasse zu deinem Netz." % [Config.RATED[K.IMPORT], Config.IMPORT_DAY_GWH, n.produced, n.stored]
 		K.HUB:
-			body = "Knotenpunkt: verbindet mehrere Trassen. Nützlich für Umwege um Gebirge."
+			body = "Verteilt kostenlos: Städte in der Nähe und Parks direkt daneben hängen ohne eigene Trasse daran. Auch neue Gebiete, die hier auftauchen.\n\nAußerdem Knotenpunkt für Abzweige und Umwege um Gebirge."
+	if n.kind in [K.WIND, K.SOLAR, K.COAL, K.BATTERY, K.IMPORT]:
+		var dest: Array = sim.destinations(n.id)
+		if not dest.is_empty():
+			body += "\n\nWohin der Strom geht:"
+			for d in dest.slice(0, 5):
+				body += "\n· %s: %.1f GW" % [_where(sim.nodes[d[0]]), d[1]]
 	return [title, body, mix]
 
 ## Names of the power sources, in the order of PowerLine.Source.
-const MIX_NAMES := ["Ökostrom (Wind, Sonne)", "Speicher", "Kohle"]
+const MIX_NAMES := ["Ökostrom (Wind, Sonne, Import)", "Speicher", "Kohle"]
 const MIX_COLORS := [Config.C_GREEN, Config.C_STORAGE, Config.C_COAL]
 
 ## The power mix of a place as parts of its demand (they add up to 100 %).

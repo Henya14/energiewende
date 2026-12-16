@@ -47,6 +47,10 @@ var events: Array = []
 # Current power picture (GW), from the last solve.
 var now_demand := 0.0
 var now_green := 0.0
+var now_import := 0.0
+## Counts flow solves (every tick and every build action). The map view
+## compares it to know when the grid looks different.
+var revision := 0
 var now_storage := 0.0
 var now_coal := 0.0
 var now_unserved := 0.0
@@ -63,9 +67,12 @@ var total_curtailed := 0.0
 # Today's energy (GWh), for the Öko-Korridor. Reset at midnight.
 var day_delivered := 0.0
 var day_green := 0.0
-## Result of the last finished day: Config.EcoTier and its green share.
+var day_co2 := 0.0
+## Result of the last finished day: Config.EcoTier, its green share and its
+## CO₂ as a share of one day's budget (1.0 = exactly the daily share).
 var eco_tier: int = Config.EcoTier.NORMAL
 var eco_share := 0.0
+var eco_co2 := 0.0
 
 var _tick_acc := 0.0
 var _spawn_pos_cache := {}
@@ -94,6 +101,7 @@ func start(p_mode: int, seed_value: int = 1) -> void:
 				tiers[place.tier] = []
 			tiers[place.tier].append(place)
 	spawn_pool = _spawn_order(tiers)
+	add_missing_imports()
 
 	for sl in Geo.START_LINES:
 		var r := route_between(by_name[sl[0]], by_name[sl[1]])
@@ -236,11 +244,24 @@ func _update_power_values() -> void:
 				n.available = Config.RATED[K.SOLAR] * n.site_factor * s * solar_mult
 			K.BATTERY:
 				n.available = minf(Config.RATED[K.BATTERY], n.stored / Config.TICK_HOURS)
+			K.IMPORT:
+				n.available = minf(Config.RATED[K.IMPORT], n.stored / Config.TICK_HOURS)
+
+## The border points of Geo.IMPORTS that are not on the map yet (new game,
+## or a save from before imports existed).
+func add_missing_imports() -> void:
+	for imp in Geo.IMPORTS:
+		if nodes.values().any(func(n): return n.kind == K.IMPORT and n.name == imp.name):
+			continue
+		var m := _new_node(K.IMPORT, Geo.project(imp.lon, imp.lat), imp.name)
+		m.label_side = imp.get("label", "below")
+		m.stored = Config.IMPORT_DAY_GWH # what is left of today's import
 
 ## Distributes power for the current hour. With dt > 0 it also books energy,
 ## money, CO2 and the pressure rings; with dt = 0 it only refreshes the flows
 ## (after a build action).
 func solve(dt: float) -> void:
+	revision += 1 # the map redraws its grid only when this changes
 	_update_power_values()
 	for line in lines.values():
 		line.reset_flow()
@@ -249,6 +270,7 @@ func solve(dt: float) -> void:
 	var green := {}
 	var storage := {}
 	var coal := {}
+	var imports := {}
 	var need := {}
 	var room := {}
 	for n in nodes.values():
@@ -261,15 +283,21 @@ func solve(dt: float) -> void:
 				room[n.id] = minf(Config.RATED[K.BATTERY], (Config.BATTERY_CAPACITY - n.stored) / Config.TICK_HOURS)
 			K.COAL:
 				coal[n.id] = n.available
+			K.IMPORT:
+				if n.available > 0.0:
+					imports[n.id] = n.available
 		if n.is_consumer() and n.demand > 0.0:
 			need[n.id] = n.demand
 
-	# Merit order: renewables first, then storage, then coal.
+	# Merit order: renewables first, then storage, then imports, then coal.
 	# Leftover renewables charge the storage; the rest is curtailed.
 	var room_before := room.duplicate()
 	var storage_before := storage.duplicate()
 	now_green = FlowSolver.push(nodes, lines, green, need, PowerLine.Source.GREEN)
 	now_storage = FlowSolver.push(nodes, lines, storage, need, PowerLine.Source.STORAGE)
+	# Imported power is green (wind and water); it never charges the storage.
+	var imports_before := imports.duplicate()
+	now_import = FlowSolver.push(nodes, lines, imports, need, PowerLine.Source.GREEN)
 	now_coal = FlowSolver.push(nodes, lines, coal, need, PowerLine.Source.COAL)
 	FlowSolver.push(nodes, lines, green, room, PowerLine.Source.GREEN)
 
@@ -293,6 +321,8 @@ func solve(dt: float) -> void:
 		elif coal.has(n.id):
 			n.produced = n.available - coal[n.id]
 			now_coal_reserve += coal[n.id]
+		elif imports_before.has(n.id):
+			n.produced = imports_before[n.id] - imports[n.id]
 		elif n.kind == K.BATTERY:
 			var charged: float = room_before[n.id] - room[n.id]
 			var discharged: float = storage_before[n.id] - storage[n.id]
@@ -305,15 +335,18 @@ func _book(dt: float) -> void:
 	for n in nodes.values():
 		if n.kind == K.BATTERY:
 			n.stored = clampf(n.stored + n.battery_flow * dt, 0.0, Config.BATTERY_CAPACITY)
+		elif n.kind == K.IMPORT:
+			n.stored = maxf(0.0, n.stored - n.produced * dt)
 	var delivered := now_demand - now_unserved
 	total_delivered += delivered * dt
-	total_green += (now_green + now_storage) * dt
+	total_green += (now_green + now_storage + now_import) * dt
 	day_delivered += delivered * dt
-	day_green += (now_green + now_storage) * dt
+	day_green += (now_green + now_storage + now_import) * dt
 	total_coal += now_coal * dt
 	total_unserved += now_unserved * dt
 	total_curtailed += now_curtailed * dt
 	co2_used += now_coal * dt
+	day_co2 += now_coal * dt
 	if mode == Config.Mode.MONEY:
 		money += (delivered * Config.REVENUE_PER_GWH - now_coal * Config.COAL_FUEL_PER_GWH) * dt
 
@@ -342,6 +375,7 @@ func _spawn_next() -> void:
 	spawn_pool.pop_front()
 	var n := _add_place(place)
 	n.pos = pos
+	_auto_link(n) # an Umspannwerk in reach connects the new area for free
 	for key in Config.NEW_AREA_GIFT:
 		inventory[key] = inventory.get(key, 0) + Config.NEW_AREA_GIFT[key]
 	events.append({ "text": "Neu: %s (%s, %.1f GW) · +1 kleine Trasse zum Anschließen" % [n.name, Config.KIND_NAMES[n.kind], n.base_demand * growth()], "pos": n.pos })
@@ -381,6 +415,79 @@ func _spawn_spot_free(p: Vector2) -> bool:
 				return false
 	return true
 
+## Play-test 2: "the plants should see where their power goes, not only the
+## towns where it comes from" ("liefert 5,6 nach Rhein-Ruhr"). The solver
+## only stores flows per line and per source, so the plant's output is
+## followed downstream and split at every node in proportion to what leaves
+## it there (used locally, stored, or sent on along each line): proportional
+## sharing, the usual way to trace power through a grid.
+## Returns [[node id, GW], ...], largest first; storage that charges counts.
+func destinations(id: int) -> Array:
+	if not nodes.has(id):
+		return []
+	var src = nodes[id]
+	var source: int = PowerLine.Source.GREEN
+	var amount: float = src.produced
+	if src.kind == K.COAL:
+		source = PowerLine.Source.COAL
+	elif src.kind == K.IMPORT:
+		pass # green, amount = produced
+	elif src.kind == K.BATTERY:
+		source = PowerLine.Source.STORAGE
+		amount = maxf(0.0, -src.battery_flow)
+	elif not _is_park(src.kind):
+		return []
+	var got := {}
+	var todo := [[id, amount, 0]]
+	while not todo.is_empty():
+		var item: Array = todo.pop_back()
+		var v = nodes[item[0]]
+		var a: float = item[1]
+		if a < 0.005 or item[2] > 40:
+			continue
+		var local := 0.0
+		if item[0] != id:
+			if v.is_consumer():
+				local = v.delivered_by[source]
+			elif v.kind == K.BATTERY and source == PowerLine.Source.GREEN:
+				local = maxf(0.0, v.battery_flow)
+		var outs := []
+		var total := local
+		for line in lines.values():
+			if line.a != v.id and line.b != v.id:
+				continue
+			var leaving: float = line.flow_by_source[source] * (1.0 if line.a == v.id else -1.0)
+			if leaving > 0.0001:
+				outs.append([line.other(v.id), leaving])
+				total += leaving
+		if total <= 0.0001:
+			continue
+		if local > 0.0:
+			got[v.id] = got.get(v.id, 0.0) + a * local / total
+		for o in outs:
+			todo.append([o[0], a * o[1] / total, item[2] + 1])
+	var out := []
+	for k in got:
+		if got[k] >= 0.05:
+			out.append([k, got[k]])
+	out.sort_custom(func(x, y): return x[1] > y[1])
+	return out
+
+## Play-test 2: the top bar should split Ökostrom into wind and sun. The
+## solver mixes all green power, so the delivered green is split by what the
+## parks fed in right now: [wind GW, solar GW], adding up to now_green.
+func green_split() -> Array:
+	var wind := 0.0
+	var solar := 0.0
+	for n in nodes.values():
+		if n.kind == K.WIND:
+			wind += n.produced
+		elif n.kind == K.SOLAR:
+			solar += n.produced
+	if wind + solar <= 0.0001:
+		return [now_green, 0.0, now_import]
+	return [now_green * wind / (wind + solar), now_green * solar / (wind + solar), now_import]
+
 ## Hours until the next area, growing over the week (progress 0..1).
 static func spawn_interval(progress: float) -> float:
 	return lerpf(Config.SPAWN_INTERVAL_START, Config.SPAWN_INTERVAL_END, clampf(progress, 0.0, 1.0))
@@ -397,10 +504,15 @@ func upcoming() -> Dictionary:
 		"demand": place.get("demand", 0.0), "hours": maxf(0.0, hours) }
 
 func _end_of_day(finished_day: int) -> void:
+	for n in nodes.values():
+		if n.kind == K.IMPORT:
+			n.stored = Config.IMPORT_DAY_GWH
 	eco_share = day_green_share()
-	eco_tier = eco_tier_for(eco_share) if finished_day >= Config.ECO_FROM_DAY else Config.EcoTier.NORMAL
+	eco_co2 = day_co2 / maxf(co2_budget / Config.DAYS_TO_WIN, 0.001)
+	eco_tier = eco_tier_for(eco_share, eco_co2) if finished_day >= Config.ECO_FROM_DAY else Config.EcoTier.NORMAL
 	day_delivered = 0.0
 	day_green = 0.0
+	day_co2 = 0.0
 	if eco_share > Config.ECO_DAY_SHARE:
 		_unlock("eco_day")
 	if finished_day >= Config.DAYS_TO_WIN:
@@ -426,12 +538,16 @@ func _end_of_day(finished_day: int) -> void:
 		supply_choices.append({ "id": item.id, "title": item.double_title, "text": item.text, "give": give })
 	state = "upgrade"
 
-static func eco_tier_for(share: float) -> int:
+## Green share sets the step; too much CO₂ that day takes one step off.
+static func eco_tier_for(share: float, co2_day := 0.0) -> int:
+	var tier: int = Config.EcoTier.NORMAL
 	if share < Config.ECO_LOW:
-		return Config.EcoTier.LOW
-	if share > Config.ECO_HIGH:
-		return Config.EcoTier.HIGH
-	return Config.EcoTier.NORMAL
+		tier = Config.EcoTier.LOW
+	elif share > Config.ECO_HIGH:
+		tier = Config.EcoTier.HIGH
+	if co2_day > Config.ECO_CO2_DAY_LIMIT:
+		tier = maxi(Config.EcoTier.LOW, tier - 1)
+	return tier
 
 ## Share of today's delivered power that came from wind, sun and storage.
 func day_green_share() -> float:
@@ -766,17 +882,30 @@ static func _is_park(kind: int) -> bool:
 ## Two Speicher alone do not link. The place preview draws the same list.
 func auto_link_partners(kind: int, p: Vector2, except := -1) -> Array:
 	var out: Array = []
-	if not _is_park(kind) and kind != K.BATTERY:
+	var consumer := kind == K.INDUSTRY or kind == K.HOUSING
+	if not _is_park(kind) and kind != K.BATTERY and kind != K.HUB and not consumer:
 		return out
 	for o in nodes.values():
-		if o.id == except or o.pos.distance_to(p) > Config.AUTO_LINK_PX:
+		if o.id == except:
 			continue
-		if _is_park(o.kind) or (o.kind == K.BATTERY and _is_park(kind)):
+		var d: float = o.pos.distance_to(p)
+		var near := d <= Config.AUTO_LINK_PX
+		var hub_reach := d <= Config.HUB_LINK_PX
+		if kind == K.HUB:
+			# The hub distributes: towns in reach, parks right next to it.
+			if (o.is_consumer() and hub_reach) or (_is_park(o.kind) and near):
+				out.append(o.id)
+		elif consumer:
+			if o.kind == K.HUB and hub_reach:
+				out.append(o.id)
+		elif near and (_is_park(o.kind) or (o.kind == K.BATTERY and _is_park(kind)) or (o.kind == K.HUB and _is_park(kind))):
 			out.append(o.id)
 	return out
 
 func _auto_link(n: PowerNode) -> void:
 	for id in auto_link_partners(n.kind, n.pos, n.id):
+		if parallel_count(n.id, id) > 0:
+			continue # already joined (a hub put into a line to this town)
 		var o: PowerNode = nodes[id]
 		var line := _create_line(n.id, o.id, Config.LineSize.SMALL,
 			{ "path": PackedVector2Array([n.pos, o.pos]), "length": n.pos.distance_to(o.pos) })
@@ -1037,10 +1166,10 @@ func green_share() -> float:
 	return clampf(total_green / total_delivered, 0.0, 1.0)
 
 func now_green_share() -> float:
-	var d := now_green + now_storage + now_coal
+	var d := now_green + now_storage + now_import + now_coal
 	if d <= 0.01:
 		return 0.0
-	return (now_green + now_storage) / d
+	return (now_green + now_storage + now_import) / d
 
 func co2_share() -> float:
 	return co2_used / co2_budget

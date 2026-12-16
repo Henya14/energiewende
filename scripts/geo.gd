@@ -102,8 +102,10 @@ static func _build_zones() -> Array:
 		{ "name": "Küste Niedersachsen", "kind": Config.Kind.WIND, "center": project(7.9, 53.25), "radius": 46.0, "factor": 1.3 },
 		{ "name": "Uckermark", "kind": Config.Kind.WIND, "center": project(13.0, 53.35), "radius": 50.0, "factor": 1.15 },
 		{ "name": "Bayern Süd", "kind": Config.Kind.SOLAR, "center": project(11.7, 48.55), "radius": 70.0, "factor": 1.35 },
-		# Play-test 2: the old zone covered Stuttgart and touched Rhein-Neckar.
-		{ "name": "Oberrhein", "kind": Config.Kind.SOLAR, "center": project(8.1, 48.55), "radius": 34.0, "factor": 1.3 },
+		# Play-test 2: the first zone covered Stuttgart, the second sat on the
+		# Schwarzwald where nothing can be built. West of the Schwarzwald the
+		# map ends at the Rhine, so the zone is the Rhine plain at Karlsruhe.
+		{ "name": "Oberrhein", "kind": Config.Kind.SOLAR, "center": project(8.3, 49.0), "radius": 20.0, "factor": 1.3 },
 		{ "name": "Brandenburg", "kind": Config.Kind.SOLAR, "center": project(13.6, 52.0), "radius": 44.0, "factor": 1.15 },
 	]
 
@@ -147,6 +149,13 @@ static func region(place: Dictionary) -> String:
 	if place.lat < SOUTH_BELOW_LAT:
 		return "south"
 	return "middle"
+
+## Border points for imports (see Config.IMPORT_DAY_GWH). They exist from
+## the start and need a line from the player.
+const IMPORTS := [
+	{ "name": "Import Skandinavien", "lon": 9.3, "lat": 54.75, "label": "right" },
+	{ "name": "Import Alpen", "lon": 13.3, "lat": 48.7, "label": "left" },
+]
 
 ## Lines that exist at the start: [from, to, size].
 const START_LINES := [

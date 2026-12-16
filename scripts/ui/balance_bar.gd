@@ -13,6 +13,9 @@ const Config := preload("res://scripts/config.gd")
 const Fonts := preload("res://scripts/ui/fonts.gd")
 
 var green := 0.0
+var wind := 0.0
+var solar := 0.0
+var imported := 0.0
 var storage := 0.0
 var coal := 0.0
 var missing := 0.0
@@ -46,6 +49,9 @@ const HELP_LINES := [
 
 # Tooltips per part (same order as _parts()).
 const TIP_GREEN := "Ökostrom: Strom aus Wind und Sonne, der gerade\nbei Städten und Industrie ankommt."
+const TIP_WIND := "Wind: Ökostrom aus Windparks, der gerade\nbei Städten und Industrie ankommt."
+const TIP_SOLAR := "Sonne: Ökostrom aus Solarparks, der gerade\nbei Städten und Industrie ankommt. Nachts nichts."
+const TIP_IMPORT := "Import: Ökostrom aus den Nachbarländern (Wind und Wasser),\nbegrenzt pro Tag. Läuft nach Wind, Sonne und Speicher, vor der Kohle."
 const TIP_STORAGE := "Speicher: gibt gespeicherten Ökostrom ab."
 const TIP_COAL := "Kohle: läuft, weil Ökostrom nicht reicht.\nJede GWh kostet CO₂-Budget."
 const TIP_MISSING := "Fehlt: Bedarf, der nicht gedeckt ist.\nBleibt das so, droht ein Blackout."
@@ -72,6 +78,10 @@ func _ready() -> void:
 
 func set_values(sim) -> void:
 	green = sim.now_green
+	var split: Array = sim.green_split()
+	wind = split[0]
+	solar = split[1]
+	imported = split[2]
 	storage = sim.now_storage
 	coal = sim.now_coal
 	missing = sim.now_unserved
@@ -115,7 +125,7 @@ func _demand_x() -> float:
 ## [value, colour, tooltip] in bar order: demand part first, then unused.
 func _parts() -> Array:
 	return [
-		[green, Config.C_GREEN, TIP_GREEN], [storage, Config.C_STORAGE, TIP_STORAGE],
+		[wind, Config.C_WIND, TIP_WIND], [solar, Config.C_SOLAR, TIP_SOLAR], [imported, Config.C_IMPORT, TIP_IMPORT], [storage, Config.C_STORAGE, TIP_STORAGE],
 		[coal, Config.C_COAL, TIP_COAL], [missing, Config.C_DANGER, TIP_MISSING],
 		[coal_reserve, Color(Config.C_COAL, 0.28), TIP_RESERVE], [curtailed, Color(Config.C_GREEN, 0.3), TIP_CURTAILED],
 	]
@@ -123,7 +133,10 @@ func _parts() -> Array:
 ## Legend entries: [long name, short name, value, colour, tooltip, unused?].
 ## Ökostrom and Kohle always show, the rest only when there is some.
 func _legend() -> Array:
-	var out := [["Ökostrom", "Ökostrom", green, Config.C_GREEN, TIP_GREEN, false]]
+	# Play-test 2: Ökostrom split into wind and sun.
+	var out := [["Wind", "Wind", wind, Config.C_WIND, TIP_WIND, false], ["Sonne", "Sonne", solar, Config.C_SOLAR, TIP_SOLAR, false]]
+	if imported > 0.05:
+		out.append(["Import", "Import", imported, Config.C_IMPORT, TIP_IMPORT, false])
 	if storage > 0.05:
 		out.append(["Speicher", "Speicher", storage, Config.C_STORAGE, TIP_STORAGE, false])
 	out.append(["Kohle", "Kohle", coal, Config.C_COAL, TIP_COAL, false])

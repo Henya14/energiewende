@@ -8,7 +8,9 @@ const SaveGame := preload("res://scripts/save_game.gd")
 const Feedback := preload("res://scripts/ui/feedback.gd")
 
 ## Real seconds between autosaves while a game is open.
-const AUTOSAVE_SECONDS := 10.0
+## Play-test 2: after a hang the reload lost too much. Every 2 s; an
+## unchanged game (paused) is not written again (see save_now).
+const AUTOSAVE_SECONDS := 2.0
 ## [heading, lines]. CREDITS.md says the same (a test keeps them in step).
 const CREDITS := [
 	["Spiel", ["Henrik Élő: Idee, Spieldesign und Programmierung, mit Claude (Anthropic)"]],
@@ -84,6 +86,23 @@ func _build_top_bar() -> void:
 		btn.tooltip_text = b[2]
 		btn.pressed.connect(b[1])
 		row.add_child(btn)
+	# Phones: the browser's address bar eats a lot of the little height.
+	# Fullscreen works in the browser (not on iPhone Safari, which ignores it).
+	if OS.has_feature("web") or main.touch:
+		var full := Button.new()
+		full.text = "Vollbild"
+		full.focus_mode = Control.FOCUS_NONE
+		full.position = Vector2(1172 - 100, 46)
+		full.size = Vector2(94, 28)
+		full.theme = hud.theme_res
+		full.add_theme_font_size_override("font_size", 12)
+		full.tooltip_text = "Ganzer Bildschirm (nochmal tippen: zurück)"
+		full.pressed.connect(toggle_fullscreen)
+		hud.add_child(full)
+
+func toggle_fullscreen() -> void:
+	var w := get_window()
+	w.mode = Window.MODE_WINDOWED if w.mode == Window.MODE_FULLSCREEN else Window.MODE_FULLSCREEN
 
 # --- Menus ----------------------------------------------------------------------------
 
@@ -254,6 +273,12 @@ func _credits_back() -> void:
 
 # --- Saving ---------------------------------------------------------------------------
 
+var _seen_actions := ""
+
+## Changes with every build, delete, upgrade and undo.
+static func action_signature(sim) -> String:
+	return "%d|%d|%d|%d" % [sim.nodes.size(), sim.lines.size(), sim.journal.size(), sim._next_id]
+
 ## Called every frame by main while a game exists.
 func tick(delta: float) -> void:
 	audio.observe(main.sim)
@@ -264,6 +289,12 @@ func tick(delta: float) -> void:
 	if main.sim.state != _seen_state:
 		_seen_state = main.sim.state
 		save_now()
+	elif action_signature(main.sim) != _seen_actions:
+		# Play-test 2: "a deleted solar park was still there" - most likely a
+		# reload brought back the save from before the delete (it was written
+		# every 10 s). Every build, delete and undo is now saved in the same
+		# frame, so a reload never shows a map from before the last click.
+		save_now()
 	elif _since_save >= AUTOSAVE_SECONDS:
 		save_now()
 
@@ -272,6 +303,7 @@ func save_now(force := false) -> bool:
 	if main.sim == null or (not autosave and not force):
 		return false
 	_since_save = 0.0
+	_seen_actions = action_signature(main.sim)
 	var text := SaveGame.to_json(main.sim)
 	if text == _last_written:
 		return true
@@ -281,7 +313,7 @@ func save_now(force := false) -> bool:
 	return ok
 
 func _notification(what: int) -> void:
-	# Desktop: window closed or switched away. On the web the 10 s autosave
+	# Desktop: window closed or switched away. On the web the 2 s autosave
 	# carries the load (a closing tab gets no chance to finish IndexedDB).
 	if what == NOTIFICATION_WM_CLOSE_REQUEST or what == NOTIFICATION_APPLICATION_FOCUS_OUT:
 		if main and main.sim != null:

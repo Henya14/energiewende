@@ -8,10 +8,15 @@ const Config := preload("res://scripts/config.gd")
 const K := Config.Kind
 
 const TABS := ["Trassen", "Abgeregelt", "Woche"]
-const ROWS := 12
+## Play-test: the window was too big. The top five are enough to find the
+## bottleneck; the window stays small next to the map.
+const ROWS := 5
 ## Rebuilt this often (real seconds), not every frame.
 const REFRESH_SECONDS := 0.5
-const PANEL := Rect2(1000, 48, 266, 0)
+## Below the Feedback / Credits / Menü row (the button sits under it, the
+## top row has no room for a fourth button next to the map).
+const BUTTON := Rect2(1172, 46, 94, 28)
+const PANEL := Rect2(1026, 80, 240, 0)
 
 var main
 var hud
@@ -23,6 +28,7 @@ var _button: Button
 var _panel: PanelContainer
 var _list: VBoxContainer
 var _scroll: ScrollContainer
+var _shown_keys := []
 var _tab_buttons: Array = []
 var _since := 99.0
 ## What the mouse is over in the list: [node id, line id].
@@ -34,8 +40,8 @@ func _ready() -> void:
 	_button.text = "Statistik"
 	_button.focus_mode = Control.FOCUS_NONE
 	_button.toggle_mode = true
-	_button.position = Vector2(1000, 12)
-	_button.size = Vector2(94, 28)
+	_button.position = BUTTON.position
+	_button.size = BUTTON.size
 	_button.add_theme_font_size_override("font_size", 12)
 	_button.tooltip_text = "Statistik (Taste S): volle Trassen, abgeregelte Parks, die Woche bisher"
 	_button.toggled.connect(func(on): set_open(on))
@@ -103,24 +109,50 @@ func tick(delta: float) -> void:
 	var bottom: float = hud.info_card.position.y - 10.0 if hud.info_card.visible else 712.0
 	var room := bottom - PANEL.position.y - 24.0 - 44.0 # panel margins, tab row
 	var want := _list.get_combined_minimum_size().y
-	_scroll.custom_minimum_size.y = clampf(want, 30.0, maxf(30.0, room))
-	_panel.size = Vector2(PANEL.size.x, 0)
+	var h := roundf(clampf(want, 30.0, maxf(30.0, room)))
+	# Only touch the size when it really changes: resizing every frame made
+	# the wrapped rows re-measure and the window twitch.
+	if absf(h - _scroll.custom_minimum_size.y) >= 1.0:
+		_scroll.custom_minimum_size.y = h
+	# The panel takes the new minimum one frame later; follow it then, and
+	# only when it differs, so a steady list never re-lays itself out.
+	if absf(_panel.size.y - _panel.get_combined_minimum_size().y) >= 1.0:
+		_panel.size = Vector2(PANEL.size.x, 0)
 	_since += delta
 	if _since < REFRESH_SECONDS:
 		return
 	_since = 0.0
 	_rebuild()
 
+## Play-test: the window twitched every half second, because every row was
+## thrown away and rebuilt (new wrapped labels measure tall for one frame).
+## Now the rows stay and only their numbers change; the list is rebuilt only
+## when other rows appear (a new line in the top list, another tab).
 func _rebuild() -> void:
-	for c in _list.get_children():
-		c.queue_free()
 	var sim = main.sim
 	var rows: Array = [busiest_lines(sim), curtailed_parks(sim), week_rows(sim)][tab]
+	if tab != 2: # the week tab is a fixed short list, the others a top five
+		rows = rows.slice(0, ROWS)
+	var keys := [tab]
+	for r in rows:
+		keys.append([r.title, r.get("node", -1), r.get("line", -1), r.get("sub", "") != ""])
+	if keys == _shown_keys and _list.get_child_count() == rows.size():
+		for i in rows.size():
+			var row: Control = _list.get_child(i)
+			row.get_meta("value").text = rows[i].value
+			row.get_meta("value").add_theme_color_override("font_color", Config.C_DANGER if rows[i].get("alert", false) else Config.C_INK)
+			if row.has_meta("sub"):
+				row.get_meta("sub").text = rows[i].sub
+		return
+	_shown_keys = keys
+	for c in _list.get_children():
+		_list.remove_child(c) # now, not at frame end: no doubled list for a frame
+		c.queue_free()
 	if rows.is_empty():
 		var l: Label = hud._label(["Noch keine Trasse in Betrieb.", "Gerade wird kein Ökostrom abgeregelt.", ""][tab], 12, Config.C_INK_SOFT)
 		hud._wrap_words(l)
 		_list.add_child(l)
-	for r in rows.slice(0, ROWS):
+	for r in rows:
 		_list.add_child(_row(r))
 	_panel.size = Vector2(PANEL.size.x, 0) # shrink to content
 
@@ -147,15 +179,25 @@ func _row(r: Dictionary) -> Control:
 	value.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	top.add_child(title)
 	top.add_child(value)
+	box.set_meta("value", value)
 	v.add_child(top)
 	if r.get("sub", "") != "":
 		var sub: Label = hud._label(r.sub, 11, Config.C_INK_SOFT)
 		sub.mouse_filter = Control.MOUSE_FILTER_IGNORE
 		hud._wrap_words(sub, 10)
 		v.add_child(sub)
+		box.set_meta("sub", sub)
 	box.add_child(v)
 	var node: int = r.get("node", -1)
 	var line: int = r.get("line", -1)
+	if r.get("action", "") == "achievements":
+		box.mouse_filter = Control.MOUSE_FILTER_STOP
+		box.mouse_default_cursor_shape = Control.CURSOR_POINTING_HAND
+		box.tooltip_text = "Klick: alle Erfolge mit Belohnung"
+		box.gui_input.connect(func(e):
+			if e is InputEventMouseButton and e.pressed and e.button_index == MOUSE_BUTTON_LEFT:
+				main.menu.show_achievements())
+		return box
 	if node == -1 and line == -1:
 		box.mouse_filter = Control.MOUSE_FILTER_IGNORE
 		return box
@@ -235,14 +277,18 @@ static func week_rows(sim) -> Array:
 			if n.served_ratio() >= Config.SERVED_RATIO:
 				served += 1
 	var delivered: float = maxf(sim.total_delivered, 0.001)
+	# Play-test: the achievements were not found. Each one gets a short line
+	# here, and a click opens the full list (also in Menü, Erfolge).
+	var goals := []
+	for a in Config.ACHIEVEMENTS:
+		goals.append("%s: %s" % [a.title, "geschafft" if sim.achievement(a.id) else a.text])
 	return [
-		{ "title": "Ökostrom heute", "value": "%d %%" % roundi(sim.day_green_share() * 100.0) },
 		{ "title": "Ökostrom bisher", "value": "%d %%" % roundi(sim.green_share() * 100.0) },
-		{ "title": "Kohlestrom bisher", "value": "%d GWh" % roundi(sim.total_coal), "sub": "%d %% vom gelieferten Strom" % roundi(100.0 * sim.total_coal / delivered) },
+		{ "title": "Kohlestrom bisher", "value": "%d %%" % roundi(100.0 * sim.total_coal / delivered) },
 		{ "title": "CO₂-Budget verbraucht", "value": "%d %%" % roundi(sim.co2_share() * 100.0), "alert": sim.co2_share() > 0.75 },
-		{ "title": "Abgeregelter Ökostrom", "value": "%d GWh" % roundi(sim.total_curtailed), "sub": "kam nicht weg: Trassen oder Speicher fehlen" },
+		{ "title": "Abgeregelt", "value": "%d GWh" % roundi(sim.total_curtailed) },
 		{ "title": "Nicht geliefert", "value": "%d GWh" % roundi(sim.total_unserved), "alert": sim.now_unserved > 0.05 },
 		{ "title": "Gebiete versorgt", "value": "%d von %d" % [served, consumers], "alert": served < consumers },
-		{ "title": "Gebaut", "value": "", "sub": "Windparks: %d · Solarparks: %d · Speicher: %d · Trassen: %d" % [counts.get(K.WIND, 0), counts.get(K.SOLAR, 0), counts.get(K.BATTERY, 0), sim.lines.size()] },
-		{ "title": "Erfolge", "value": "%d von %d" % [sim.achieved.size(), Config.ACHIEVEMENTS.size()] },
+		{ "title": "Gebaut", "value": "", "sub": "Wind %d · Sonne %d · Speicher %d · Trassen %d" % [counts.get(K.WIND, 0), counts.get(K.SOLAR, 0), counts.get(K.BATTERY, 0), sim.lines.size()] },
+		{ "title": "Erfolge", "value": "%d von %d" % [sim.achieved.size(), Config.ACHIEVEMENTS.size()], "sub": "\n".join(goals), "action": "achievements" },
 	]

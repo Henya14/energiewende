@@ -5,6 +5,7 @@ const Config := preload("res://scripts/config.gd")
 const BalanceBar := preload("res://scripts/ui/balance_bar.gd")
 const MixBar := preload("res://scripts/ui/mix_bar.gd")
 const Fonts := preload("res://scripts/ui/fonts.gd")
+const Background := preload("res://scripts/background.gd")
 const K := Config.Kind
 
 signal tool_selected(tool: String)
@@ -46,6 +47,7 @@ var day_label: Label
 var clock_label: Label
 var weather_label: Label
 var forecast_label: Label
+var wind_strip: Control
 var co2_bar: ProgressBar
 var co2_value: Label
 var green_bar: ProgressBar
@@ -80,22 +82,157 @@ func _ready() -> void:
 # --- Small drawn widgets -----------------------------------------------------------
 
 ## Day/night dial next to the day counter.
+## Play-test 2: the wind number alone was easy to miss. A coloured word
+## (stark, mittel, schwach) and twelve small bars for the next 12 hours.
+class WindStrip extends Control:
+	var now := 0.5
+	var hours: Array = []
+	## ["stark", colour] for a wind share 0..1.
+	static func level(w: float) -> Array:
+		if w >= 0.65:
+			return ["stark", Config.C_WIND]
+		if w >= 0.35:
+			return ["mittel", Config.C_AMBER]
+		return ["schwach", Config.C_DANGER]
+	func _draw() -> void:
+		var lv: Array = level(now)
+		var font: Font = Fonts.body(800)
+		var text := "Wind %s · %d %%" % [lv[0], roundi(now * 100)]
+		draw_string(font, Vector2(0, 15), text, HORIZONTAL_ALIGNMENT_LEFT, -1, 13, lv[1])
+		var x0 := size.x - hours.size() * 7.0
+		for i in hours.size():
+			var w: float = hours[i]
+			var h := maxf(2.0, w * 18.0)
+			var r := Rect2(x0 + i * 7.0, 19.0 - h, 5.0, h)
+			draw_rect(r, Color(level(w)[1], 1.0 if i == 0 else 0.6))
+		if not hours.is_empty():
+			draw_line(Vector2(x0 - 1, 20.5), Vector2(size.x, 20.5), Color(Config.C_INK_SOFT, 0.5), 1.0)
+
+## Play-test 2: the icon jumped from sun to moon. Now it follows the light:
+## the sky turns orange at dawn and dusk, the sun sinks below the edge and
+## the moon rises in its place.
 class Dial extends Control:
 	var night := false
+	var light := 1.0 # 1 day, 0 night (Background.game_daylight)
+	var evening := false # dusk: the sun goes down, dawn: it comes up
 	func _draw() -> void:
 		var c := size / 2
 		var r := minf(size.x, size.y) / 2 - 2
-		draw_circle(c + Vector2(0, 3), r, Color("10162a") if night else Color("3f79a8"))
-		draw_circle(c, r, Color("26305a") if night else Color("6fa8d6"))
+		var dusk := 1.0 - absf(light * 2.0 - 1.0)
+		var sky := Color("26305a").lerp(Color("6fa8d6"), light).lerp(Color("e8915a"), dusk * 0.7)
+		var deep := Color("10162a").lerp(Color("3f79a8"), light)
+		draw_circle(c + Vector2(0, 3), r, deep)
+		draw_circle(c, r, sky)
 		draw_circle(c + Vector2(-r * 0.25, -r * 0.3), r * 0.6, Color(1, 1, 1, 0.06))
-		if night:
-			draw_circle(c, r * 0.45, Color("f6dc8c"))
-			draw_circle(c + Vector2(r * 0.25, -r * 0.2), r * 0.4, Color("26305a"))
-		else:
-			for i in 8:
-				var a := i * TAU / 8
-				draw_line(c + Vector2(cos(a), sin(a)) * r * 0.5, c + Vector2(cos(a), sin(a)) * r * 0.72, Color("ffe08a"), 2.0, true)
-			draw_circle(c, r * 0.36, Color("ffd76a"))
+		# Sun: high by day, low at dusk, gone at night. Clipped to the disc.
+		if light > 0.02:
+			var sun := c + Vector2(0, (1.0 - light) * r * 0.6)
+			var alpha := clampf(light * 1.5, 0.0, 1.0)
+			if light > 0.6:
+				for i in 8:
+					var a := i * TAU / 8
+					draw_line(sun + Vector2(cos(a), sin(a)) * r * 0.5, sun + Vector2(cos(a), sin(a)) * r * 0.72, Color("ffe08a", (light - 0.6) * 2.5), 2.0, true)
+			draw_circle(sun, r * 0.36, Color(Color("ffd76a").lerp(Color("ff9a4a"), dusk), alpha))
+		if light < 0.6:
+			var moon := c + Vector2(0, light * r * 0.6)
+			var a2 := clampf((0.6 - light) * 2.0, 0.0, 1.0)
+			draw_circle(moon, r * 0.45, Color("f6dc8c", a2))
+			draw_circle(moon + Vector2(r * 0.25, -r * 0.2), r * 0.4, Color(sky, a2))
+
+## Play-test 2: "the upgrade options need icons". A small drawn picture per
+## card (the fonts have no symbols): turbine, panel, storage, cable, ...
+## Phones held upright: the 16:9 game shrinks to a third. A drawn phone
+## turning sideways and a short line ask to rotate it. Covers everything.
+class RotateHint extends Control:
+	func _init() -> void:
+		position = Vector2.ZERO
+		size = Vector2(1280, 720)
+		mouse_filter = Control.MOUSE_FILTER_STOP
+		visible = false
+
+	func _process(_d: float) -> void:
+		if visible:
+			queue_redraw()
+
+	func _draw() -> void:
+		draw_rect(Rect2(Vector2.ZERO, size), Color(Config.C_INK, 0.94))
+		var c := Vector2(640, 300)
+		var t := fposmod(Time.get_ticks_msec() / 1000.0, 2.4)
+		var turn := clampf((t - 0.6) / 0.8, 0.0, 1.0)
+		var angle := -PI / 2 * (1.0 - cos(turn * PI)) / 2.0
+		var xf := Transform2D(angle, c)
+		var body := PackedVector2Array([Vector2(-70, -130), Vector2(70, -130), Vector2(70, 130), Vector2(-70, 130), Vector2(-70, -130)])
+		draw_colored_polygon(xf * body.slice(0, 4), Config.C_PLATE)
+		draw_polyline(xf * body, Config.C_AMBER, 8.0, true)
+		draw_circle(xf * Vector2(0, 110), 9, Config.C_INK)
+		var f: Font = Fonts.heading(700, 56)
+		var text := "Bitte das Handy quer halten"
+		var w := f.get_string_size(text, HORIZONTAL_ALIGNMENT_LEFT, -1, 56).x
+		draw_string(f, Vector2(640 - w / 2, 560), text, HORIZONTAL_ALIGNMENT_LEFT, -1, 56, Config.C_PLATE)
+		var f2: Font = Fonts.body(700)
+		var t2 := "Die Karte braucht die Breite."
+		var w2 := f2.get_string_size(t2, HORIZONTAL_ALIGNMENT_LEFT, -1, 36).x
+		draw_string(f2, Vector2(640 - w2 / 2, 620), t2, HORIZONTAL_ALIGNMENT_LEFT, -1, 36, Color(Config.C_PLATE, 0.75))
+
+class CardIcon extends Control:
+	var kind := ""
+	var plus := false # research: the thing gets better
+	func _draw() -> void:
+		var c := size / 2
+		var ink := Config.C_INK
+		draw_circle(c, 15, Color(Config.C_CARD_EDGE, 0.35))
+		match kind:
+			"wind":
+				draw_line(c + Vector2(0, 0), c + Vector2(0, 12), ink, 2.0, true)
+				for k in 3:
+					var a := -PI / 2 + k * TAU / 3
+					draw_line(c, c + Vector2(cos(a), sin(a)) * 10, Config.C_WIND, 3.0, true)
+				draw_circle(c, 2.5, ink)
+			"solar":
+				var pts := PackedVector2Array([c + Vector2(-10, 6), c + Vector2(6, 6), c + Vector2(10, -6), c + Vector2(-6, -6)])
+				draw_colored_polygon(pts, Color("3d5a8a"))
+				draw_line(c + Vector2(-8, 0), c + Vector2(8, 0), Color(1, 1, 1, 0.6), 1.0)
+				draw_line(c + Vector2(-2, -6), c + Vector2(-2, 6), Color(1, 1, 1, 0.6), 1.0)
+				draw_circle(c + Vector2(8, -10), 3, Config.C_SOLAR)
+			"battery":
+				draw_rect(Rect2(c + Vector2(-6, -9), Vector2(12, 19)), ink)
+				draw_rect(Rect2(c + Vector2(-3, -11), Vector2(6, 2)), ink)
+				draw_rect(Rect2(c + Vector2(-4, -1), Vector2(8, 9)), Config.C_STORAGE)
+			"line", "big_line", "cable":
+				var w := 5.0 if kind == "big_line" else 3.0
+				draw_line(c + Vector2(-10, 6), c + Vector2(10, -6), Config.C_CABLE[0] if kind == "big_line" else Config.C_STICK[1], w, true)
+				draw_circle(c + Vector2(-10, 6), 3.5, ink)
+				draw_circle(c + Vector2(10, -6), 3.5, ink)
+				if kind == "cable":
+					draw_line(c + Vector2(-10, 6), c + Vector2(10, -6), Config.C_DANGER, 1.2, true)
+			"hub":
+				draw_circle(c, 7, ink)
+				draw_circle(c, 4, Config.C_AMBER)
+				for k in 3:
+					var a := k * TAU / 3 + 0.4
+					draw_line(c + Vector2(cos(a), sin(a)) * 7, c + Vector2(cos(a), sin(a)) * 13, ink, 2.0, true)
+			"roof":
+				draw_colored_polygon(PackedVector2Array([c + Vector2(-11, 0), c + Vector2(0, -10), c + Vector2(11, 0)]), Color("3d5a8a"))
+				draw_rect(Rect2(c + Vector2(-8, 0), Vector2(16, 10)), Color("d9b07a"))
+				draw_rect(Rect2(c + Vector2(-2, 4), Vector2(4, 6)), ink)
+			"coin":
+				draw_circle(c, 10, Color("c99a3c"))
+				draw_circle(c, 7.5, Color("e0b75a"))
+				draw_line(c + Vector2(-3, -4), c + Vector2(-3, 4), ink, 2.0)
+				draw_line(c + Vector2(-5, -1), c + Vector2(2, -1), ink, 1.5)
+				draw_line(c + Vector2(-5, 1.5), c + Vector2(2, 1.5), ink, 1.5)
+		if plus:
+			draw_circle(c + Vector2(11, 11), 6, Config.C_GREEN)
+			draw_line(c + Vector2(8, 11), c + Vector2(14, 11), Color.WHITE, 2.0)
+			draw_line(c + Vector2(11, 8), c + Vector2(11, 14), Color.WHITE, 2.0)
+
+const CARD_ICONS := {
+	"s_wind": "wind", "wind": "wind", "wind_research": "wind+",
+	"s_solar": "solar", "solar": "solar", "solar_research": "solar+",
+	"s_lines": "line", "big_line": "big_line", "cables": "cable",
+	"s_battery": "battery", "battery": "battery", "hubs": "hub",
+	"buerger_pv": "roof", "grant": "coin",
+}
 
 ## Round key cap with the shortcut number; red when the tool is active.
 class KeyDot extends Control:
@@ -254,6 +391,10 @@ func _bar(fill: Color) -> ProgressBar:
 	b.add_theme_stylebox_override("fill", _box(fill, Color.TRANSPARENT, 4, 0, 0))
 	return b
 
+## ["stark", colour] for a wind share 0..1.
+static func wind_level(w: float) -> Array:
+	return WindStrip.level(w)
+
 ## "Wind in 6 h: 40 % · flaut ab" (no arrows: the fonts have none).
 static func wind_forecast(now: float, later: float) -> String:
 	var trend := "bleibt"
@@ -277,18 +418,22 @@ func _add_corridor(bar: ProgressBar) -> void:
 	bar.add_child(marks)
 
 ## The line under "Tag N geschafft": how green the day was and what it means.
-static func eco_summary(finished_day: int, share: float, tier: int) -> String:
+static func eco_summary(finished_day: int, share: float, tier: int, co2_day := 0.0) -> String:
 	var pct := roundi(share * 100.0)
 	var low := roundi(Config.ECO_LOW * 100.0)
 	var high := roundi(Config.ECO_HIGH * 100.0)
+	var co2 := "CO₂ heute: %d %% vom Tagesbudget" % roundi(co2_day * 100.0)
 	if finished_day < Config.ECO_FROM_DAY:
-		return "Ökostrom heute: %d %%. Ab Tag %d zählt der Anteil: unter %d %% gibt es weniger Auswahl, über %d %% mehr." % [pct, Config.ECO_FROM_DAY, low, high]
+		return "Ökostrom heute: %d %%, %s. Ab Tag %d zählt beides: unter %d %% Ökostrom gibt es weniger Auswahl, über %d %% mehr. Mehr CO₂ als das Tagesbudget kostet eine Stufe." % [pct, co2, Config.ECO_FROM_DAY, low, high]
+	var over := ""
+	if co2_day > Config.ECO_CO2_DAY_LIMIT:
+		over = " Zu viel CO₂ (%s): eine Stufe weniger." % co2.trim_prefix("CO₂ heute: ")
 	match tier:
 		Config.EcoTier.LOW:
-			return "Ökostrom heute: %d %%, unter %d %%: nur %d Verbesserungen zur Auswahl." % [pct, low, Config.ECO_CHOICES[tier]]
+			return "Ökostrom heute: %d %%: nur %d Verbesserungen zur Auswahl.%s" % [pct, Config.ECO_CHOICES[tier], over]
 		Config.EcoTier.HIGH:
-			return "Ökostrom heute: %d %%, über %d %%: %d Verbesserungen zur Auswahl und doppelter Nachschub." % [pct, high, Config.ECO_CHOICES[tier]]
-	return "Ökostrom heute: %d %%, im Korridor (%d–%d %%): %d Verbesserungen zur Auswahl." % [pct, low, high, Config.ECO_CHOICES[tier]]
+			return "Ökostrom heute: %d %%, %s: %d Verbesserungen zur Auswahl und doppelter Nachschub." % [pct, co2, Config.ECO_CHOICES[tier]]
+	return "Ökostrom heute: %d %% (Korridor %d–%d %%): %d Verbesserungen zur Auswahl.%s" % [pct, low, high, Config.ECO_CHOICES[tier], over]
 
 func _panel(pos: Vector2, size: Vector2) -> VBoxContainer:
 	var p := PanelContainer.new()
@@ -316,7 +461,7 @@ static func tool_help(tool: String) -> Array:
 		"battery":
 			return ["Speicher", "Lädt mit Ökostrom, der sonst abgeregelt würde, und hilft abends und nachts."]
 		"hub":
-			return ["Umspannwerk", "Ein Knotenpunkt, um Trassen zu verzweigen oder um ein Gebirge herumzuführen."]
+			return ["Umspannwerk", "Verteilt kostenlos: verbindet sich ohne Trasse mit Städten in der Nähe und mit Parks direkt daneben. Auf eine Trasse gesetzt, teilt es sie und versorgt die Orte daneben mit.\n\nAuch zum Verzweigen und um Gebirge herum."]
 		"buerger_pv":
 			return ["Bürger-PV", "Auf ein Wohngebiet klicken: Solar auf den Dächern senkt den Bedarf am Tag."]
 		"coal":
@@ -388,11 +533,14 @@ func _build_left() -> void:
 	day_row.add_child(day_col)
 	v.add_child(day_row)
 	_tip(day_row, "Ziel: Halte 7 Tage durch, ohne Blackout und unter dem CO₂-Budget. Nach jedem Tag wählst du ein Upgrade.\n\nDie Uhr zählt die Spielzeit: Abends brauchen Wohngebiete am meisten Strom, nachts liefert Solar nichts.")
+	wind_strip = WindStrip.new()
+	wind_strip.custom_minimum_size = Vector2(0, 22)
+	wind_strip.mouse_filter = Control.MOUSE_FILTER_PASS
+	v.add_child(wind_strip)
 	weather_label = _label("", 12, Config.C_INK_SOFT)
 	v.add_child(weather_label)
-	forecast_label = _label("", 12, Config.C_INK_SOFT)
-	v.add_child(forecast_label)
-	for l in [weather_label, forecast_label]:
+	forecast_label = weather_label # one line: sun and the wind trend
+	for l in [weather_label, wind_strip]:
 		_tip(l, "Wetter jetzt, in Prozent der vollen Leistung. Der Wind ändert sich langsam, die Sonne folgt der Uhrzeit.\n\nDie Vorschau zeigt den Wind in %d Stunden: Kommt eine Flaute, rechtzeitig Speicher füllen." % int(Config.WIND_FORECAST_HOURS))
 
 	var speed_row := HBoxContainer.new()
@@ -419,7 +567,7 @@ func _build_left() -> void:
 	co2_bar = co2[0]
 	co2_value = co2[1]
 	var green := _meter(v, "Öko", Config.C_GREEN)
-	_tip(green[0].get_parent(), "Ökostrom-Anteil heute: so viel des heute gelieferten Stroms kam aus Wind, Sonne und Speichern.\n\nDie hellen Striche zeigen den Korridor (40–70 %%). Wie der Tag endet, bestimmt die Wahl am Abend:\n· unter 40 %%: nur 2 Verbesserungen\n· 40–70 %%: 3 Verbesserungen\n· über 70 %%: 4 Verbesserungen und doppelter Nachschub\n\nTag 1 zählt noch nicht." )
+	_tip(green[0].get_parent(), "Ökostrom-Anteil heute: so viel des heute gelieferten Stroms kam aus Wind, Sonne und Speichern.\n\nDie hellen Striche zeigen den Korridor (40–70 %). Wie der Tag endet, bestimmt die Wahl am Abend:\n· unter 40 %: nur 2 Verbesserungen\n· 40–70 %: 3 Verbesserungen\n· über 70 %: 4 Verbesserungen und doppelter Nachschub\n\nTag 1 zählt noch nicht.")
 	green_bar = green[0]
 	_add_corridor(green_bar)
 	green_value = green[1]
@@ -575,12 +723,21 @@ func refresh(delta: float) -> void:
 	day_label.text = "Tag %d / %d" % [mini(sim.day(), Config.DAYS_TO_WIN), Config.DAYS_TO_WIN]
 	var h: float = sim.hour_of_day()
 	var night: bool = sim.sun() <= 0.0
-	clock_label.text = "%02d:%02d · %s" % [int(h), int(fmod(h, 1.0) * 60.0) / 15 * 15, "Nacht" if night else "Tag"]
-	if dial.night != night:
+	var light: float = Background.game_daylight(h)
+	var phase := "Nacht" if night else "Tag"
+	if light > 0.02 and light < 0.98:
+		phase = "Sonnenaufgang" if h < 12.0 else "Sonnenuntergang"
+	clock_label.text = "%02d:%02d · %s" % [int(h), int(fmod(h, 1.0) * 60.0) / 15 * 15, phase]
+	if absf(dial.light - light) > 0.01 or dial.night != night:
 		dial.night = night
+		dial.light = light
 		dial.queue_redraw()
-	weather_label.text = "Wind %d %%  ·  Sonne %d %%" % [roundi(sim.wind() * 100), roundi(sim.sun() * 100)]
-	forecast_label.text = wind_forecast(sim.wind(), sim.wind_at(sim.hour_total + Config.WIND_FORECAST_HOURS))
+	weather_label.text = "Sonne %d %%  ·  %s" % [roundi(sim.sun() * 100), wind_forecast(sim.wind(), sim.wind_at(sim.hour_total + Config.WIND_FORECAST_HOURS))]
+	wind_strip.now = sim.wind()
+	wind_strip.hours = []
+	for i in 12:
+		wind_strip.hours.append(sim.wind_at(sim.hour_total + i))
+	wind_strip.queue_redraw()
 	co2_bar.value = clampf(sim.co2_share(), 0.0, 1.0)
 	co2_value.text = "%d %%" % roundi(sim.co2_share() * 100.0)
 	green_bar.value = sim.day_green_share()
@@ -674,7 +831,7 @@ func _open_overlay(title: String, body: String, width := 560) -> VBoxContainer:
 		v.add_child(b)
 	return v
 
-func _card(title: String, text: String, height := 120, width := 0) -> Button:
+func _card(title: String, text: String, height := 120, width := 0, icon := "") -> Button:
 	var b := Button.new()
 	b.focus_mode = Control.FOCUS_NONE
 	b.custom_minimum_size = Vector2(width, height)
@@ -695,8 +852,25 @@ func _card(title: String, text: String, height := 120, width := 0) -> Button:
 	var d := _label(text, 12, Config.C_INK_SOFT)
 	_wrap_words(d, 10)
 	d.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	# The icon sits beside the description, so the title keeps the full width
+	# (narrow supply cards broke "+1 Windpark" into two lines).
 	v.add_child(t)
-	v.add_child(d)
+	if icon != "":
+		var row := HBoxContainer.new()
+		row.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		row.add_theme_constant_override("separation", 6)
+		d.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		row.add_child(d)
+		var ic := CardIcon.new()
+		ic.kind = icon.trim_suffix("+")
+		ic.plus = icon.ends_with("+")
+		ic.custom_minimum_size = Vector2(32, 32)
+		ic.size_flags_vertical = Control.SIZE_SHRINK_BEGIN
+		ic.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		row.add_child(ic)
+		v.add_child(row)
+	else:
+		v.add_child(d)
 	b.add_child(v)
 	# The text box is pinned inside the button, so the button does not grow
 	# by itself: when a title wraps to two lines (four narrow supply cards),
@@ -707,8 +881,8 @@ func _card(title: String, text: String, height := 120, width := 0) -> Button:
 		if t.size.x < 40.0:
 			return
 		var need := 24.0 + v.get_theme_constant("separation")
-		for l in [t, d]:
-			need += l.get_line_count() * l.get_line_height() + 2.0
+		need += t.get_line_count() * t.get_line_height() + 2.0
+		need += maxf(d.get_line_count() * d.get_line_height() + 2.0, 32.0 if icon != "" else 0.0)
 		b.custom_minimum_size.y = maxf(height, ceilf(need))
 	t.resized.connect(grow)
 	d.resized.connect(grow)
@@ -733,9 +907,9 @@ func show_start() -> VBoxContainer:
 	return v
 
 ## Two picks per day: one small supply item and one upgrade, then "Weiter".
-func show_upgrades(choices: Array, supply: Array, finished_day: int, eco_share := 0.0, eco_tier: int = Config.EcoTier.NORMAL) -> void:
+func show_upgrades(choices: Array, supply: Array, finished_day: int, eco_share := 0.0, eco_tier: int = Config.EcoTier.NORMAL, eco_co2 := 0.0) -> void:
 	var v := _open_overlay("Tag %d geschafft" % finished_day, "Wähle Nachschub und eine Verbesserung für morgen.", 720)
-	var eco := _label(eco_summary(finished_day, eco_share, eco_tier), 14, {Config.EcoTier.LOW: Config.C_DANGER, Config.EcoTier.HIGH: Config.C_GREEN}.get(eco_tier, Config.C_INK) if finished_day >= Config.ECO_FROM_DAY else Config.C_INK)
+	var eco := _label(eco_summary(finished_day, eco_share, eco_tier, eco_co2), 14, {Config.EcoTier.LOW: Config.C_DANGER, Config.EcoTier.HIGH: Config.C_GREEN}.get(eco_tier, Config.C_INK) if finished_day >= Config.ECO_FROM_DAY else Config.C_INK)
 	_wrap_words(eco)
 	eco.custom_minimum_size = Vector2(660, 0)
 	v.add_child(eco)
@@ -755,7 +929,7 @@ func show_upgrades(choices: Array, supply: Array, finished_day: int, eco_share :
 		row.add_theme_constant_override("separation", 12)
 		var group := ButtonGroup.new()
 		for i in items.size():
-			var c := _card(items[i].title, items[i].text, 96 if section == 0 else 132)
+			var c := _card(items[i].title, items[i].text, 96 if section == 0 else 132, 0, CARD_ICONS.get(items[i].id, ""))
 			c.toggle_mode = true
 			c.button_group = group
 			c.add_theme_stylebox_override("hover_pressed", _box(Config.C_SLOT, Config.C_INK, 12, 2, 14))
