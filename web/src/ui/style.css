@@ -388,6 +388,10 @@ h4 {
 }
 .bb-title {
   position: absolute;
+  /* Above .bb-inner (which reaches up under the title), so "Zeigen" can be
+   * clicked; the title itself lets the bar's tooltip through. */
+  z-index: 2;
+  pointer-events: none;
   left: 14px;
   right: 36px;
   top: 5px;
@@ -406,6 +410,29 @@ h4 {
 }
 .bb-status {
   font-weight: 800;
+}
+/* "Zeigen ›" after the status when a place lacks power (map/shortage.ts). */
+.bb-show {
+  pointer-events: auto;
+  margin-left: 8px;
+  padding: 0 7px;
+  font: inherit;
+  font-size: 12px;
+  font-weight: 700;
+  color: var(--danger);
+  background: transparent;
+  border: 1px solid var(--danger);
+  border-radius: 6px;
+  cursor: pointer;
+  vertical-align: 1px;
+}
+.bb-show:hover {
+  background: rgba(200, 60, 50, 0.08);
+}
+.bbc-top .bb-show {
+  margin-left: 0;
+  flex: none;
+  min-height: 28px;
 }
 .bb-help {
   position: absolute;
@@ -787,17 +814,81 @@ h4 {
 .pick-text svg {
   flex: none;
 }
+/* Achievements: done ones in green with a check, open ones dashed with a
+ * progress bar (play-test: "hard to see what we achieved and what not"). */
+.ach-head {
+  margin-top: 4px;
+  font-size: 13px;
+  font-weight: 800;
+  color: var(--ink-soft);
+}
+.ach-head.done {
+  color: var(--green);
+}
 .ach {
-  display: flex;
-  align-items: center;
-  gap: 10px;
+  border-radius: 9px;
+  padding: 9px 12px;
+  font-size: 13px;
 }
 .ach h4 {
   font-size: 15px;
   font-weight: 700;
 }
-.ach div div {
-  font-size: 13px;
+.ach.done {
+  display: flex;
+  align-items: flex-start;
+  gap: 10px;
+  background: rgba(76, 160, 90, 0.13);
+  border: 1px solid rgba(76, 160, 90, 0.45);
+  color: var(--green);
+}
+.ach.done h4 {
+  color: var(--green);
+}
+.ach-check {
+  flex: none;
+  width: 24px;
+  height: 24px;
+  margin-top: 1px;
+  border-radius: 50%;
+  background: var(--green);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+.ach.open {
+  border: 1.5px dashed var(--outline);
+  color: var(--ink-soft);
+}
+.ach.open h4 {
+  color: var(--ink);
+}
+.ach-top {
+  display: flex;
+  justify-content: space-between;
+  align-items: baseline;
+  gap: 8px;
+}
+.ach-count {
+  font-weight: 700;
+  color: var(--ink);
+  white-space: nowrap;
+}
+.ach-bar {
+  height: 7px;
+  margin: 6px 0 5px;
+  border-radius: 4px;
+  background: rgba(60, 45, 30, 0.12);
+  overflow: hidden;
+}
+.ach-bar > div {
+  height: 100%;
+  border-radius: 4px;
+  background: var(--amber, #e0a030);
+}
+.ach-reward {
+  font-size: 12px;
+  margin-top: 2px;
 }
 .credits-sec {
   display: flex;
@@ -1107,8 +1198,11 @@ h4 {
   flex: 1;
   min-width: 0;
   overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
+  /* Short of power the status names the place: two lines are fine. */
+  display: -webkit-box;
+  -webkit-line-clamp: 2;
+  -webkit-box-orient: vertical;
+  line-height: 1.25;
 }
 .bbc-demand {
   font-size: 11px;

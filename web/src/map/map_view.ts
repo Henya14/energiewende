@@ -69,6 +69,7 @@ import {
 } from "./geometry";
 import { type FontSpec, LabelLayout, type LayoutState, type Measure, type Placed, ROW_GAP, type Row, rowFont } from "./layout";
 import { type BeadTrack, newTrack, stepBeads } from "./beads";
+import { isShort } from "./shortage";
 import { EASE_SECONDS, gameDaylight, rotorSpeed } from "./weather";
 
 /** Night tint over the board at full night (pieces and labels stay untinted). */
@@ -227,6 +228,11 @@ export class MapView implements LayoutState {
 
   /** Design space -> screen. Without one, draw() maps design pixels 1:1. */
   camera: Camera | null = null;
+  /** 0..1, eases towards 1 while a place lacks power: the rest of the map
+   * (zones, streaks, beads) gets quieter and the short places get a red ring
+   * (play-test: "too much happening, hard to tell which city lacks power"). */
+  shortFade = 0.0;
+  private _anyShort = false;
 
   /** Drawn line paths (with bundle offsets), rebuilt only when lines change. */
   readonly paths = new LinePaths();
@@ -280,6 +286,12 @@ export class MapView implements LayoutState {
     this.labels.layoutAge += delta;
     this._updateWeather(delta);
     this.labels.layoutFrames += 1;
+    this._anyShort = false;
+    if (this.sim !== null) for (const n of this.sim.nodes.values()) if (isShort(n)) { this._anyShort = true; break; }
+    // About 0.6 s in, 1 s out: a short flicker of a shortage does not flash.
+    const target = this._anyShort ? 1.0 : 0.0;
+    const rate = this._anyShort ? 1.0 / 0.6 : 1.0 / 1.0;
+    this.shortFade = target > this.shortFade ? Math.min(target, this.shortFade + rate * delta) : Math.max(target, this.shortFade - rate * delta);
     for (const p of this.pulses) p.t += delta;
     if (this.pulses.length > 0) this.pulses = this.pulses.filter((p) => p.t < 2.4);
     this._refreshLayers();
@@ -467,10 +479,18 @@ export class MapView implements LayoutState {
     ctx.drawImage(layers.board.canvas, 0, 0);
     ctx.setTransform(...tf);
     const bp = boardData().boardPoly;
+    // Quieter background while a place lacks power: a land-coloured veil over
+    // zones and seas, under the night tint (so night stays night); streaks and
+    // beads fade too. Pieces, lines and labels stay sharp.
+    if (this.shortFade > 0.001) polygon(ctx, bp, withAlpha(Config.C_LAND, 0.55 * this.shortFade));
     // night, dusk: the board polygon in the tint colour, like the layer modulate.
     if (this._nightAlpha > 0.001) polygon(ctx, bp, withAlpha(C_NIGHT, this._nightAlpha));
     if (this._duskAlpha > 0.0) polygon(ctx, bp, rgba(0.95, 0.55, 0.25, this._duskAlpha));
-    if (sim !== null) this._drawStreaks(ctx);
+    if (sim !== null) {
+      ctx.globalAlpha = 1.0 - 0.7 * this.shortFade;
+      this._drawStreaks(ctx);
+      ctx.globalAlpha = 1.0;
+    }
     ctx.setTransform(1, 0, 0, 1, 0, 0);
     if (layers.pulse.used) {
       ctx.globalAlpha = Math.max(0, Math.min(1, this._pulseAlpha));
@@ -481,10 +501,12 @@ export class MapView implements LayoutState {
     if (sim !== null) {
       ctx.setTransform(...tf);
       this._ensureBeadSprites(scale);
+      ctx.globalAlpha = 1.0 - 0.45 * this.shortFade;
       for (const l of sim.lines.values()) {
         const path = this.paths.drawnPaths.get(l.id);
         if (path !== undefined) this._drawFlowBeads(ctx, l, path);
       }
+      ctx.globalAlpha = 1.0;
       // Beads advance by the time since the last draw, once per frame.
       this._beadDt = 0.0;
       if (this._beadTracks.size > sim.lines.size) {
@@ -967,6 +989,15 @@ export class MapView implements LayoutState {
           }
           break;
         }
+      }
+      if (this.shortFade > 0.001 && isShort(n)) {
+        // A thick red ring that breathes slowly, plus a faint wave going out.
+        const ext = nodeExtent(n);
+        const breathe = 0.5 + 0.5 * Math.sin(this.time * 3.0);
+        const a = this.shortFade;
+        arc(c, n.pos.x, n.pos.y, ext + 5.0 + 2.0 * breathe, 0.0, TAU, withAlpha(Config.C_DANGER, 0.9 * a), 4.0);
+        const wave = fmod(this.time * 0.8 + n.id * 0.37, 1.0);
+        arc(c, n.pos.x, n.pos.y, ext + 8.0 + 18.0 * wave, 0.0, TAU, withAlpha(Config.C_DANGER, 0.45 * (1.0 - wave) * a), 2.5);
       }
       if (n.id === this.focusNode) {
         const pulse = 0.5 + 0.5 * Math.sin(this.time * 6.0);

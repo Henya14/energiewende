@@ -10,6 +10,7 @@ import * as Config from "../sim/config";
 import { Kind as K } from "../sim/config";
 import { ceili, formatFixed, roundi } from "../sim/gdmath";
 import * as Geo from "../sim/geo";
+import { isShort } from "./shortage";
 import type { PowerLine } from "../sim/power_line";
 import type { PowerNode } from "../sim/power_node";
 import type { Sim } from "../sim/sim";
@@ -244,7 +245,7 @@ export class LabelLayout {
         const num = `${formatFixed(n.delivered, 1)} / ${formatFixed(n.demand, 1)} GW`;
         // Play-testing: "2.7 / 3.0 GW" on a town looked like a line's load.
         // A short problem badge per kind: towns say what is missing, lines say they are full.
-        if (n.servedRatio() < Config.SERVED_RATIO) {
+        if (isShort(n)) {
           rows.push({ text: `fehlt ${formatFixed(n.demand - n.delivered, 1)} GW`, style: "badge" });
         } else if (detail) {
           rows.push({ text: num, style: "num", col: Config.C_GREEN });

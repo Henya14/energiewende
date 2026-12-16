@@ -22,6 +22,7 @@ import type { FeedbackStatus, GameApi, GameDeps, Info, MixPart, Overlay, SaveRes
 import { FeedbackSender, blocker } from "./feedback";
 import { TOOLS, toolHelp } from "./hud_text";
 import { Selection } from "./selection";
+import { shortPlaces } from "../map/shortage";
 import { SAVE_KEY, loadContinuable, loadSettings, saveSettings, writeText } from "./storage";
 
 /** Real seconds between autosaves while a game is open (menu.gd). Play-test 2:
@@ -519,6 +520,19 @@ export class Game implements GameApi {
     this.selection.click(nodeId, lineId);
     this._updateInfo();
     this._changed();
+  }
+
+  showShortage(): void {
+    if (this._blocked() || this.sim === null) return;
+    const list = shortPlaces(this.sim);
+    if (list.length === 0) return;
+    // Pressed again while one of them is selected: the next one, so every
+    // short place can be reached from the bar.
+    const at = list.findIndex((s) => s.id === this.view.selectedNode);
+    const pick = list[(at + 1) % list.length];
+    this.selectFromStats(pick.id, -1);
+    const n = this.sim.nodes.get(pick.id);
+    if (n !== undefined) this.view.camera?.centerOn(n.pos.x, n.pos.y);
   }
 
   setSound(on: boolean): void {

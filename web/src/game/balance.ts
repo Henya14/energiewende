@@ -12,6 +12,7 @@ import * as Config from "../sim/config";
 import { formatFixed } from "../sim/gdmath";
 import type { Sim } from "../sim/sim";
 import { css, withAlpha } from "../map/draw";
+import { type Short, shortStatusText } from "../map/shortage";
 
 export const BG = "#f6ecd3";
 export const TRACK = "#e2d3b0";
@@ -80,11 +81,15 @@ export interface BalanceStatus {
   color: string;
 }
 
-/** Short diagnosis: is the grid or the generation the problem? */
-export function status(v: BalanceValues): BalanceStatus {
+/** Short diagnosis: is the grid or the generation the problem? With the short
+ * places (map/shortage.ts) it also says where: "−0.4 GW in Nürnberg: Trassen
+ * fehlen" (play-test: "hard to tell which city has not enough power"). */
+export function status(v: BalanceValues, short: readonly Short[] = []): BalanceStatus {
   const unused = v.coalReserve + v.curtailed;
   if (v.missing <= 0.05) return { text: "Bedarf gedeckt", color: Config.C_GREEN };
-  if (unused > 0.3) return { text: `−${formatFixed(v.missing, 1)} GW: Strom wäre da, Trassen fehlen`, color: Config.C_DANGER };
+  const grid = unused > 0.3;
+  if (short.length > 0) return { text: shortStatusText(v.missing, short, grid), color: Config.C_DANGER };
+  if (grid) return { text: `−${formatFixed(v.missing, 1)} GW: Strom wäre da, Trassen fehlen`, color: Config.C_DANGER };
   return { text: `−${formatFixed(v.missing, 1)} GW: zu wenig Kraftwerke`, color: Config.C_DANGER };
 }
 

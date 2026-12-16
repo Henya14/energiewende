@@ -149,6 +149,16 @@ export class Camera {
     if (this.ox !== ox || this.oy !== oy) this.version += 1;
   }
 
+  /** Zoomed in, move the map so the design point is in the middle (as far as
+   * the clamp allows). At zoom 1 the whole board is in sight already. */
+  centerOn(dx: number, dy: number): void {
+    if (this.zoom <= MIN_ZOOM) return;
+    this.ox = this.cssW / 2 - dx * this.scale;
+    this.oy = this.cssH / 2 - dy * this.scale + this.lift;
+    this._clamp();
+    this.version += 1;
+  }
+
   /** At zoom 1 the board sits centred (see _fit). Zoomed in, the
    * board stays on screen: a board smaller than the window stays inside it,
    * a larger one always covers it. */

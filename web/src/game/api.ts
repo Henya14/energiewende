@@ -107,6 +107,9 @@ export interface GameApi {
   setStatsTab(i: number): void;
   /** A row in the statistics panel: pick it like on the map. */
   selectFromStats(nodeId: number, lineId: number): void;
+  /** "Zeigen" in the balance bar: select the place that lacks most power; again
+   * selects the next one (map/shortage.ts decides who is short). */
+  showShortage(): void;
   setSound(on: boolean): void;
   saveNow(): SaveResult;
 

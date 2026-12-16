@@ -35,7 +35,7 @@ export function App({ game, refresh, fullscreen, helpOpen = false }: AppProps) {
   const desktop = layout === "desktop";
   const portrait = layout === "portrait";
   const landscape = layout === "landscape";
-  const bar = <BalanceBar sim={game.sim} helpOpen={help} setHelpOpen={setHelp} compact={!desktop} />;
+  const bar = <BalanceBar sim={game.sim} helpOpen={help} setHelpOpen={setHelp} compact={!desktop} onShow={() => game.showShortage()} />;
   return (
     <div class={`ew-root ${layout}`}>
       <aside class="ew-left">{desktop ? <LeftPanel game={game} /> : portrait ? <StatusStrip game={game} /> : <ToolBar game={game} rail />}</aside>

@@ -11,6 +11,7 @@ import * as FB from "../game/feedback";
 import { CARD_ICONS, ecoSummary, ecoSummaryColor, fitFontSize, upgradeHeads } from "../game/hud_text";
 import { CardIcon } from "./card_icon";
 import { measureText } from "./measure";
+import { achievementRows } from "../game/achievements";
 
 /** Overlay card: dim layer, centred card with heading and body (hud.gd _open_overlay). */
 function Sheet(props: { title: string; body?: string; width: number; children?: ComponentChildren }) {
@@ -233,23 +234,40 @@ function EndSheet({ game, o }: { game: GameApi; o: Extract<Overlay, { kind: "end
 // --- Achievements, credits ---------------------------------------------------------------
 
 function AchievementsSheet({ game }: { game: GameApi }) {
-  const reached = game.sim !== null ? game.sim.achieved : [];
+  const rows = achievementRows(game.sim);
+  const done = rows.filter((r) => r.done);
+  const open = rows.filter((r) => !r.done);
   return (
-    <Sheet title="Erfolge" body="Jeder Erfolg zählt einmal pro Spiel und bringt sofort eine Belohnung." width={480}>
-      {Config.ACHIEVEMENTS.map((a) => {
-        const done = reached.includes(a.id);
-        return (
-          <div key={a.id} class="ach">
-            <svg width={18} height={18} viewBox="0 0 18 18" aria-label={done ? "erreicht" : "offen"}>
-              {done ? <circle cx={9} cy={9} r={8} fill={Config.C_GREEN} /> : <circle cx={9} cy={9} r={7} fill="none" stroke={Config.C_INK_SOFT} stroke-width={1.5} />}
+    <Sheet title="Erfolge" body={`${done.length} von ${rows.length} geschafft. Jeder Erfolg zählt einmal pro Spiel und bringt sofort eine Belohnung.`} width={480}>
+      {done.length > 0 && <div class="ach-head done">✓ Geschafft</div>}
+      {done.map((r) => (
+        <div key={r.id} class="ach done">
+          <span class="ach-check" aria-label="geschafft">
+            <svg width={14} height={14} viewBox="0 0 14 14" aria-hidden="true">
+              <path d="M2.5 7.5 L5.8 10.5 L11.5 3.5" fill="none" stroke="#fff" stroke-width={2.4} stroke-linecap="round" stroke-linejoin="round" />
             </svg>
-            <div>
-              <h4>{a.title}</h4>
-              <div style={{ color: done ? "var(--green)" : "var(--ink-soft)" }}>{`${a.text} · Belohnung: ${a.reward}`}</div>
-            </div>
+          </span>
+          <div>
+            <h4>{r.title}</h4>
+            <div>{r.text}</div>
+            <div class="ach-reward">Bekommen: {r.reward}</div>
           </div>
-        );
-      })}
+        </div>
+      ))}
+      {open.length > 0 && <div class="ach-head">Noch offen</div>}
+      {open.map((r) => (
+        <div key={r.id} class="ach open">
+          <div class="ach-top">
+            <h4>{r.title}</h4>
+            <span class="ach-count">{r.progressText}</span>
+          </div>
+          <div>{r.text}</div>
+          <div class="ach-bar" role="progressbar" aria-valuemin={0} aria-valuemax={100} aria-valuenow={Math.round(r.progress * 100)}>
+            <div style={{ width: `${Math.round(r.progress * 100)}%` }} />
+          </div>
+          <div class="ach-reward">Belohnung: {r.reward}</div>
+        </div>
+      ))}
       <BackButton onClick={() => game.escape()} />
     </Sheet>
   );

@@ -8,6 +8,7 @@ import type { Sim } from "../sim/sim";
 import { type BalanceValues, HELP_LINES, TIP_DEMAND, TIP_GENERAL, TIP_HELP, TIP_UNUSED, TITLE, balanceValues, status } from "../game/balance";
 import { layoutBalance } from "./balance_layout";
 import { measureText } from "./measure";
+import { shortPlaces } from "../map/shortage";
 
 const ZERO: BalanceValues = { green: 0, wind: 0, solar: 0, imported: 0, storage: 0, coal: 0, missing: 0, demand: 0, coalReserve: 0, curtailed: 0 };
 
@@ -21,7 +22,7 @@ function Wedge({ x }: { x: number }) {
   );
 }
 
-export function BalanceBar({ sim, helpOpen, setHelpOpen, compact = false }: { sim: Sim | null; helpOpen: boolean; setHelpOpen: (on: boolean) => void; compact?: boolean }) {
+export function BalanceBar({ sim, helpOpen, setHelpOpen, compact = false, onShow }: { sim: Sim | null; helpOpen: boolean; setHelpOpen: (on: boolean) => void; compact?: boolean; onShow?: () => void }) {
   const inner = useRef<HTMLDivElement>(null);
   const [width, setWidth] = useState(540);
   useEffect(() => {
@@ -36,7 +37,18 @@ export function BalanceBar({ sim, helpOpen, setHelpOpen, compact = false }: { si
   }, [compact]);
 
   const v = sim !== null ? balanceValues(sim) : ZERO;
-  const st = status(v);
+  const short = sim !== null && v.missing > 0.05 ? shortPlaces(sim) : [];
+  const st = status(v, short);
+  // "Zeigen": select the place that lacks most power (again: the next one).
+  const showButton = short.length > 0 && onShow !== undefined && (
+    <button class="bb-show" data-tip={short.length > 1 ? "Zeigt die Orte nacheinander" : "Zeigt den Ort auf der Karte"}
+      onClick={(e) => {
+        e.stopPropagation();
+        onShow();
+      }}>
+      Zeigen ›
+    </button>
+  );
   const lay = layoutBalance(v, width, measureText);
   const helpButton = (
     <button class={helpOpen ? "bb-help on" : "bb-help"} data-tip={helpOpen ? "" : TIP_HELP} aria-label="Hilfe zur Leiste" aria-expanded={helpOpen}
@@ -61,6 +73,7 @@ export function BalanceBar({ sim, helpOpen, setHelpOpen, compact = false }: { si
           <span class="bb-status" style={{ color: st.color }}>
             {st.text}
           </span>
+          {showButton}
           {/* Short of power, the status needs the room (it names the GW). */}
           {v.missing <= 0.05 && (
             <span class="bbc-demand" data-tip={TIP_DEMAND}>
@@ -97,6 +110,7 @@ export function BalanceBar({ sim, helpOpen, setHelpOpen, compact = false }: { si
         <span class="bb-status" style={{ color: st.color }}>
           {st.text}
         </span>
+        {showButton}
       </div>
       {helpButton}
       <div class="bb-inner" ref={inner}>
