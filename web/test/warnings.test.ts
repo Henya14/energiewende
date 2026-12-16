@@ -48,7 +48,7 @@ describe("who lacks power", () => {
   });
 
   it("the bar's status says where; without a short place it stays as before", () => {
-    const v = { green: 0, wind: 0, solar: 0, imported: 0, storage: 0, coal: 5, missing: 0.4, demand: 6, coalReserve: 2, curtailed: 0 };
+    const v = { green: 0, wind: 0, solar: 0, imported: 0, storage: 0, coal: 5, nuclear: 0, missing: 0.4, demand: 6, coalReserve: 2, curtailed: 0 };
     const one = [{ id: 3, name: "Nürnberg", missing: 0.4 }];
     expect(status(v, one).text).toBe("−0.4 GW in Nürnberg: Trassen fehlen");
     expect(status({ ...v, coalReserve: 0 }, one).text).toBe("−0.4 GW in Nürnberg: zu wenig Kraftwerke");
@@ -107,7 +107,8 @@ describe("achievements screen", () => {
     s.achieved.push("coal_off");
     rows = achievementRows(s);
     expect(rows[0]).toMatchObject({ id: "coal_off", done: true, text: "Ein altes Kohlekraftwerk abgeschaltet", progress: 1 });
-    expect(rows.slice(1).map((r) => r.id)).toEqual(["solar_2", "eco_day"]);
+    expect(rows.slice(1).every((r) => !r.done)).toBe(true);
+    expect(rows.slice(1).map((r) => r.id).slice(0, 2)).toEqual(["solar_2", "eco_day"]);
   });
 
   it("green day: today's share so far against the 50 % goal", () => {
@@ -121,6 +122,6 @@ describe("achievements screen", () => {
   });
 
   it("before a game: nothing done, no progress", () => {
-    expect(achievementRows(null).map((r) => r.done)).toEqual([false, false, false]);
+    expect(achievementRows(null).map((r) => r.done)).toEqual(Config.ACHIEVEMENTS.map(() => false));
   });
 });

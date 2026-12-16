@@ -16,6 +16,13 @@ export const FULL_LOAD = 0.97;
 export const W_SMALL = 5.5;
 export const W_BIG = 9.0;
 export const LINE_GAP = 11.0;
+/** Play-test 3 ("manchmal überschneiden sie sich"): parallel lines closer than
+ * this side by side are one bundle too. Two routes between nearby places often
+ * run 6-15 px apart; slotted in separate bundles they were pushed onto each
+ * other. Together they get slots LINE_GAP apart around their common middle.
+ * Wider (2 x LINE_GAP) chains far-apart lines into one bundle and drags them
+ * across; test/line_order.test.ts measures both. */
+export const BUNDLE_SIDE = 1.5 * LINE_GAP;
 
 /** Drawn width of a line of this size. */
 export function lineWidth(size: number): number {
@@ -31,6 +38,7 @@ export function nodeRadius(n: PowerNode): number {
     case K.HOUSING:
       return 8.0 + n.baseDemand * 1.3;
     case K.COAL:
+    case K.NUCLEAR:
       return 12.0;
     case K.HUB:
       return 6.0;
@@ -47,7 +55,7 @@ export function ringRadius(n: PowerNode): number {
 
 /** Light disc behind the pips. 0 for pieces without a ring. */
 export function haloRadius(n: PowerNode): number {
-  if (n.isConsumer() || n.kind === K.COAL) return ringRadius(n) + 4.0;
+  if (n.isConsumer() || n.kind === K.COAL || n.kind === K.NUCLEAR) return ringRadius(n) + 4.0;
   return 0.0;
 }
 
@@ -56,6 +64,7 @@ export function nodeExtent(n: PowerNode): number {
   if (n.isConsumer()) return haloRadius(n) + 1.0 + (n.pressure > 0.005 ? 9.0 : 0.0);
   switch (n.kind) {
     case K.COAL:
+    case K.NUCLEAR:
       return haloRadius(n) + 2.0;
     case K.HUB:
       return 9.0;
@@ -316,7 +325,7 @@ function findRoot(parent: number[], i: number): number {
  * Inlined float32 arithmetic (no allocation): this runs for every pair of
  * segments, the same operations and roundings as the Vector2 code in Godot.
  */
-export function segsOverlap(s1: Seg, s2: Seg): boolean {
+export function segsOverlap(s1: Seg, s2: Seg, side = 2.5): boolean {
   const f = fround;
   const ax = s1.a.x;
   const ay = s1.a.y;
@@ -337,7 +346,7 @@ export function segsOverlap(s1: Seg, s2: Seg): boolean {
   if (Math.abs(f(f(ux * n2y) - f(uy * n2x))) > 0.02) return false;
   const wx = f(s2.a.x - ax);
   const wy = f(s2.a.y - ay);
-  if (Math.abs(f(f(ux * wy) - f(uy * wx))) > 2.5) return false;
+  if (Math.abs(f(f(ux * wy) - f(uy * wx))) > side) return false;
   const t0 = f(f(ux * wx) + f(uy * wy));
   const vx = f(s2.b.x - ax);
   const vy = f(s2.b.y - ay);
@@ -497,7 +506,7 @@ export class LinePaths {
     for (let i = 0; i < segs.length; i++) parent.push(i);
     for (let i = 0; i < segs.length; i++) {
       for (let j = i + 1; j < segs.length; j++) {
-        if (segs[i].id !== segs[j].id && segsOverlap(segs[i], segs[j])) {
+        if (segs[i].id !== segs[j].id && segsOverlap(segs[i], segs[j], BUNDLE_SIDE)) {
           const ri = findRoot(parent, i);
           const rj = findRoot(parent, j);
           if (ri !== rj) parent[rj] = ri;
@@ -523,13 +532,35 @@ export class LinePaths {
       const refDir = m0.b.sub(m0.a).normalized();
       const keys = bundleKeys(members, segs, clean, refDir);
       const ids = [...keys.keys()];
-      sortCustom(ids, (x, y) => keys.get(x)! < keys.get(y)! || (keys.get(x) === keys.get(y) && x < y));
+      // Where each line runs across the bundle now (along the shared normal):
+      // routes of nearby places are not exactly on one line.
+      const nrm = orthogonal(refDir);
+      const across = new Map<number, number>();
+      for (const m of members) {
+        const s = segs[m];
+        if (!across.has(s.id)) across.set(s.id, nrm.dot(s.a.add(s.b).div(2.0).sub(m0.a)));
+      }
+      // Same exit key: the line already further toward +normal keeps that side,
+      // so lines that were side by side are not swapped (that made them cross).
+      const key = (x: number): number => keys.get(x)!;
+      const at = (x: number): number => across.get(x)!;
+      sortCustom(ids, (x, y) => key(x) < key(y) || (key(x) === key(y) && (at(x) < at(y) - 0.5 || (Math.abs(at(x) - at(y)) <= 0.5 && x < y))));
+      let lo = Infinity;
+      let hi = -Infinity;
+      for (const id of ids) {
+        lo = minf(lo, at(id));
+        hi = maxf(hi, at(id));
+      }
+      const mid = (lo + hi) / 2.0;
       for (const m of members) {
         const s = segs[m];
         const dir = s.b.sub(s.a).normalized();
         const flip = dir.dot(refDir) > 0.0 ? 1.0 : -1.0;
         const slot = ids.indexOf(s.id);
-        offsets.get(s.id)![s.i] = (slot - (ids.length - 1) / 2.0) * LINE_GAP * flip;
+        // Target track across the bundle, minus where this segment already is.
+        const target = mid + (slot - (ids.length - 1) / 2.0) * LINE_GAP;
+        const here = nrm.dot(s.a.add(s.b).div(2.0).sub(m0.a));
+        offsets.get(s.id)![s.i] = (target - here) * flip;
       }
     }
     for (const [id, path] of clean) {

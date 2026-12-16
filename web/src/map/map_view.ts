@@ -71,6 +71,7 @@ import { type FontSpec, LabelLayout, type LayoutState, type Measure, type Placed
 import { type BeadTrack, newTrack, stepBeads } from "./beads";
 import { isShort } from "./shortage";
 import { EASE_SECONDS, gameDaylight, rotorSpeed } from "./weather";
+import * as Rules from "../sim/rules";
 
 /** Night tint over the board at full night (pieces and labels stay untinted). */
 export const NIGHT_TINT = 0.36;
@@ -105,6 +106,8 @@ export type PlacePreviewLike = Partial<PlacePreview>;
 interface BoardData {
   boardPoly: Vec2[];
   outline: Vec2[];
+  /** Main land and islands. */
+  lands: Vec2[][];
   seas: Vec2[][];
   mountains: { polys: Vec2[][]; center: Vec2 }[];
   rivers: Vec2[][];
@@ -114,9 +117,12 @@ interface BoardData {
 }
 
 let _boardData: BoardData | null = null;
+let _boardCountry = "";
 
+/** The still map of the active country (rebuilt when the country changes). */
 export function boardData(): BoardData {
-  if (_boardData !== null) return _boardData;
+  if (_boardData !== null && _boardCountry === Geo.countryId()) return _boardData;
+  _boardCountry = Geo.countryId();
   const boardPoly = roundedRect(BOARD, Config.BOARD_RADIUS);
   const clip = (poly: Vec2[]): Vec2[][] => clipToConvex(poly, boardPoly);
   const seas: Vec2[][] = [];
@@ -128,7 +134,7 @@ export function boardData(): BoardData {
     for (let i = 0; i < 3; i++) rings.push(clip(circlePoly(z.center.x, z.center.y, z.radius * (1.0 - i * 0.22), 40)));
     return rings;
   });
-  _boardData = { boardPoly, outline: Geo.outline(), seas, mountains, rivers: Geo.rivers(), zones, zonePolys };
+  _boardData = { boardPoly, outline: Geo.outline(), lands: Geo.landParts(), seas, mountains, rivers: Geo.rivers(), zones, zonePolys };
   return _boardData;
 }
 
@@ -208,6 +214,8 @@ export class MapView implements LayoutState {
   /** The hovered line would be upgraded on click (green), not demolished (red). */
   hoverUpgrade = false;
   selectedNode = -1;
+  /** Cached Sim.flowLinks of the picked node (see _drawFlowLinks). */
+  private _links: { key: string; nodes: [number, number][]; lines: Set<number> } | null = null;
   dragFrom = -1;
   dragPos: Vec2 = Vec2.ZERO;
   dragPreview: DragPreview = {};
@@ -253,7 +261,7 @@ export class MapView implements LayoutState {
   // Layer state (world_view.gd _refresh_layers).
   private _layers: Record<"board" | "pulse" | "under" | "over", Layer> | null = null;
   private _netSig = "";
-  private _zoneSig = -2;
+  private _zoneSig = "";
   private _camVersion = -1;
   private _boardDirty = true;
   private _gridDirty = true;
@@ -360,8 +368,10 @@ export class MapView implements LayoutState {
     const dusk = hasSim ? 1.0 - Math.abs(this._light * 2.0 - 1.0) : 0.0;
     this._duskAlpha = dusk > 0.02 ? dusk * 0.08 : 0.0;
     this._pulseAlpha = 0.7 + 0.3 * Math.sin(this.time * 5.0);
-    if (this.showZoneKind !== this._zoneSig) {
-      this._zoneSig = this.showZoneKind;
+    // The board also changes with the country (a new game on another map).
+    const zoneSig = `${this.showZoneKind}|${Geo.countryId()}`;
+    if (zoneSig !== this._zoneSig) {
+      this._zoneSig = zoneSig;
       this._boardDirty = true;
     }
     const sig = this.netSignature();
@@ -564,7 +574,7 @@ export class MapView implements LayoutState {
       const col = z.kind === K.WIND ? Config.C_WIND : Config.C_SOLAR;
       for (const ring of d.zonePolys[i]) for (const poly of ring) polygon(c, poly, withAlpha(col, strong ? 0.16 : 0.07));
     }
-    polygon(c, d.outline, Config.C_LAND);
+    for (const land of d.lands) polygon(c, land, Config.C_LAND);
     // Re-tint zones on land (the land polygon covers them).
     for (let i = 0; i < d.zones.length; i++) {
       const z = d.zones[i];
@@ -584,7 +594,7 @@ export class MapView implements LayoutState {
         }
       }
     }
-    polyline(c, d.outline, Config.C_BORDER, 2.0, true);
+    for (const land of d.lands) polyline(c, land, Config.C_BORDER, 2.0, true);
     return true;
   }
 
@@ -820,7 +830,7 @@ export class MapView implements LayoutState {
     if (n.isConsumer()) {
       this._pips(c, n, n.servedRatio(), false);
       this._timer(c, n);
-    } else if (n.kind === K.COAL) {
+    } else if (n.kind === K.COAL || n.kind === K.NUCLEAR) {
       this._pips(c, n, n.available > 0.0 ? clampf(n.produced / n.available, 0.0, 1.0) : 0.0, true);
     }
   }
@@ -850,6 +860,14 @@ export class MapView implements LayoutState {
         // Smoke: _drawAnimated.
         break;
       }
+      case K.NUCLEAR: {
+        // Cooling tower: a waisted trapezoid on the piece, steam in _drawAnimated.
+        this._piece(c, "oct", p.x, p.y - 3, r, col[0], col[1], 5);
+        const s = r * 0.55;
+        const cy = p.y - 3;
+        polygon(c, [new Vec2(-s * 0.75, s), new Vec2(-s * 0.45, 0), new Vec2(-s * 0.6, -s), new Vec2(s * 0.6, -s), new Vec2(s * 0.45, 0), new Vec2(s * 0.75, s)], Config.C_NUCLEAR, p.x, cy);
+        break;
+      }
       case K.WIND:
         this._piece(c, "disc", p.x, p.y - 2, r, col[0], col[1]);
         // Rotors turn with the wind (still in a calm): _drawAnimated.
@@ -876,7 +894,7 @@ export class MapView implements LayoutState {
         const cx = p.x;
         const cy = p.y - 3;
         this._piece(c, "disc", cx, cy, r * 0.85, col[0], col[1], 6);
-        const level = clampf(n.stored / Config.BATTERY_CAPACITY, 0.0, 1.0);
+        const level = clampf(n.stored / Rules.batteryCapacity(n), 0.0, 1.0);
         if (level > 0.01) arc(c, cx, cy, r * 0.55, -PI / 2, -PI / 2 + TAU * level, rgba(1, 1, 1, 0.85), 2.5);
         circle(c, cx, cy, 2.0, rgba(1, 1, 1, 0.85));
         break;
@@ -976,6 +994,18 @@ export class MapView implements LayoutState {
           }
           break;
         }
+        case K.NUCLEAR: {
+          // White steam, as much as it runs.
+          const r2 = nodeRadius(n);
+          const share = clampf(n.level, 0.0, 1.0);
+          if (share > 0.0) {
+            for (let i = 0; i < 3; i++) {
+              const t = fposmod(this.time * 0.4 + i / 3.0, 1.0);
+              circle(c, n.pos.x + t * 5.0, n.pos.y - r2 * 1.2 - t * 16.0, 3.5 + t * 5.0, rgba(0.97, 0.97, 0.97, (1.0 - t) * 0.6 * share));
+            }
+          }
+          break;
+        }
         case K.SOLAR: {
           const sun = clampf(sim.sun() * 1.5, 0.0, 1.0);
           const ph = fposmod(this.time * 0.3 + n.id * 0.37, 1.0);
@@ -1004,6 +1034,7 @@ export class MapView implements LayoutState {
         arc(c, n.pos.x, n.pos.y, nodeExtent(n) + 6.0 + 3.0 * pulse, 0.0, TAU, Config.C_AMBER, 3.0);
       }
     }
+    this._drawFlowLinks(c, sim);
     const fl = this.focusLine;
     if (fl !== -1 && this.paths.drawnPaths.has(fl) && sim.lines.has(fl)) {
       const pulse2 = 0.5 + 0.5 * Math.sin(this.time * 6.0);
@@ -1013,6 +1044,48 @@ export class MapView implements LayoutState {
     this._drawUpcoming(c, sim);
     this._drawPreviews(c, sim);
     this._drawPulses(c);
+  }
+
+  /** Play-test 3: a picked town shows the plants its power comes from, a
+   * picked plant the places it feeds, and the lines in between glow. The
+   * trace (Sim.flowLinks) is redone twice a second, not every frame. */
+  private _drawFlowLinks(c: Ctx, sim: Sim): void {
+    const id = this.selectedNode;
+    if (id === -1 || !sim.nodes.has(id)) {
+      this._links = null;
+      return;
+    }
+    const key = `${instanceId(sim)}|${id}|${sim.revision}|${Math.floor(this.time * 2.0)}`;
+    if (this._links === null || this._links.key !== key) this._links = { key, ...sim.flowLinks(id) };
+    const links = this._links;
+    if (links.nodes.length === 0) return;
+    const pulse = 0.5 + 0.5 * Math.sin(this.time * 4.0);
+    for (const lid of links.lines) {
+      const path = this.paths.drawnPaths.get(lid);
+      const line = sim.lines.get(lid);
+      if (path === undefined || line === undefined) continue;
+      const w = line.size === LineSize.BIG ? W_BIG : W_SMALL;
+      polyline(c, path, withAlpha(Config.C_AMBER, 0.18 + 0.17 * pulse), w + 10.0);
+    }
+    for (const [nid, gw] of links.nodes.slice(0, 6)) {
+      const n = sim.nodes.get(nid);
+      if (n === undefined) continue;
+      const col = MapView.kindColor(n.kind);
+      arc(c, n.pos.x, n.pos.y, nodeExtent(n) + 5.0 + 2.0 * pulse, 0.0, TAU, col, 3.0);
+      // Below the piece: the name labels sit beside or above it (screenshot: the tag covered "Rhein-Ruhr").
+      this._drawTag(c, n.pos.x - 14, n.pos.y + nodeExtent(n) + 18, `${formatFixed(gw, 1)} GW`, true);
+    }
+  }
+
+  /** Ring colour of a partner in the flow highlight. */
+  static kindColor(kind: number): string {
+    if (kind === Config.Kind.WIND) return Config.C_WIND;
+    if (kind === Config.Kind.SOLAR) return Config.C_SOLAR;
+    if (kind === Config.Kind.COAL) return Config.C_COAL;
+    if (kind === Config.Kind.NUCLEAR) return Config.C_NUCLEAR;
+    if (kind === Config.Kind.BATTERY) return Config.C_STORAGE;
+    if (kind === Config.Kind.IMPORT) return Config.C_IMPORT;
+    return Config.C_AMBER;
   }
 
   private _drawUpcoming(c: Ctx, sim: Sim): void {

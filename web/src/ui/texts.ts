@@ -3,7 +3,7 @@
 import * as Config from "../sim/config";
 
 export const TIP_MODE =
-  "Modus A: Du baust aus einem Vorrat (Münzen neben den Werkzeugen). Nach jedem Tag gibt es Nachschub.\n\nModus B: Du bezahlst mit Geld, Trassen kosten pro km.";
+  "Das Land und seine Spezialregel. Du baust aus einem Vorrat (Münzen neben den Werkzeugen). Nach jedem Tag gibt es Nachschub.";
 export const TIP_DAY =
   "Ziel: Halte 7 Tage durch, ohne Blackout und unter dem CO₂-Budget. Nach jedem Tag wählst du ein Upgrade.\n\nDie Uhr zählt die Spielzeit: Abends brauchen Wohngebiete am meisten Strom, nachts liefert Solar nichts.";
 export const TIP_WEATHER = `Wetter jetzt, in Prozent der vollen Leistung. Der Wind ändert sich langsam, die Sonne folgt der Uhrzeit.\n\nDie Vorschau zeigt den Wind in ${Math.trunc(Config.WIND_FORECAST_HOURS)} Stunden: Kommt eine Flaute, rechtzeitig Speicher füllen.`;
@@ -20,7 +20,6 @@ export const TIP_ECO = `Ökostrom-Anteil heute: so viel des heute gelieferten St
 export const TIP_MONEY =
   "Budget in Mio €. Städte zahlen für gelieferten Strom, Kohle kostet Brennstoff.\n\nBilanz: so viel kommt pro Spielstunde dazu oder geht weg.";
 export const KEY_HINT = "Esc: zurück zum Auswählen · Z: zurück\nRechtsklick: abreißen\nLeertaste: Pause · Tab: Zahlen";
-export const MODE_TEXT = ["Modus A: Trassen-Kontingent", "Modus B: Budget in Mio €"] as const;
 
 /** menu.gd _build_top_bar: [text, tooltip]. */
 export const TOP_TIPS = {

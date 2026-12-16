@@ -94,7 +94,7 @@ page.on("response", (r) => r.status() >= 400 && errors.push(`${r.status()} ${r.u
 await page.goto(URL);
 await page.evaluate(() => localStorage.clear());
 await page.reload();
-await page.getByText("A: Trassen-Kontingent").tap();
+await page.locator(".country-card", { hasText: "Deutschland" }).tap();
 await page.waitForFunction(() => window.__map.sim !== null);
 check(await page.locator(".ew-root.portrait").count() === 1, "390x844 with touch gets the portrait layout");
 check((await overflow(page)).length === 0, `nothing sticks out sideways after the start ${(await overflow(page)).join(", ")}`);

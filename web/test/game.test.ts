@@ -496,9 +496,9 @@ describe("game flow (main.gd, menu.gd)", () => {
     s.state = "lost";
     s.endReason = "Blackout in Hamburg";
     g.tick(0.016);
-    expect(g.overlay).toEqual({ kind: "end", won: false, reason: "Blackout in Hamburg", stats: statsText(s) });
+    expect(g.overlay).toMatchObject({ kind: "end", won: false, reason: "Blackout in Hamburg", stats: statsText(s) });
     expect(statsText(s)).toBe(
-      `Erreicht: Tag 1\nÖkostrom-Anteil: 0 %\nCO₂-Budget verbraucht: 0 %\nAbgeregelter Ökostrom: 0 GWh\nNicht gelieferter Strom: 0 GWh\nErfolge: 0 von 3\nBudget am Ende: 170 Mio €`,
+      `Erreicht: Tag 1\nÖkostrom-Anteil: 0 %\nCO₂-Budget verbraucht: 0 %\nAbgeregelter Ökostrom: 0 GWh\nNicht gelieferter Strom: 0 GWh\nErfolge: 0 von ${Config.ACHIEVEMENTS.length}\nBudget am Ende: 170 Mio €`,
     );
     // Feedback from the end screen comes back to it.
     g.showOverlay({ kind: "feedback", back: "end" });
@@ -577,7 +577,7 @@ describe("saving (menu.gd save_now, storage)", () => {
     expect(storage.getItem(SAVE_KEY)).toBe(toJson(a.sim!));
     expect(a.ownsSave).toBe(true);
 
-    b.startGame(Config.Mode.MONEY, 4);
+    b.startGame(Config.Mode.TOKENS, 4, "de");
     expect(a.ownsSave).toBe(false);
     expect(b.ownsSave).toBe(true);
     expect(aToasts.filter((t) => t.text === OTHER_TAB_MESSAGE).length).toBe(1);
@@ -592,12 +592,12 @@ describe("saving (menu.gd save_now, storage)", () => {
     for (let i = 0; i < 30; i++) a.tick(0.1);
     expect(a.saveNow()).toBe("not_owner");
     expect(storage.getItem(SAVE_KEY)).toBe(bText);
-    expect(loadGame(storage)!.mode).toBe(Config.Mode.MONEY);
+    expect(loadGame(storage)!.noise.seed).toBe(4);
     expect(aToasts.filter((t) => t.text === OTHER_TAB_MESSAGE).length).toBe(1);
 
     // Continuing in the older tab makes it the newest: now b stops.
     expect(a.continueGame()).toBe(true);
-    expect(a.sim!.mode).toBe(Config.Mode.MONEY);
+    expect(a.sim!.noise.seed).toBe(4);
     expect(a.ownsSave).toBe(true);
     expect(b.ownsSave).toBe(false);
     expect(b.saveNow()).toBe("not_owner");
@@ -643,10 +643,16 @@ describe("saving (menu.gd save_now, storage)", () => {
     storage.setItem("savegame.json", "{}"); // a Godot-era key: not read
     expect(newGame({ storage }).overlay).toMatchObject({ kind: "start", canContinue: false });
     const s = new Sim();
-    s.start(Config.Mode.MONEY, 2);
+    s.start(Config.Mode.TOKENS, 2);
     s.hourTotal = 24.0 * 2 + 10;
     storage.setItem(SAVE_KEY, toJson(s));
-    expect(newGame({ storage }).overlay).toEqual({ kind: "start", canContinue: true, saveText: "Gespeichert: Tag 3 von 7 · Modus B" });
+    expect(newGame({ storage }).overlay).toEqual({ kind: "start", canContinue: true, saveText: "Gespeichert: Tag 3 von 7 · Deutschland" });
+    // Mode B (budget) is gone: its running saves are not offered.
+    const money = new Sim();
+    money.start(Config.Mode.MONEY, 2);
+    storage.setItem(SAVE_KEY, toJson(money));
+    expect(newGame({ storage }).overlay).toMatchObject({ kind: "start", canContinue: false });
+    storage.setItem(SAVE_KEY, toJson(s));
     s.state = "won";
     storage.setItem(SAVE_KEY, toJson(s));
     const g = newGame({ storage });

@@ -36,6 +36,8 @@ import { GodotNoise } from "./noise";
 import { PowerLine, Source } from "./power_line";
 import { PowerNode } from "./power_node";
 import { Rng } from "./random";
+import * as Rules from "./rules";
+import { countryById } from "./countries";
 import { Geometry2D, Vec2 } from "./vec2";
 
 export { PowerLine, PowerNode };
@@ -180,7 +182,15 @@ export class Sim {
   /** Raised by the "Grüner Tag" achievement. */
   co2Budget: number = Config.CO2_BUDGET_GWH;
   /** Ids from Config.ACHIEVEMENTS, in the order they were reached. */
+  /** Countries id (countries/index.ts); saved, so a loaded game knows its map. */
+  country = "de";
+  /** Days a country rule hits (Italy: the two Hitzewelle days). */
+  ruleDays: number[] = [];
   achieved: string[] = [];
+  /** Old coal plants shut down this game (coal_off_2). */
+  coalShutdowns = 0;
+  /** Only the three original achievements (Godot rules): the golden traces use it. */
+  classicRules = false;
 
   spawnPool: Place[] = [];
   nextSpawnAt = 0.0;
@@ -200,11 +210,16 @@ export class Sim {
   nowDemand = 0.0;
   nowGreen = 0.0;
   nowImport = 0.0;
+  /** Green GW sent abroad now, and GWh in all (countries: export). */
+  nowExport = 0.0;
+  totalExport = 0.0;
   /** Counts flow solves (every tick and every build action). The map view
    * compares it to know when the grid looks different. */
   revision = 0;
   nowStorage = 0.0;
   nowCoal = 0.0;
+  /** AKW power delivered now (France): CO₂-free, but not Ökostrom. */
+  nowNuclear = 0.0;
   nowUnserved = 0.0;
   nowCurtailed = 0.0;
   /** Coal capacity that is not needed right now (GW). */
@@ -241,7 +256,10 @@ export class Sim {
 
   // --- Setup -------------------------------------------------------------------
 
-  start(pMode: number, seedValue = 1): void {
+  start(pMode: number, seedValue = 1, countryId = "de"): void {
+    // An unknown id keeps the active country; the sim records what it really plays.
+    Geo.setCountry(countryId);
+    this.country = Geo.countryId();
     this.mode = pMode;
     this.rng.seed(seedValue);
     this.noise.seed = seedValue;
@@ -274,7 +292,36 @@ export class Sim {
 
     this.nextSpawnAt = this.hourTotal + Config.SPAWN_INTERVAL_START;
     this._announced = "";
+    this._startRules();
     this.solve(0.0);
+  }
+
+  /** Country balance and special rule at the start (rules.ts). Uses the rng only
+   * where a rule needs it, so Germany's games stay as they were. */
+  _startRules(): void {
+    const c = countryById(this.country);
+    for (const [key, more] of Object.entries(c?.balance?.startInventory ?? {})) {
+      if (this.mode === Mode.TOKENS) this.inventory[key] = get(this.inventory, key) + (more ?? 0);
+    }
+    this.co2Budget = (c?.balance?.co2Budget ?? Config.CO2_BUDGET_GWH) * Rules.co2BudgetFactor(this);
+    this.ruleDays = Rules.pickRuleDays(this, (lo, hi) => this.rng.randiRange(lo, hi));
+    const offDays: number[] = [];
+    for (const n of this.nodes.values()) {
+      if (n.kind !== K.NUCLEAR) continue;
+      n.level = Rules.NUCLEAR_START_LEVEL;
+      // One revision day per AKW, never two on the same day, never day 1.
+      let d = this.rng.randiRange(2, Config.DAYS_TO_WIN);
+      for (let i = 0; i < 10 && offDays.includes(d); i++) d = this.rng.randiRange(2, Config.DAYS_TO_WIN);
+      n.offDay = d;
+      offDays.push(d);
+    }
+    const text = Rules.startEvent(this);
+    if (text !== "") this.events.push({ text, pos: null });
+  }
+
+  /** GWh a border point takes abroad per day (country balance). */
+  exportDayGwh(): number {
+    return countryById(this.country)?.balance?.exportDayGwh ?? Config.EXPORT_DAY_GWH;
   }
 
   /** Tiers stay in order (the learning curve). Inside a tier the next place is
@@ -422,7 +469,7 @@ export class Sim {
           n.demand = n.baseDemand * g;
           break;
         case K.HOUSING: {
-          const net = n.baseDemand * g * Sim.housingCurve(h) - n.rooftopPv * s * this.solarMult;
+          const net = n.baseDemand * g * Sim.housingCurve(h) * Rules.demandFactor(this, K.HOUSING, h) - n.rooftopPv * s * this.solarMult;
           n.demand = maxf(0.0, net);
           n.available = maxf(0.0, -net);
           break;
@@ -442,6 +489,9 @@ export class Sim {
         case K.IMPORT:
           n.available = minf(Config.RATED[K.IMPORT], n.stored / Config.TICK_HOURS);
           break;
+        case K.NUCLEAR:
+          n.available = Rules.nuclearWindow(this, n)[1];
+          break;
       }
     }
   }
@@ -454,6 +504,7 @@ export class Sim {
       const m = this._newNode(K.IMPORT, Geo.project(imp.lon, imp.lat), imp.name);
       m.labelSide = imp.label ?? "below";
       m.stored = Config.IMPORT_DAY_GWH; // what is left of today's import
+      m.exportLeft = this.exportDayGwh();
     }
   }
 
@@ -472,8 +523,18 @@ export class Sim {
     const imports = new Map<number, number>();
     const need = new Map<number, number>();
     const room = new Map<number, number>();
+    // AKWs (France): the must-run part runs before wind and sun, the rest after
+    // the storage (rules.ts nuclearWindow).
+    const must = new Map<number, number>();
+    const flex = new Map<number, number>();
     for (const n of this.nodes.values()) {
       switch (n.kind) {
+        case K.NUCLEAR: {
+          const [lo, hi] = Rules.nuclearWindow(this, n);
+          if (lo > 0.0) must.set(n.id, lo);
+          if (hi > lo) flex.set(n.id, hi - lo);
+          break;
+        }
         case K.WIND:
         case K.SOLAR:
         case K.HOUSING:
@@ -481,7 +542,7 @@ export class Sim {
           break;
         case K.BATTERY:
           storage.set(n.id, n.available);
-          room.set(n.id, minf(Config.RATED[K.BATTERY], (Config.BATTERY_CAPACITY - n.stored) / Config.TICK_HOURS));
+          room.set(n.id, minf(Config.RATED[K.BATTERY], (Rules.batteryCapacity(n) - n.stored) / Config.TICK_HOURS));
           break;
         case K.COAL:
           coal.set(n.id, n.available);
@@ -497,13 +558,33 @@ export class Sim {
     // Leftover renewables charge the storage; the rest is curtailed.
     const roomBefore = new Map(room);
     const storageBefore = new Map(storage);
+    const mustBefore = new Map(must);
+    const flexBefore = new Map(flex);
+    this.nowNuclear = must.size > 0 ? FlowSolver.push(this.nodes, this.lines, must, need, Source.COAL) : 0.0;
     this.nowGreen = FlowSolver.push(this.nodes, this.lines, green, need, Source.GREEN);
     this.nowStorage = FlowSolver.push(this.nodes, this.lines, storage, need, Source.STORAGE);
+    if (flex.size > 0) this.nowNuclear += FlowSolver.push(this.nodes, this.lines, flex, need, Source.COAL);
     // Imported power is green (wind and water); it never charges the storage.
     const importsBefore = new Map(imports);
     this.nowImport = FlowSolver.push(this.nodes, this.lines, imports, need, Source.GREEN);
     this.nowCoal = FlowSolver.push(this.nodes, this.lines, coal, need, Source.COAL);
     FlowSolver.push(this.nodes, this.lines, green, room, Source.GREEN);
+    // Must-run AKW power nobody needs charges the storage too (it cannot stop).
+    if (must.size > 0) FlowSolver.push(this.nodes, this.lines, must, room, Source.COAL);
+    // Export: what is still left goes abroad instead of being curtailed. Not to
+    // a border point that imports right now (power would go out and in at once),
+    // and not with the Godot rules (golden traces).
+    const exportRoom = new Map<number, number>();
+    if (!this.classicRules) {
+      for (const n of this.nodes.values()) {
+        if (n.kind !== K.IMPORT || n.exportLeft <= 0.0) continue;
+        if (importsBefore.get(n.id) !== undefined && importsBefore.get(n.id)! - imports.get(n.id)! > 0.0001) continue;
+        exportRoom.set(n.id, minf(Config.RATED[K.IMPORT], n.exportLeft / Config.TICK_HOURS));
+      }
+    }
+    const exportBefore = new Map(exportRoom);
+    this.nowExport = exportRoom.size > 0 ? FlowSolver.push(this.nodes, this.lines, green, exportRoom, Source.GREEN) : 0.0;
+    if (exportRoom.size > 0 && must.size > 0) this.nowExport += FlowSolver.push(this.nodes, this.lines, must, exportRoom, Source.COAL);
 
     this.nowDemand = 0.0;
     this.nowUnserved = 0.0;
@@ -514,6 +595,7 @@ export class Sim {
       n.produced = 0.0;
       n.curtailed = 0.0;
       n.batteryFlow = 0.0;
+      n.exported = exportBefore.has(n.id) ? exportBefore.get(n.id)! - exportRoom.get(n.id)! : 0.0;
       if (n.isConsumer()) {
         n.delivered = n.demand - (need.get(n.id) ?? 0.0);
         this.nowDemand += n.demand;
@@ -526,6 +608,9 @@ export class Sim {
       } else if (coal.has(n.id)) {
         n.produced = n.available - coal.get(n.id)!;
         this.nowCoalReserve += coal.get(n.id)!;
+      } else if (n.kind === K.NUCLEAR) {
+        n.curtailed = must.get(n.id) ?? 0.0; // must-run power that found no taker
+        n.produced = (mustBefore.get(n.id) ?? 0.0) - n.curtailed + (flexBefore.get(n.id) ?? 0.0) - (flex.get(n.id) ?? 0.0);
       } else if (importsBefore.has(n.id)) {
         n.produced = importsBefore.get(n.id)! - imports.get(n.id)!;
       } else if (n.kind === K.BATTERY) {
@@ -541,9 +626,13 @@ export class Sim {
   _book(dt: number): void {
     for (const n of this.nodes.values()) {
       if (n.kind === K.BATTERY) {
-        n.stored = clampf(n.stored + n.batteryFlow * dt, 0.0, Config.BATTERY_CAPACITY);
+        n.stored = clampf(n.stored + n.batteryFlow * dt, 0.0, Rules.batteryCapacity(n));
       } else if (n.kind === K.IMPORT) {
         n.stored = maxf(0.0, n.stored - n.produced * dt);
+        n.exportLeft = maxf(0.0, n.exportLeft - n.exported * dt);
+      } else if (n.kind === K.NUCLEAR) {
+        // Where it ran, wasted must-run power included: it ramps from there.
+        n.level = clampf((n.produced + n.curtailed) / Rules.nuclearRated(n), 0.0, 1.0);
       }
     }
     const delivered = this.nowDemand - this.nowUnserved;
@@ -554,6 +643,7 @@ export class Sim {
     this.totalCoal += this.nowCoal * dt;
     this.totalUnserved += this.nowUnserved * dt;
     this.totalCurtailed += this.nowCurtailed * dt;
+    this.totalExport += this.nowExport * dt;
     this.co2Used += this.nowCoal * dt;
     this.dayCo2 += this.nowCoal * dt;
     if (this.mode === Mode.MONEY) {
@@ -640,6 +730,84 @@ export class Sim {
     return true;
   }
 
+  /** The kind of power node `id` sends out (destinations uses the same rule). */
+  static sourceOf(kind: number): number {
+    if (kind === K.COAL || kind === K.NUCLEAR) return Source.COAL;
+    if (kind === K.BATTERY) return Source.STORAGE;
+    return Source.GREEN;
+  }
+
+  /** Lines that carry `source` power on from `start`, following the flow
+   * (downstream) or against it (upstream), as far as it goes. */
+  _flowReach(start: number, source: number, downstream: boolean): Set<number> {
+    const lines = new Set<number>();
+    const seen = new Set<number>([start]);
+    const todo = [start];
+    while (todo.length > 0) {
+      const v = todo.pop()!;
+      for (const line of this.lines.values()) {
+        if (line.a !== v && line.b !== v) continue;
+        // Positive: the line carries this source away from v.
+        const leaving = line.flowBySource[source] * (line.a === v ? 1.0 : -1.0);
+        if (downstream ? leaving <= 0.0001 : leaving >= -0.0001) continue;
+        lines.add(line.id);
+        const o = line.other(v);
+        if (!seen.has(o)) {
+          seen.add(o);
+          todo.push(o);
+        }
+      }
+    }
+    return lines;
+  }
+
+  /** Play-test 3: "show where the power comes from, not only as text". The
+   * plants that feed a town right now: [[node id, GW], ...], largest first.
+   * Built from destinations() of every plant, so the two directions always
+   * agree (the town's list and each plant's list show the same numbers). */
+  origins(id: number): [number, number][] {
+    const n = this.nodes.get(id);
+    if (n === undefined || !n.isConsumer()) return [];
+    const out: [number, number][] = [];
+    for (const m of this.nodes.values()) {
+      if (!Sim._feeds(m.kind)) continue;
+      for (const d of this.destinations(m.id)) {
+        if (d[0] === id) out.push([m.id, d[1]]);
+      }
+    }
+    sortCustom(out, (x, y) => x[1] > y[1] || (x[1] === y[1] && x[0] < y[0]));
+    return out;
+  }
+
+  static _feeds(kind: number): boolean {
+    return kind === K.WIND || kind === K.SOLAR || kind === K.COAL || kind === K.NUCLEAR || kind === K.IMPORT || kind === K.BATTERY;
+  }
+
+  /** What the map lights up for a picked node: the partners (plants of a
+   * town, towns and Speicher of a plant) and the lines in between. */
+  flowLinks(id: number): { nodes: [number, number][]; lines: Set<number> } {
+    const n = this.nodes.get(id);
+    const lines = new Set<number>();
+    if (n === undefined) return { nodes: [], lines };
+    if (n.isConsumer()) {
+      const nodes = this.origins(id);
+      for (const [src] of nodes) {
+        const source = Sim.sourceOf(this.nodes.get(src)!.kind);
+        const up = this._flowReach(id, source, false);
+        for (const l of this._flowReach(src, source, true)) if (up.has(l)) lines.add(l);
+      }
+      return { nodes, lines };
+    }
+    if (!Sim._feeds(n.kind)) return { nodes: [], lines };
+    const nodes = this.destinations(id);
+    const source = Sim.sourceOf(n.kind);
+    const down = this._flowReach(id, source, true);
+    for (const [dst] of nodes) {
+      for (const l of this._flowReach(dst, source, false)) if (down.has(l)) lines.add(l);
+    }
+    return { nodes, lines };
+  }
+
   /** Play-test 2: "the plants should see where their power goes, not only the
    * towns where it comes from" ("liefert 5,6 nach Rhein-Ruhr"). The solver
    * only stores flows per line and per source, so the plant's output is
@@ -652,7 +820,7 @@ export class Sim {
     const src = this.nodes.get(id)!;
     let source: number = Source.GREEN;
     let amount = src.produced;
-    if (src.kind === K.COAL) {
+    if (src.kind === K.COAL || src.kind === K.NUCLEAR) {
       source = Source.COAL;
     } else if (src.kind === K.IMPORT) {
       // green, amount = produced
@@ -675,6 +843,8 @@ export class Sim {
           local = v.deliveredBy[source];
         } else if (v.kind === K.BATTERY && source === Source.GREEN) {
           local = maxf(0.0, v.batteryFlow);
+        } else if (v.kind === K.IMPORT && source === Source.GREEN) {
+          local = v.exported;
         }
       }
       const outs: [number, number][] = [];
@@ -730,8 +900,12 @@ export class Sim {
 
   _endOfDay(finishedDay: number): void {
     for (const n of this.nodes.values()) {
-      if (n.kind === K.IMPORT) n.stored = Config.IMPORT_DAY_GWH;
+      if (n.kind === K.IMPORT) {
+        n.stored = Config.IMPORT_DAY_GWH;
+        n.exportLeft = this.exportDayGwh();
+      }
     }
+    for (const e of Rules.dayEvents(this, finishedDay, this.nodes.values())) this.events.push(e);
     this.ecoShare = this.dayGreenShare();
     this.ecoCo2 = this.dayCo2 / maxf(this.co2Budget / Config.DAYS_TO_WIN, 0.001);
     this.ecoTier = finishedDay >= Config.ECO_FROM_DAY ? Sim.ecoTierFor(this.ecoShare, this.ecoCo2) : EcoTier.NORMAL;
@@ -739,6 +913,12 @@ export class Sim {
     this.dayGreen = 0.0;
     this.dayCo2 = 0.0;
     if (this.ecoShare > Config.ECO_DAY_SHARE) this._unlock("eco_day");
+    if (this.ecoShare > Config.ECO_DAY_SILVER) this._unlock("eco_day_70");
+    if (this.ecoShare > Config.ECO_DAY_GOLD) this._unlock("eco_day_85");
+    // The next day starts now: finishing day 2 reaches day 3.
+    if (finishedDay + 1 >= 3) this._unlock("day_3");
+    if (finishedDay + 1 >= 5) this._unlock("day_5");
+    if (finishedDay >= Config.DAYS_TO_WIN) this._unlock("week");
     if (finishedDay >= Config.DAYS_TO_WIN) {
       this.state = "won";
       this.endReason = "Eine Woche ohne Blackout und unter dem CO₂-Budget.";
@@ -792,12 +972,15 @@ export class Sim {
   /** Unlocks once and pays the reward. Returns false if it was already reached. */
   _unlock(id: string): boolean {
     if (this.achieved.includes(id)) return false;
+    if (this.classicRules && !Config.CLASSIC_ACHIEVEMENTS.has(id)) return false;
     const a = Sim.achievement(id)!;
     this.achieved.push(id);
     const give = a.give ?? {};
     for (const key in give) this.inventory[key] = get(this.inventory, key) + give[key];
     this.co2Budget += a.co2Budget ?? 0.0;
-    this.events.push({ text: `Erfolg: ${a.title} · ${a.reward}`, pos: null });
+    // The Godot texts stay as they were under classic rules (golden traces).
+    const tier = this.classicRules ? "" : ` ${Config.TIER_NAMES[a.tier]}`;
+    this.events.push({ text: `Erfolg: ${a.title}${tier} · ${a.reward}`, pos: null });
     return true;
   }
 
@@ -807,12 +990,46 @@ export class Sim {
    * so build, collect, undo cannot hand out a reward for nothing. */
   _checkBuildAchievements(): string[] {
     const got: string[] = [];
-    let solar = 0;
-    for (const n of this.nodes.values()) {
-      if (n.kind === K.SOLAR && n.built) solar += 1;
-    }
-    if (solar >= 2 && this._unlock("solar_2")) got.push("solar_2");
+    const c = this.builtCounts();
+    const reach = (id: string, ok: boolean): void => {
+      if (ok && this._unlock(id)) got.push(id);
+    };
+    reach("solar_2", c.solar >= 2);
+    reach("solar_4", c.solar >= 4);
+    reach("solar_6", c.solar >= 6);
+    reach("wind_2", c.wind >= 2);
+    reach("wind_4", c.wind >= 4);
+    reach("wind_sea_2", c.windSea >= 2);
+    reach("battery_2", c.battery >= 2);
+    reach("battery_4", c.battery >= 4);
+    reach("battery_sea", c.batterySea >= 1);
     return got;
+  }
+
+  /** Self-built parks and Speicher (the achievements count these). */
+  builtCounts(): { solar: number; wind: number; windSea: number; battery: number; batterySea: number } {
+    const c = { solar: 0, wind: 0, windSea: 0, battery: 0, batterySea: 0 };
+    for (const n of this.nodes.values()) {
+      if (!n.built) continue;
+      const sea = !Geo.isLand(n.pos);
+      if (n.kind === K.SOLAR) c.solar += 1;
+      if (n.kind === K.WIND) {
+        c.wind += 1;
+        if (sea) c.windSea += 1;
+      }
+      if (n.kind === K.BATTERY) {
+        c.battery += 1;
+        if (sea) c.batterySea += 1;
+      }
+    }
+    return c;
+  }
+
+  /** Old coal plants still on the map (not self-built). */
+  oldCoalLeft(): number {
+    let left = 0;
+    for (const n of this.nodes.values()) if (n.kind === K.COAL && !n.built) left += 1;
+    return left;
   }
 
   /** Applies the day's picks: one upgrade (index) and one supply item. */
@@ -882,6 +1099,10 @@ export class Sim {
     result.capacity = this.lineBaseCapacity(size) * result.efficiency;
     if (r.blockedBy !== "") {
       result.reason = `${r.blockedBy} im Weg: über ein Umspannwerk umleiten`;
+      return result;
+    }
+    if (Rules.lineNeedsBig(this, r.path, size)) {
+      result.reason = "Seekabel: über Wasser nur große Trassen (HGÜ)";
       return result;
     }
     if (this.parallelCount(a, b) >= Config.MAX_PARALLEL) {
@@ -1061,13 +1282,14 @@ export class Sim {
       result.splitsLine = split.line;
       result.splitSegment = split.segment;
     }
-    const offshore = kind === K.WIND && Geo.inOffshoreZone(p);
+    // Play-test 3: Speicher may go to sea too, next to the offshore wind.
+    const offshore = (kind === K.WIND || kind === K.BATTERY) && Geo.inOffshoreZone(p);
     if (!Geo.isLand(p) && !offshore) {
-      result.reason = kind !== K.WIND ? "Nur an Land" : "Nur an Land (Wind auch in den Offshore-Zonen)";
+      result.reason = Sim.notHereReason(kind, Geo.isSea(p));
       return result;
     }
     const mountain = Geo.mountainAt(p);
-    if (mountain !== "") {
+    if (mountain !== "" && !Rules.placeAllowsMountain(this, kind)) {
       result.reason = `${mountain}: hier kann man nicht bauen`;
       return result;
     }
@@ -1098,6 +1320,7 @@ export class Sim {
     n.paid = pv.cost;
     n.built = true;
     if (kind === K.COAL) n.rated = Config.NEW_COAL_RATED;
+    if (kind === K.BATTERY) n.capacity = Rules.batteryCapacityAt(this, n.pos);
     let split: SplitResult | null = null;
     if (pv.splitsLine !== undefined) split = this._splitLine(this.lines.get(pv.splitsLine)!, n, pv.splitSegment!);
     this._autoLink(n);
@@ -1133,6 +1356,14 @@ export class Sim {
 
   static _isPark(kind: number): boolean {
     return kind === K.WIND || kind === K.SOLAR;
+  }
+
+  /** Why `kind` cannot go outside Germany's land (offshore wind is handled
+   * before). Play-test 3: neighbouring countries said "Nur an Land", which is
+   * wrong there: it is land, just not ours. */
+  static notHereReason(kind: number, sea: boolean): string {
+    if (!sea) return `Ausland: gebaut wird nur in ${Geo.country().name}`;
+    return kind === K.WIND || kind === K.BATTERY ? "Auf See nur in den Offshore-Zonen" : "Auf See gehen nur Windparks und Speicher (in den Offshore-Zonen)";
   }
 
   /** Parks close to each other share one connection, and a Speicher next to a
@@ -1257,11 +1488,14 @@ export class Sim {
     this._removeLinesOf(id);
     this.nodes.delete(id);
     for (const key in Config.COAL_SHUTDOWN_REWARD) {
-      this.inventory[key] = get(this.inventory, key) + Config.COAL_SHUTDOWN_REWARD[key];
+      this.inventory[key] = get(this.inventory, key) + Config.COAL_SHUTDOWN_REWARD[key] * Rules.shutdownRewardFactor(this);
     }
     if (this.mode === Mode.MONEY) this.money += Config.COAL_SHUTDOWN_MONEY;
     this.events.push({ text: `${n.name} abgeschaltet: Strukturhilfe erhalten`, pos: n.pos });
+    this.coalShutdowns += 1;
     this._unlock("coal_off");
+    if (this.coalShutdowns >= 2) this._unlock("coal_off_2");
+    if (this.oldCoalLeft() === 0) this._unlock("coal_off_all");
     this.solve(0.0);
     return true;
   }

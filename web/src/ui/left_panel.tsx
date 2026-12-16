@@ -8,6 +8,7 @@ import { gameDaylight } from "../map/weather";
 import { roundi } from "../sim/gdmath";
 import { clockText, dayText, dialLook, moneyText, pct, toolStock } from "./format";
 import * as T from "./texts";
+import * as Geo from "../sim/geo";
 
 /** Day/night dial (hud.gd Dial): the sky follows the light, the sun sinks and the moon rises. */
 export function Dial({ light, size = 46 }: { light: number; size?: number }) {
@@ -126,7 +127,7 @@ export function LeftPanel({ game }: { game: GameApi }) {
     <div class="card left-panel">
       <h1>Energiewende</h1>
       <div class="lp-mode" data-tip={T.TIP_MODE}>
-        {sim === null ? " " : T.MODE_TEXT[money ? 1 : 0]}
+        {sim === null ? " " : `${Geo.country().name} · ${Geo.country().ruleTitle}`}
       </div>
       <div class="lp-day" data-tip={T.TIP_DAY}>
         <Dial light={gameDaylight(hour)} />

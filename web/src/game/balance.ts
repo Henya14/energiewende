@@ -16,6 +16,12 @@ import { type Short, shortStatusText } from "../map/shortage";
 
 export const BG = "#f6ecd3";
 export const TRACK = "#e2d3b0";
+import * as Geo from "../sim/geo";
+
+/** Title of the bar for the country being played. */
+export function title(): string {
+  return `Strom in ${Geo.country().name}, jetzt`;
+}
 export const TITLE = "Strom in Deutschland, jetzt";
 export const HELP_LINES: readonly string[] = [
   "So liest du die Leiste (alle Werte in GW, Gigawatt):",
@@ -27,6 +33,7 @@ export const HELP_LINES: readonly string[] = [
   "Ziel ist, dass links nichts Rotes fehlt.",
 ];
 
+export const TIP_NUCLEAR = "Atomkraft: CO₂-frei, aber kein Ökostrom. Ein AKW ändert seine Leistung nur langsam (15 % pro Stunde) und läuft auch, wenn Wind und Sonne reichen.";
 export const TIP_GREEN = "Ökostrom: Strom aus Wind und Sonne, der gerade\nbei Städten und Industrie ankommt.";
 export const TIP_WIND = "Wind: Ökostrom aus Windparks, der gerade\nbei Städten und Industrie ankommt.";
 export const TIP_SOLAR = "Sonne: Ökostrom aus Solarparks, der gerade\nbei Städten und Industrie ankommt. Nachts nichts.";
@@ -40,6 +47,9 @@ export const TIP_DEMAND = "Bedarf: was alle Städte und die Industrie gerade\nbr
 export const TIP_UNUSED = "Ungenutzt: Strom, der da wäre, aber gerade nicht\ngebraucht wird oder nicht wegkommt.";
 export const TIP_HELP = "Klick: kurze Erklärung der Leiste ein/aus";
 /** Tooltip anywhere else on the bar. */
+export function tipGeneral(): string {
+  return TIP_GENERAL.replace("ganz Deutschland", `ganz ${Geo.country().name}`);
+}
 export const TIP_GENERAL = "Der Strom in ganz Deutschland, jetzt gerade.\nBis zum Dreieck: der Bedarf und woher er kommt.\nRechts davon: was ungenutzt bleibt.\nDer Balken muss nicht voll sein: Ziel ist,\ndass links nichts Rotes fehlt.";
 
 /** Colours of the unused parts: Color(C_COAL, 0.28), Color(C_GREEN, 0.3). */
@@ -54,6 +64,8 @@ export interface BalanceValues {
   imported: number;
   storage: number;
   coal: number;
+  /** AKW power (France); 0 elsewhere. */
+  nuclear: number;
   missing: number;
   demand: number;
   coalReserve: number;
@@ -69,6 +81,7 @@ export function balanceValues(sim: Sim): BalanceValues {
     imported: split[2],
     storage: sim.nowStorage,
     coal: sim.nowCoal,
+    nuclear: sim.nowNuclear,
     missing: sim.nowUnserved,
     demand: sim.nowDemand,
     coalReserve: sim.nowCoalReserve,
@@ -132,6 +145,7 @@ export function parts(v: BalanceValues): BarPart[] {
     p(v.solar, Config.C_SOLAR, TIP_SOLAR),
     p(v.imported, Config.C_IMPORT, TIP_IMPORT),
     p(v.storage, Config.C_STORAGE, TIP_STORAGE),
+    p(v.nuclear, Config.C_NUCLEAR, TIP_NUCLEAR),
     p(v.coal, Config.C_COAL, TIP_COAL),
     p(v.missing, Config.C_DANGER, TIP_MISSING),
     p(v.coalReserve, C_RESERVE, TIP_RESERVE),
@@ -159,6 +173,7 @@ export function legend(v: BalanceValues): LegendEntry[] {
   ];
   if (v.imported > 0.05) out.push({ long: "Import", short: "Import", value: v.imported, color: Config.C_IMPORT, tip: TIP_IMPORT, unused: false });
   if (v.storage > 0.05) out.push({ long: "Speicher", short: "Speicher", value: v.storage, color: Config.C_STORAGE, tip: TIP_STORAGE, unused: false });
+  if (v.nuclear > 0.05) out.push({ long: "Atomkraft", short: "Atom", value: v.nuclear, color: Config.C_NUCLEAR, tip: TIP_NUCLEAR, unused: false });
   out.push({ long: "Kohle", short: "Kohle", value: v.coal, color: Config.C_COAL, tip: TIP_COAL, unused: false });
   if (v.missing > 0.05) out.push({ long: "fehlt", short: "fehlt", value: v.missing, color: Config.C_DANGER, tip: TIP_MISSING, unused: false });
   if (v.coalReserve > 0.05) out.push({ long: "Kohle-Reserve", short: "Reserve", value: v.coalReserve, color: C_RESERVE, tip: TIP_RESERVE, unused: true });

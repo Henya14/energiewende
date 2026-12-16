@@ -5,12 +5,12 @@
 // wrapping onto a second line when needed; no title, no zone labels.
 import { useEffect, useRef, useState } from "preact/hooks";
 import type { Sim } from "../sim/sim";
-import { type BalanceValues, HELP_LINES, TIP_DEMAND, TIP_GENERAL, TIP_HELP, TIP_UNUSED, TITLE, balanceValues, status } from "../game/balance";
+import { type BalanceValues, HELP_LINES, TIP_DEMAND, TIP_HELP, TIP_UNUSED, balanceValues, tipGeneral, title, status } from "../game/balance";
 import { layoutBalance } from "./balance_layout";
 import { measureText } from "./measure";
 import { shortPlaces } from "../map/shortage";
 
-const ZERO: BalanceValues = { green: 0, wind: 0, solar: 0, imported: 0, storage: 0, coal: 0, missing: 0, demand: 0, coalReserve: 0, curtailed: 0 };
+const ZERO: BalanceValues = { green: 0, wind: 0, solar: 0, imported: 0, storage: 0, coal: 0, nuclear: 0, missing: 0, demand: 0, coalReserve: 0, curtailed: 0 };
 
 function Wedge({ x }: { x: number }) {
   return (
@@ -68,7 +68,7 @@ export function BalanceBar({ sim, helpOpen, setHelpOpen, compact = false, onShow
   );
   if (compact) {
     return (
-      <div class="bbar compact" data-tip={TIP_GENERAL} onClick={() => helpOpen && setHelpOpen(false)}>
+      <div class="bbar compact" data-tip={tipGeneral()} onClick={() => helpOpen && setHelpOpen(false)}>
         <div class="bbc-top">
           <span class="bb-status" style={{ color: st.color }}>
             {st.text}
@@ -103,9 +103,9 @@ export function BalanceBar({ sim, helpOpen, setHelpOpen, compact = false, onShow
     );
   }
   return (
-    <div class="bbar" data-tip={TIP_GENERAL} onClick={() => helpOpen && setHelpOpen(false)}>
+    <div class="bbar" data-tip={tipGeneral()} onClick={() => helpOpen && setHelpOpen(false)}>
       <div class="bb-title">
-        <h3>{TITLE}</h3>
+        <h3>{title()}</h3>
         <span class="bb-dot">·</span>
         <span class="bb-status" style={{ color: st.color }}>
           {st.text}

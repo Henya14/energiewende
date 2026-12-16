@@ -886,6 +886,205 @@ h4 {
   border-radius: 4px;
   background: var(--amber, #e0a030);
 }
+/* Country choice on the start screen and highscore tabs. */
+.country-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(190px, 1fr));
+  gap: 10px;
+}
+.country-card {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  text-align: left;
+  font: inherit;
+  color: var(--ink);
+  background: var(--card-in);
+  border: 1px solid var(--card-edge);
+  border-bottom-width: 3px;
+  border-radius: 12px;
+  padding: 10px 12px;
+  cursor: pointer;
+}
+.country-card:hover {
+  background: var(--hover-bg);
+  border-color: var(--hover-edge);
+}
+.country-card.last {
+  border-color: var(--hover-edge);
+}
+.country-top {
+  display: flex;
+  align-items: baseline;
+  gap: 8px;
+  font-size: 16px;
+}
+.country-best {
+  margin-left: auto;
+  font-size: 12px;
+  color: var(--ink-soft);
+}
+.country-rule {
+  font-size: 13px;
+  font-weight: 600;
+  color: var(--green);
+}
+.country-blurb {
+  font-size: 12px;
+  color: var(--ink-soft);
+}
+.hs-tabs {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+.hs-tab {
+  padding: 4px 10px;
+  font-size: 13px;
+}
+.hs-tab.on,
+.hs-tab.on:hover {
+  background: var(--hover-bg);
+  color: var(--ink);
+  outline: 2px solid var(--hover-edge);
+}
+.portrait .country-grid {
+  grid-template-columns: 1fr 1fr;
+}
+/* Badge families on the achievements screen (play-test 3). */
+.badge-grid {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 10px;
+}
+.badge-card {
+  display: flex;
+  gap: 10px;
+  align-items: flex-start;
+  background: var(--card-in);
+  border: 1px solid var(--card-edge);
+  border-radius: 12px;
+  padding: 10px;
+  font-size: 13px;
+}
+.badge-card.got {
+  border-color: var(--hover-edge);
+}
+.badge-main {
+  flex: 1;
+  min-width: 0;
+}
+.badge-steps {
+  display: inline-flex;
+  gap: 4px;
+}
+.badge-dot {
+  width: 11px;
+  height: 11px;
+  border-radius: 50%;
+  border: 1.5px solid #c9bda5;
+  background: transparent;
+}
+.badge-dot.t1.on {
+  background: #c58a4a;
+  border-color: #8a5a2b;
+}
+.badge-dot.t2.on {
+  background: #b9c0c8;
+  border-color: #7d858e;
+}
+.badge-dot.t3.on {
+  background: #e8b923;
+  border-color: #a37b0c;
+}
+.portrait .badge-grid {
+  grid-template-columns: 1fr;
+}
+/* End rating and highscores (play-test 3). */
+.score-box {
+  background: var(--card-in);
+  border: 1px solid var(--card-edge);
+  border-radius: 12px;
+  padding: 12px 14px;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+.score-top {
+  display: flex;
+  align-items: baseline;
+  gap: 8px;
+}
+.score-total {
+  font-size: 40px;
+  font-weight: 700;
+  line-height: 1;
+  color: var(--ink);
+}
+.score-of {
+  font-size: 14px;
+  color: var(--ink-soft);
+}
+.score-label {
+  margin-left: auto;
+  font-size: 15px;
+  font-weight: 600;
+  color: var(--green);
+}
+.score-part {
+  display: grid;
+  grid-template-columns: 150px 1fr 44px;
+  align-items: center;
+  gap: 10px;
+  font-size: 13px;
+}
+.score-part .ach-bar {
+  margin: 0;
+}
+.score-pts {
+  text-align: right;
+  font-variant-numeric: tabular-nums;
+}
+.score-place {
+  margin: 2px 0 0;
+  font-size: 13px;
+  color: var(--ink-soft);
+}
+.score-place.best {
+  color: var(--green);
+  font-weight: 600;
+}
+.hs-list {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+}
+.hs-row {
+  display: grid;
+  grid-template-columns: 28px 40px 1fr;
+  align-items: baseline;
+  gap: 8px;
+  padding: 4px 8px;
+  border-radius: 8px;
+  font-size: 13px;
+}
+.hs-row.mine {
+  background: var(--hover-bg);
+  outline: 1px solid var(--hover-edge);
+}
+.hs-rank {
+  color: var(--ink-soft);
+}
+.hs-score {
+  font-weight: 700;
+  font-variant-numeric: tabular-nums;
+}
+.hs-meta {
+  color: var(--ink-soft);
+}
 .ach-reward {
   font-size: 12px;
   margin-top: 2px;

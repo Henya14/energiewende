@@ -5,6 +5,8 @@
 import type { MapView } from "../map/map_view";
 import type { Sim } from "../sim/sim";
 import type { Vec2 } from "../sim/vec2";
+import type { HighscoreEntry, RecordResult } from "./highscores";
+import type { Score } from "./score";
 
 /** Tools in the order of Hud.TOOLS; the number keys 1-9 pick them, 0 = select. */
 export type Tool =
@@ -44,8 +46,10 @@ export type Overlay =
   /** Day end: sim.upgradeChoices / sim.supplyChoices / sim.ecoShare / sim.ecoTier / sim.ecoCo2. */
   | { kind: "upgrade"; finishedDay: number }
   | { kind: "confirm"; title: string; body: string }
-  | { kind: "end"; won: boolean; reason: string; stats: string }
+  /** `score`/`record`: the rating and its place in the local highscores. */
+  | { kind: "end"; won: boolean; reason: string; stats: string; score: Score; record: RecordResult }
   | { kind: "achievements"; back: "start" | "menu" | "game" }
+  | { kind: "highscores"; back: "start" | "menu" }
   | { kind: "credits"; back: "start" | "menu" | "game" }
   | { kind: "feedback"; back: "start" | "menu" | "game" | "end" };
 
@@ -57,6 +61,8 @@ export type FeedbackStatus =
 
 export interface Settings {
   sound: boolean;
+  /** Country picked last on the start screen (countries/index.ts). */
+  country: string;
 }
 
 /** Result of writing the save (localStorage can be full or blocked). */
@@ -86,7 +92,8 @@ export interface GameApi {
   tick(dtSeconds: number): void;
 
   // Game flow
-  startGame(mode: number, seed?: number): void;
+  /** A new game; `country` defaults to the one picked last (settings.country). */
+  startGame(mode: number, seed?: number, country?: string): void;
   continueGame(): boolean;
   openMenu(): void;
   /** Esc / back inside overlays (menu.gd escape). */
@@ -131,6 +138,8 @@ export interface GameApi {
   readonly storageBlocked?: boolean;
   /** The mouse is over a statistics row: light that node or line up on the map (-1, -1 = none). */
   statsHover?(nodeId: number, lineId: number): void;
+  /** The local highscores, best first (game/highscores.ts). */
+  highscores?(country?: string): HighscoreEntry[];
   /** Closes the BroadcastChannel and drops the subscribers (page unload, tests). */
   dispose?(): void;
 }

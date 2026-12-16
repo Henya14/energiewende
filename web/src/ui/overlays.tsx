@@ -6,12 +6,14 @@ import type { ComponentChildren } from "preact";
 import { useEffect, useRef, useState } from "preact/hooks";
 import * as Config from "../sim/config";
 import type { FeedbackStatus, GameApi, Overlay } from "../game/api";
+import type { HighscoreEntry } from "../game/highscores";
 import { CREDITS } from "../game/credits";
 import * as FB from "../game/feedback";
 import { CARD_ICONS, ecoSummary, ecoSummaryColor, fitFontSize, upgradeHeads } from "../game/hud_text";
-import { CardIcon } from "./card_icon";
+import { BadgeIcon, CardIcon } from "./card_icon";
 import { measureText } from "./measure";
-import { achievementRows } from "../game/achievements";
+import { badgeFamilies } from "../game/achievements";
+import { COUNTRIES, countryById } from "../sim/countries";
 
 /** Overlay card: dim layer, centred card with heading and body (hud.gd _open_overlay). */
 function Sheet(props: { title: string; body?: string; width: number; children?: ComponentChildren }) {
@@ -80,23 +82,33 @@ function SoundButton({ game }: { game: GameApi }) {
 // --- Start: mode choice ---------------------------------------------------------------
 
 function StartSheet({ game, o, phone }: { game: GameApi; o: Extract<Overlay, { kind: "start" }>; phone: boolean }) {
-  const w = 640;
-  const tw = cardTextWidth(w, 2, 14);
+  const w = 680;
   const inGame = game.sim !== null && (game.sim.state === "running" || game.sim.state === "upgrade");
+  const picked = game.settings.country;
   return (
     <Sheet
-      title="Energiewende: Prototyp"
+      title="Energiewende"
       width={w}
       body={
-        "Versorge Deutschland eine Woche lang mit Strom. Neue Städte und Industrie tauchen auf, " +
-        "Trassen haben begrenzte Kapazität. Kohle ist zuverlässig, verbraucht aber das CO₂-Budget. " +
-        "Wind weht vor allem im Norden, die Sonne scheint vor allem im Süden – und nachts gar nicht.\n\n" +
-        "Wähle, wie das Bauen bezahlt wird:"
+        "Versorge ein Land eine Woche lang mit Strom. Neue Städte und Industrie tauchen auf, " +
+        "Trassen haben begrenzte Kapazität, Kohle verbraucht das CO₂-Budget. Jedes Land hat seine eigene Regel.\n\n" +
+        "Wähle ein Land:"
       }>
       {o.canContinue && <Pick title="Weiterspielen" text={o.saveText} onClick={() => game.continueGame()} minHeight={62} />}
-      <div class="ov-row picks" style={{ gap: "14px" }}>
-        <Pick title="A: Trassen-Kontingent" text="Wie bei Metro-Spielen: Du hast einen Vorrat an Trassen und Kraftwerken. Nach jedem Tag wählst du Nachschub." onClick={() => game.startGame(Config.Mode.TOKENS)} minHeight={140} textWidth={tw} />
-        <Pick title="B: Budget in Mio €" text="Städte zahlen für Strom, Kohle kostet Brennstoff. Du kaufst Trassen (nach Länge) und Kraftwerke selbst." onClick={() => game.startGame(Config.Mode.MONEY)} minHeight={140} textWidth={tw} />
+      <div class="country-grid">
+        {COUNTRIES.map((c) => {
+          const best = game.highscores?.(c.id)[0];
+          return (
+            <button key={c.id} class={c.id === picked ? "country-card last" : "country-card"} onClick={() => game.startGame(Config.Mode.TOKENS, undefined, c.id)}>
+              <span class="country-top">
+                <strong>{c.name}</strong>
+                <span class="country-best">{best !== undefined ? `Bestwert ${best.score}` : "neu"}</span>
+              </span>
+              <span class="country-rule">{c.ruleTitle}</span>
+              <span class="country-blurb">{c.blurb}</span>
+            </button>
+          );
+        })}
       </div>
       <p class="ov-small">
         {phone
@@ -105,6 +117,9 @@ function StartSheet({ game, o, phone }: { game: GameApi; o: Extract<Overlay, { k
       </p>
       <div class="ov-row">
         {inGame && <BackButton onClick={() => game.escape()} />}
+        <button class="btn big" onClick={() => game.showOverlay({ kind: "highscores", back: "start" })}>
+          Bestenliste
+        </button>
         <button class="btn big" onClick={() => game.showOverlay({ kind: "credits", back: "start" })}>
           Credits
         </button>
@@ -139,13 +154,14 @@ function MenuSheet({ game, phone, fullscreen }: { game: GameApi; phone: boolean;
   const [saved, setSaved] = useState<ReturnType<GameApi["saveNow"]> | null>(null);
   const sim = game.sim;
   return (
-    <Sheet title="Energiewende" body={sim !== null ? "Das Spiel ist pausiert." : "Versorge Deutschland eine Woche lang mit Strom."} width={440}>
+    <Sheet title="Energiewende" body={sim !== null ? "Das Spiel ist pausiert." : "Versorge ein Land eine Woche lang mit Strom."} width={440}>
       {sim !== null && <Pick title="Weiterspielen" text="Zurück zum Spiel" onClick={() => game.resume()} minHeight={62} />}
       {sim !== null && <Pick title={saveTitle(saved)} text="Sichert den Spielstand (auch automatisch alle 2 s)" onClick={() => setSaved(game.saveNow())} minHeight={62} />}
       {sim !== null && (
         <Pick title="Erfolge" text={`${sim.achieved.length} von ${Config.ACHIEVEMENTS.length} erreicht`} onClick={() => game.showOverlay({ kind: "achievements", back: "menu" })} minHeight={62} />
       )}
-      <Pick title="Neues Spiel" text="Modus A (Trassen-Kontingent) oder B (Budget) wählen" onClick={() => game.showOverlay({ kind: "start", canContinue: false, saveText: "" })} minHeight={62} />
+      <Pick title="Bestenliste" text="Deine besten Spiele mit Punkten" onClick={() => game.showOverlay({ kind: "highscores", back: "menu" })} minHeight={62} />
+      <Pick title="Neues Spiel" text="Land wählen und neu anfangen" onClick={() => game.showOverlay({ kind: "start", canContinue: false, saveText: "" })} minHeight={62} />
       <Pick title="Credits" text="Schriften, Klänge, Bibliotheken" onClick={() => game.showOverlay({ kind: "credits", back: "menu" })} minHeight={62} />
       {phone && <Pick title="Feedback" text="Fehler, Ideen, Balancing an das Team schicken" onClick={() => game.showOverlay({ kind: "feedback", back: "menu" })} minHeight={62} />}
       {phone && fullscreen ? (
@@ -219,12 +235,65 @@ function ConfirmSheet({ game, o }: { game: GameApi; o: Extract<Overlay, { kind: 
   );
 }
 
+/** "12.12.", "Modus A", the day reached: one row of the highscore table. */
+function HighscoreTable({ list, mark }: { list: readonly HighscoreEntry[]; mark?: string }) {
+  if (list.length === 0) return <p class="ov-small">Noch keine Einträge. Spiel eine Woche, dann steht hier dein Ergebnis.</p>;
+  return (
+    <ol class="hs-list">
+      {list.map((e, i) => (
+        <li key={e.id} class={e.id === mark ? "hs-row mine" : "hs-row"}>
+          <span class="hs-rank">{i + 1}.</span>
+          <span class="hs-score">{e.score}</span>
+          <span class="hs-meta">
+            {e.won ? "Woche geschafft" : `bis Tag ${e.day}`} ·{" "}
+            {new Date(e.at).toLocaleDateString("de-DE", { day: "2-digit", month: "2-digit" })}
+          </span>
+        </li>
+      ))}
+    </ol>
+  );
+}
+
+/** The rating at the end: big number, label, the four parts. */
+function ScoreBox({ o }: { o: Extract<Overlay, { kind: "end" }> }) {
+  const s = o.score;
+  const r = o.record;
+  const place = !r.saved ? "Nicht gespeichert: der Browser erlaubt hier kein Speichern." : r.rank === 1 ? "Neuer Rekord!" : r.rank > 0 ? `Platz ${r.rank} in deiner Bestenliste` : "Nicht unter deinen besten 10";
+  return (
+    <div class="score-box">
+      <div class="score-top">
+        <span class="score-total">{s.total}</span>
+        <span class="score-of">von 100</span>
+        <span class="score-label">{s.label}</span>
+      </div>
+      <div class="score-parts">
+        {s.parts.map((p) => (
+          <div class="score-part" key={p.title}>
+            <span>{p.title}</span>
+            <div class="ach-bar">
+              <div style={{ width: `${Math.round((100 * p.points) / p.max)}%` }} />
+            </div>
+            <span class="score-pts">
+              {p.points}/{p.max}
+            </span>
+          </div>
+        ))}
+      </div>
+      {s.lasted < 1 && <p class="ov-small">Spiel vor Ende der Woche vorbei: alle Teile zählen nur zu {Math.round(s.lasted * 100)} %.</p>}
+      <p class={r.rank === 1 ? "score-place best" : "score-place"}>{place}</p>
+    </div>
+  );
+}
+
 function EndSheet({ game, o }: { game: GameApi; o: Extract<Overlay, { kind: "end" }> }) {
   return (
-    <Sheet title={o.won ? "Woche geschafft!" : "Spiel vorbei"} body={`${o.reason}\n\n${o.stats}`} width={520}>
+    <Sheet title={`${o.won ? "Woche geschafft!" : "Spiel vorbei"} · ${countryById(game.sim?.country ?? "de")?.name ?? ""}`} body={`${o.reason}\n\n${o.stats}`} width={520}>
+      <ScoreBox o={o} />
+      {/* Top three only: with five rows the sheet was taller than a 720 px laptop screen. */}
+      {o.record.list.length > 1 && <HighscoreTable list={o.record.list.slice(0, 3)} mark={o.record.rank > 0 ? o.record.list[o.record.rank - 1].id : undefined} />}
       <div class="ov-row picks">
-        <Pick title="Nochmal: A" text="Trassen-Kontingent" onClick={() => game.startGame(Config.Mode.TOKENS)} minHeight={64} />
-        <Pick title="Nochmal: B" text="Budget in Mio €" onClick={() => game.startGame(Config.Mode.MONEY)} minHeight={64} />
+        <Pick title="Nochmal" text={countryById(game.sim?.country ?? "de")?.name ?? ""} onClick={() => game.startGame(Config.Mode.TOKENS, undefined, game.sim?.country)} minHeight={64} />
+        <Pick title="Anderes Land" text="Zur Länderauswahl" onClick={() => game.showOverlay({ kind: "start", canContinue: false, saveText: "" })} minHeight={64} />
       </div>
       <Pick title="Wie war's?" text="Feedback an das Team schicken" onClick={() => game.showOverlay({ kind: "feedback", back: "end" })} minHeight={56} />
     </Sheet>
@@ -233,41 +302,65 @@ function EndSheet({ game, o }: { game: GameApi; o: Extract<Overlay, { kind: "end
 
 // --- Achievements, credits ---------------------------------------------------------------
 
-function AchievementsSheet({ game }: { game: GameApi }) {
-  const rows = achievementRows(game.sim);
-  const done = rows.filter((r) => r.done);
-  const open = rows.filter((r) => !r.done);
+function HighscoresSheet({ game }: { game: GameApi }) {
+  const [country, setCountry] = useState(game.sim?.country ?? game.settings.country);
+  const list = game.highscores?.(country) ?? [];
   return (
-    <Sheet title="Erfolge" body={`${done.length} von ${rows.length} geschafft. Jeder Erfolg zählt einmal pro Spiel und bringt sofort eine Belohnung.`} width={480}>
-      {done.length > 0 && <div class="ach-head done">✓ Geschafft</div>}
-      {done.map((r) => (
-        <div key={r.id} class="ach done">
-          <span class="ach-check" aria-label="geschafft">
-            <svg width={14} height={14} viewBox="0 0 14 14" aria-hidden="true">
-              <path d="M2.5 7.5 L5.8 10.5 L11.5 3.5" fill="none" stroke="#fff" stroke-width={2.4} stroke-linecap="round" stroke-linejoin="round" />
-            </svg>
-          </span>
-          <div>
-            <h4>{r.title}</h4>
-            <div>{r.text}</div>
-            <div class="ach-reward">Bekommen: {r.reward}</div>
-          </div>
-        </div>
-      ))}
-      {open.length > 0 && <div class="ach-head">Noch offen</div>}
-      {open.map((r) => (
-        <div key={r.id} class="ach open">
-          <div class="ach-top">
-            <h4>{r.title}</h4>
-            <span class="ach-count">{r.progressText}</span>
-          </div>
-          <div>{r.text}</div>
-          <div class="ach-bar" role="progressbar" aria-valuemin={0} aria-valuemax={100} aria-valuenow={Math.round(r.progress * 100)}>
-            <div style={{ width: `${Math.round(r.progress * 100)}%` }} />
-          </div>
-          <div class="ach-reward">Belohnung: {r.reward}</div>
-        </div>
-      ))}
+    <Sheet title="Bestenliste" body="Deine besten 10 Spiele pro Land in diesem Browser, 0 bis 100 Punkte." width={520}>
+      <div class="hs-tabs" role="tablist">
+        {COUNTRIES.map((c) => (
+          <button key={c.id} role="tab" aria-selected={c.id === country} class={c.id === country ? "btn hs-tab on" : "btn hs-tab"} onClick={() => setCountry(c.id)}>
+            {c.name}
+          </button>
+        ))}
+      </div>
+      <HighscoreTable list={list} />
+      <BackButton onClick={() => game.escape()} />
+    </Sheet>
+  );
+}
+
+function AchievementsSheet({ game }: { game: GameApi }) {
+  const families = badgeFamilies(game.sim);
+  const done = families.reduce((n, f) => n + f.steps.filter((st) => st.done).length, 0);
+  const all = families.reduce((n, f) => n + f.steps.length, 0);
+  return (
+    <Sheet title="Erfolge" body={`${done} von ${all} geschafft. Jede Reihe hat Bronze, Silber und Gold; jede Stufe zählt einmal pro Spiel und bringt sofort eine Belohnung.`} width={560}>
+      <div class="badge-grid">
+        {families.map((f) => {
+          const next = f.steps.find((st) => !st.done);
+          return (
+            <div key={f.id} class={f.reached > 0 ? "badge-card got" : "badge-card"}>
+              <BadgeIcon icon={f.icon} tier={f.reached} size={44} />
+              <div class="badge-main">
+                <div class="ach-top">
+                  <h4>{f.title}</h4>
+                  <span class="badge-steps" aria-label={`${Config.TIER_NAMES[f.reached] ?? "noch keine Stufe"}`}>
+                    {f.steps.map((st) => (
+                      <span key={st.id} class={`badge-dot t${st.tier}${st.done ? " on" : ""}`} title={`${Config.TIER_NAMES[st.tier]}: ${st.text} (${st.reward})`} />
+                    ))}
+                  </span>
+                </div>
+                {next !== undefined ? (
+                  <>
+                    <div>
+                      {Config.TIER_NAMES[next.tier]}: {next.text}
+                    </div>
+                    <div class="ach-bar" role="progressbar" aria-valuemin={0} aria-valuemax={100} aria-valuenow={Math.round(next.progress * 100)}>
+                      <div style={{ width: `${Math.round(next.progress * 100)}%` }} />
+                    </div>
+                    <div class="ach-reward">
+                      {next.progressText !== "" ? `${next.progressText} · ` : ""}Belohnung: {next.reward}
+                    </div>
+                  </>
+                ) : (
+                  <div class="ach-reward">Gold geschafft! Alle drei Stufen.</div>
+                )}
+              </div>
+            </div>
+          );
+        })}
+      </div>
       <BackButton onClick={() => game.escape()} />
     </Sheet>
   );
@@ -381,6 +474,8 @@ export function Overlays({ game, phone = false, fullscreen = false }: { game: Ga
       return <AchievementsSheet game={game} />;
     case "credits":
       return <CreditsSheet game={game} />;
+    case "highscores":
+      return <HighscoresSheet game={game} />;
     case "feedback":
       return <FeedbackSheet game={game} />;
   }

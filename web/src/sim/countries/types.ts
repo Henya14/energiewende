@@ -1,0 +1,78 @@
+// One playable country: its map, places, border points and special rule.
+// Pure data in lon/lat; geo.ts projects it onto the board. Positions of
+// zones are lon/lat too, their radius is in board pixels (like before).
+export type LonLat = readonly [number, number];
+
+export interface CountryZone {
+  name: string;
+  kind: number;
+  lon: number;
+  lat: number;
+  /** Board pixels. */
+  radius: number;
+  factor: number;
+  offshore?: boolean;
+}
+
+export interface CountryMountain {
+  name: string;
+  /** A polygon, or an ellipse [lon, lat, rx, ry] in degrees. */
+  poly?: readonly LonLat[];
+  ellipse?: readonly [number, number, number, number];
+}
+
+export interface CountryPlace {
+  name: string;
+  kind: number;
+  lon: number;
+  lat: number;
+  demand?: number;
+  tier: number;
+  label?: string;
+}
+
+export interface BorderPoint {
+  name: string;
+  lon: number;
+  lat: number;
+  label?: string;
+}
+
+/** Special rules (sim/rules.ts). "none": the basic game. */
+export type RuleId = "none" | "pumped" | "seacable" | "nuclear" | "heatwave" | "teatime" | "coalexit";
+
+export interface Country {
+  id: string;
+  /** "Deutschland" */
+  name: string;
+  /** "in Deutschland" style phrase is built from name; adjective-free texts only. */
+  rule: RuleId;
+  /** Title and one sentence for the start screen. */
+  ruleTitle: string;
+  blurb: string;
+  /** Projection: x = (lon - lon0) * k * cosLat + originX, y = (lat0 - lat) * k + originY. */
+  proj: { lon0: number; lat0: number; k: number; cosLat: number; originX: number; originY: number };
+  outline: readonly LonLat[];
+  /** More land parts (islands); building works on every part. */
+  islands?: readonly (readonly LonLat[])[];
+  seas: readonly (readonly LonLat[])[];
+  rivers: readonly (readonly LonLat[])[];
+  mountains: readonly CountryMountain[];
+  zones: readonly CountryZone[];
+  places: readonly CountryPlace[];
+  borders: readonly BorderPoint[];
+  startLines: readonly (readonly [string, string, number])[];
+  /** Spawn regions: north at or above, south below these latitudes. */
+  regions: { northFromLat: number; southBelowLat: number };
+  /** Base yield by latitude between southLat and northLat. */
+  climate: { northLat: number; southLat: number; windSouth: number; windNorth: number; sunSouth: number; sunNorth: number };
+  /** Balance per country; missing values use Config. */
+  balance?: {
+    /** GWh for the week (the special rule may scale it). */
+    co2Budget?: number;
+    /** GWh a border point takes abroad per day. */
+    exportDayGwh?: number;
+    /** Added to Config.START_INVENTORY_TOKENS (e.g. more HGÜ for islands). */
+    startInventory?: Partial<Record<string, number>>;
+  };
+}

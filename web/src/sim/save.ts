@@ -17,6 +17,7 @@ import { GodotNoise } from "./noise";
 import { Rng } from "./random";
 import { Sim } from "./sim";
 import { Vec2 } from "./vec2";
+import * as Geo from "./geo";
 
 /** A save with another version is ignored (new game), never half-loaded. */
 export const VERSION = 1;
@@ -48,11 +49,17 @@ export function fromJson(text: string): Sim | null {
   if (typeof data.version !== "number" || data.version !== VERSION) return null;
   const dec = new Decoder();
   const s = dec.value(data.sim as Json);
-  if (dec.error !== "" || !(s instanceof Sim) || !_plausible(s)) return null;
-  s.journal.length = 0;
-  s.events.length = 0;
-  s.addMissingImports(); // saves from before the imports existed
-  return s;
+  if (dec.error !== "" || !(s instanceof Sim)) return null;
+  // A save of a country this build does not know is ignored, never half-loaded.
+  // The checks run with the save's own map (the page's country is restored).
+  const ok = Geo.withCountry(s.country, () => {
+    if (!_plausible(s)) return false;
+    s.journal.length = 0;
+    s.events.length = 0;
+    s.addMissingImports(); // saves from before the imports existed
+    return true;
+  });
+  return ok === true ? s : null;
 }
 
 /** Catches saves that parse but would break the game (hand-edited, or from a

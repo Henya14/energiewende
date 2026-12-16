@@ -43,7 +43,7 @@ page.on("response", (r) => r.status() >= 400 && errors.push(`${r.status()} ${r.u
 await page.goto(URL);
 await page.evaluate(() => localStorage.clear());
 await page.reload();
-await page.getByText("A: Trassen-Kontingent").click();
+await page.locator(".country-card", { hasText: "Deutschland" }).click();
 await page.waitForFunction(() => window.__map.sim !== null);
 await shot(page, "1_start");
 

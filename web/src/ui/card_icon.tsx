@@ -124,8 +124,40 @@ function Shape({ kind }: { kind: string }) {
           <Line a={at(-5, 1.5)} b={at(2, 1.5)} color={INK} w={1.5} round={false} />
         </g>
       );
+    case "eco":
+      // A leaf: the green day badges.
+      return (
+        <g>
+          <path d={`M ${C - 9} ${C + 9} C ${C - 10} ${C - 6}, ${C + 2} ${C - 11}, ${C + 10} ${C - 10} C ${C + 10} ${C + 2}, ${C + 1} ${C + 10}, ${C - 9} ${C + 9} Z`} fill={Config.C_GREEN} />
+          <Line a={at(-9, 9)} b={at(4, -4)} color="#fff" w={1.6} />
+        </g>
+      );
+    case "clock":
+      return (
+        <g>
+          <circle cx={C} cy={C} r={10} fill="#fff8e6" stroke={INK} stroke-width={2} />
+          <Line a={at(0, 0)} b={at(0, -6)} color={INK} w={2} />
+          <Line a={at(0, 0)} b={at(5, 2)} color={INK} w={2} />
+        </g>
+      );
   }
   return null;
+}
+
+/** A badge: the family's picture on a bronze, silver or gold disc (tier 1..3),
+ * or greyed out while not reached (tier 0). */
+export function BadgeIcon({ icon, tier, size = 40 }: { icon: string; tier: number; size?: number }) {
+  const fill = tier === 3 ? "#e8b923" : tier === 2 ? "#b9c0c8" : tier === 1 ? "#c58a4a" : "#e2d8c4";
+  const edge = tier === 3 ? "#a37b0c" : tier === 2 ? "#7d858e" : tier === 1 ? "#8a5a2b" : "#c9bda5";
+  return (
+    <svg width={size} height={size} viewBox="0 0 32 32" aria-hidden="true" style={{ overflow: "visible", opacity: tier === 0 ? 0.55 : 1 }}>
+      <circle cx={C} cy={C} r={15.5} fill={fill} stroke={edge} stroke-width={1.5} />
+      <circle cx={C} cy={C} r={12} fill="#fff8e6" fill-opacity={0.85} />
+      <g transform={`translate(${C} ${C}) scale(0.62) translate(${-C} ${-C})`}>
+        <Shape kind={icon} />
+      </g>
+    </svg>
+  );
 }
 
 /** Shape name of each tool's picture. */

@@ -34,6 +34,7 @@ import {
   segLens,
 } from "./geometry";
 import { Geometry2D } from "../sim/vec2";
+import * as Rules from "../sim/rules";
 
 export const PLATE_H = 18.0;
 export const BADGE_H = 20.0;
@@ -253,9 +254,10 @@ export class LabelLayout {
         rows.push({ text: n.name, style: "plate" });
         return rows;
       }
-      case K.COAL: {
+      case K.COAL:
+      case K.NUCLEAR: {
         const rows: Row[] = [];
-        if (detail) rows.push({ text: `${formatFixed(n.produced, 1)} / ${formatFixed(n.available, 0)} GW`, style: "num", col: Config.C_COAL });
+        if (detail) rows.push({ text: `${formatFixed(n.produced, 1)} / ${formatFixed(n.available, 0)} GW`, style: "num", col: n.kind === K.COAL ? Config.C_COAL : Config.C_NUCLEAR });
         rows.push({ text: n.name, style: "plate" });
         return rows;
       }
@@ -269,7 +271,7 @@ export class LabelLayout {
         return rows;
       }
       case K.BATTERY:
-        if (detail) return [{ text: `${formatFixed(n.stored, 0)} / ${formatFixed(Config.BATTERY_CAPACITY, 0)} GWh`, style: "num", col: Config.C_STORAGE }];
+        if (detail) return [{ text: `${formatFixed(n.stored, 0)} / ${formatFixed(Rules.batteryCapacity(n), 0)} GWh`, style: "num", col: Config.C_STORAGE }];
         break;
       case K.IMPORT: {
         const rows: Row[] = [];

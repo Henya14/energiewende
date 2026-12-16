@@ -24,6 +24,11 @@ import { TOOLS, toolHelp } from "./hud_text";
 import { Selection } from "./selection";
 import { shortPlaces } from "../map/shortage";
 import { SAVE_KEY, loadContinuable, loadSettings, saveSettings, writeText } from "./storage";
+import { entryFor, loadHighscores, recordHighscore, type HighscoreEntry, type RecordResult } from "./highscores";
+import { score, type Score } from "./score";
+import * as Geo from "../sim/geo";
+import { countryById } from "../sim/countries";
+import * as Rules from "../sim/rules";
 
 /** Real seconds between autosaves while a game is open (menu.gd). Play-test 2:
  * after a hang the reload lost too much. An unchanged game is not written again. */
@@ -49,7 +54,7 @@ export const C_FREE = "#e2d3b0";
 
 /** Overlays that belong to the menu (menu.gd is_open): they pause the game and
  * take only Esc from the keyboard. */
-const MENU_KINDS: ReadonlySet<Overlay["kind"]> = new Set(["start", "menu", "achievements", "credits", "feedback"]);
+const MENU_KINDS: ReadonlySet<Overlay["kind"]> = new Set(["start", "menu", "achievements", "credits", "feedback", "highscores"]);
 
 type Back = "start" | "menu" | "game" | "end";
 
@@ -67,8 +72,8 @@ export function actionSignature(sim: Sim): string {
 
 /** "Gespeichert: Tag 3 von 7 · Modus A" on the start screen (menu.gd _describe). */
 export function describeSave(s: Sim): string {
-  const mode = s.mode === Config.Mode.TOKENS ? "Modus A" : "Modus B";
-  return `Gespeichert: Tag ${Math.min(s.day(), Config.DAYS_TO_WIN)} von ${Config.DAYS_TO_WIN} · ${mode}`;
+  const name = countryById(s.country)?.name ?? s.country;
+  return `Gespeichert: Tag ${Math.min(s.day(), Config.DAYS_TO_WIN)} von ${Config.DAYS_TO_WIN} · ${name}`;
 }
 
 /** The numbers on the end screen (main.gd _stats_text). */
@@ -130,6 +135,8 @@ export class Game implements GameApi {
   private _menuSpeed = 0;
   private _menuPaused = false;
   private _lastState = "";
+  /** Ended games already rated and recorded (see _recordEnd). */
+  private readonly _recorded = new WeakMap<Sim, { score: Score; record: RecordResult }>();
   private _nextToastId = 1;
   // Autosave (menu.gd tick / save_now).
   private _lastWritten = "";
@@ -192,9 +199,15 @@ export class Game implements GameApi {
 
   // --- Game flow --------------------------------------------------------------------
 
-  startGame(mode: number, seed?: number): void {
+  startGame(mode: number, seed?: number, country?: string): void {
+    const c = country ?? this.settings.country;
+    if (country !== undefined && country !== this.settings.country && countryById(country) !== null) {
+      // Remember the pick for the next visit; a refused write only loses that.
+      this.settings = { ...this.settings, country };
+      saveSettings(this.deps.storage, this.settings);
+    }
     const s = new Sim();
-    s.start(mode, seed ?? Math.floor(this.deps.random() * 2147483647));
+    s.start(mode, seed ?? Math.floor(this.deps.random() * 2147483647), c);
     this._useSim(s, START_MESSAGE);
     this._claimSave();
     this._changed();
@@ -216,6 +229,8 @@ export class Game implements GameApi {
 
   /** Puts a new or loaded sim on the board, paused. */
   private _useSim(s: Sim, message: string): void {
+    // The map, camera and rules read the active country: the game's own, before anything draws.
+    Geo.setCountry(s.country);
     this.sim = s;
     this.view.sim = s;
     this.overlay = { kind: "none" };
@@ -319,6 +334,7 @@ export class Game implements GameApi {
       case "feedback":
       case "credits":
       case "achievements":
+      case "highscores":
         this._goBack(o.back);
         return;
       case "menu":
@@ -394,9 +410,28 @@ export class Game implements GameApi {
       case "lost":
       case "won":
         this.pendingCoal = -1;
-        this.overlay = { kind: "end", won: sim.state === "won", reason: sim.endReason, stats: statsText(sim) };
+        this.overlay = { kind: "end", won: sim.state === "won", reason: sim.endReason, stats: statsText(sim), ...this._recordEnd(sim) };
         break;
     }
+  }
+
+  /** Rates the ended game and puts it in the local highscores, once per game:
+   * the end can be shown again (feedback and back), and a second record of the
+   * same Sim returns the first result instead of adding it twice. */
+  private _recordEnd(sim: Sim): { score: Score; record: RecordResult } {
+    const done = this._recorded.get(sim);
+    if (done !== undefined) return done;
+    const s = score(sim);
+    const id = Array.from({ length: 4 }, () => Math.floor(this.deps.random() * 0x10000).toString(16).padStart(4, "0")).join("");
+    const entry = entryFor(id, s, this.deps.now(), sim.mode, sim.state === "won", sim.day(), sim.country);
+    const out = { score: s, record: recordHighscore(this.deps.storage, entry) };
+    this._recorded.set(sim, out);
+    return out;
+  }
+
+  /** The local highscores, best first (menu and start screen). */
+  highscores(country?: string): HighscoreEntry[] {
+    return loadHighscores(this.deps.storage, country ?? this.sim?.country ?? this.settings.country);
   }
 
   private _setSpeed(i: number): void {
@@ -868,6 +903,12 @@ export class Game implements GameApi {
         }
         if (n.pressure > 0.01) body += `\nBlackout-Gefahr: ${roundi(n.pressure * 100)} %`;
         if (n.demand > 0.05 || (n.rooftopPv > 0.0 && sim.rooftopNow(n) > 0.05)) {
+          // Play-test 3: which plants, not only which kind (they glow on the map too).
+          const from = sim.origins(n.id);
+          if (from.length > 0) {
+            body += "\n\nAus diesen Kraftwerken (leuchten auf der Karte):";
+            for (const d of from.slice(0, 5)) body += `\n· ${this._where(sim.nodes.get(d[0])!)}: ${f1(d[1])} GW`;
+          }
           body += "\n\nWoher der Strom kommt:";
           mix = this._consumerMix(n);
         }
@@ -876,6 +917,13 @@ export class Game implements GameApi {
         body = `Zuverlässig, aber jede GWh verbraucht CO₂-Budget. Läuft nur, wenn Ökostrom nicht reicht.\n\nLiefert ${f1(n.produced)} von ${f1(n.available)} GW`;
         body += n.built ? "\n\nSelbst gebaut. Rechtsklick: abreißen (ohne Strukturhilfe)" : "\n\nRechtsklick: abschalten (Strukturhilfe)";
         break;
+      case K.NUCLEAR: {
+        const off = n.offDay > 0 && sim.day() === n.offDay;
+        body = `CO₂-frei, aber kein Ökostrom. Ändert die Leistung nur um ${roundi(Rules.NUCLEAR_RAMP * 100)} % pro Stunde: der Mindestteil läuft vor Wind und Sonne, auch wenn ihn keiner braucht.\n\nLiefert ${f1(n.produced)} GW, läuft auf ${roundi(n.level * 100)} %`;
+        if (n.curtailed > 0.1) body += `\nUngenutzt: ${f1(n.curtailed)} GW (kann nicht so schnell herunter)`;
+        body += off ? "\n\nHeute Revision: kein Strom." : n.offDay > sim.day() ? `\n\nRevision an Tag ${n.offDay}.` : "";
+        break;
+      }
       case K.WIND:
       case K.SOLAR:
         body = `Standort-Ertrag: ${roundi(n.siteFactor * 100)} %\nVerfügbar: ${f1(n.available)} GW\nEingespeist: ${f1(n.produced)} GW\nAbgeregelt: ${f1(n.curtailed)} GW`;
@@ -884,20 +932,23 @@ export class Game implements GameApi {
       case K.BATTERY: {
         // "lädt".capitalize() in Godot: first letter upper case.
         const state = n.batteryFlow > 0.05 ? "Lädt" : n.batteryFlow < -0.05 ? "Entlädt" : "Wartet";
-        body = `Füllstand: ${formatFixed(n.stored, 0)} / ${formatFixed(Config.BATTERY_CAPACITY, 0)} GWh\n${state} mit ${f1(Math.abs(n.batteryFlow))} GW\n\nLädt nur mit Ökostrom-Überschuss.`;
+        body = `Füllstand: ${formatFixed(n.stored, 0)} / ${formatFixed(Rules.batteryCapacity(n), 0)} GWh\n${state} mit ${f1(Math.abs(n.batteryFlow))} GW\n\nLädt nur mit Ökostrom-Überschuss.`;
+        if (n.capacity > 0.0) body += "\nPumpspeicher im Gebirge: fasst dreimal so viel.";
         break;
       }
       case K.IMPORT:
-        body = `Ökostrom aus den Nachbarländern (Wind und Wasser). Liefert bis ${f1(Config.RATED[K.IMPORT])} GW, Tag und Nacht, aber nur ${formatFixed(Config.IMPORT_DAY_GWH, 0)} GWh pro Tag. Läuft nach Wind, Sonne und Speicher, vor der Kohle.\n\nGerade: ${f1(n.produced)} GW\nHeute noch: ${formatFixed(n.stored, 0)} GWh (um Mitternacht wieder voll)\n\nBraucht eine Trasse zu deinem Netz.`;
+        body = `Ökostrom aus den Nachbarländern (Wind und Wasser). Liefert bis ${f1(Config.RATED[K.IMPORT])} GW, Tag und Nacht, aber nur ${formatFixed(Config.IMPORT_DAY_GWH, 0)} GWh pro Tag. Läuft nach Wind, Sonne und Speicher, vor der Kohle.\n\nGerade: ${f1(n.produced)} GW\nHeute noch: ${formatFixed(n.stored, 0)} GWh (um Mitternacht wieder voll)`;
+        if (!sim.classicRules) body += `\n\nExport: Ökostrom, den keiner braucht, geht hierher statt abgeregelt zu werden (bis ${formatFixed(sim.exportDayGwh(), 0)} GWh pro Tag, gibt Punkte am Ende).\nGerade: ${f1(n.exported)} GW, heute noch ${formatFixed(n.exportLeft, 0)} GWh`;
+        body += "\n\nBraucht eine Trasse zu deinem Netz.";
         break;
       case K.HUB:
         body = "Verteilt kostenlos: Städte in der Nähe und Parks direkt daneben hängen ohne eigene Trasse daran. Auch neue Gebiete, die hier auftauchen.\n\nAußerdem Knotenpunkt für Abzweige und Umwege um Gebirge.";
         break;
     }
-    if (n.kind === K.WIND || n.kind === K.SOLAR || n.kind === K.COAL || n.kind === K.BATTERY || n.kind === K.IMPORT) {
+    if (n.kind === K.WIND || n.kind === K.SOLAR || n.kind === K.COAL || n.kind === K.NUCLEAR || n.kind === K.BATTERY || n.kind === K.IMPORT) {
       const dest = sim.destinations(n.id);
       if (dest.length > 0) {
-        body += "\n\nWohin der Strom geht:";
+        body += "\n\nWohin der Strom geht (leuchtet auf der Karte):";
         for (const d of dest.slice(0, 5)) body += `\n· ${this._where(sim.nodes.get(d[0])!)}: ${f1(d[1])} GW`;
       }
     }
