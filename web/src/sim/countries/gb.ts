@@ -111,4 +111,7 @@ export const GB: Country = {
 ],
   regions: { northFromLat: 55.0, southBelowLat: 52.0 },
   climate: { northLat: 58.6, southLat: 50.0, windSouth: 0.8, windNorth: 1.05, sunSouth: 0.85, sunNorth: 0.6 },
+  // Play-test 4: "Startbauwerke abhängig von Land". Same number of pieces, another mix.
+  // Offshore wind: one Windpark more, one Solarpark less.
+  balance: { startInventory: { wind: 1, solar: -1 } },
 };

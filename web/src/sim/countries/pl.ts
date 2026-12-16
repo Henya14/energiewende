@@ -102,4 +102,7 @@ export const PL: Country = {
 ],
   regions: { northFromLat: 53.0, southBelowLat: 51.0 },
   climate: { northLat: 54.8, southLat: 49.0, windSouth: 0.5, windNorth: 1.05, sunSouth: 1.0, sunNorth: 0.72 },
+  // Play-test 4: "Startbauwerke abhängig von Land". Same number of pieces, another mix.
+  // Coal country: one Kohlekraftwerk more, less green, one small line more.
+  balance: { startInventory: { coal: 1, wind: -1, solar: -1, line_small: 1 } },
 };

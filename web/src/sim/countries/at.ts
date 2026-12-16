@@ -123,4 +123,7 @@ export const AT: Country = {
   regions: { northFromLat: 48.0, southBelowLat: 47.2 },
   // Little wind in the Alps, more in the north-east lowlands; sun best south of the Alps.
   climate: { northLat: 48.9, southLat: 46.5, windSouth: 0.4, windNorth: 0.9, sunSouth: 1.1, sunNorth: 0.85 },
+  // Play-test 4: "Startbauwerke abhängig von Land". Same number of pieces, another mix.
+  // Mountains and little wind: one Speicher more, one Windpark less.
+  balance: { startInventory: { wind: -1, battery: 1 } },
 };

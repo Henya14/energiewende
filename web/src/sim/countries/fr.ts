@@ -115,4 +115,7 @@ export const FR: Country = {
 ],
   regions: { northFromLat: 48.0, southBelowLat: 45.5 },
   climate: { northLat: 51.0, southLat: 42.5, windSouth: 0.55, windNorth: 1.0, sunSouth: 1.2, sunNorth: 0.75 },
+  // Play-test 4: "Startbauwerke abhängig von Land". Same number of pieces, another mix.
+  // Nuclear instead of coal: no Kohlekraftwerk, one Solarpark more.
+  balance: { startInventory: { coal: -1, solar: 1 } },
 };

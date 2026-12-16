@@ -125,5 +125,6 @@ export const DK: Country = {
   regions: { northFromLat: 56.6, southBelowLat: 55.55 },
   climate: { northLat: 57.75, southLat: 54.56, windSouth: 0.85, windNorth: 1.0, sunSouth: 0.75, sunNorth: 0.65 },
   // The islands need HGÜ from the first day; exports take a little more.
-  balance: { startInventory: { line_big: 3 }, exportDayGwh: 25 },
+  // Islands: 3 HGÜ more for the sea cables. Play-test 4: windy, one Windpark more, one Solarpark less.
+  balance: { startInventory: { line_big: 3, wind: 1, solar: -1 }, exportDayGwh: 25 },
 };
