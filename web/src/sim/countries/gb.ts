@@ -81,7 +81,7 @@ export const GB: Country = {
   { name: "Drax", kind: Kind.COAL, lon: -0.95, lat: 53.72, tier: 0, label: "right" },
   { name: "Ratcliffe", kind: Kind.COAL, lon: -1.2, lat: 52.9, tier: 0, label: "right" },
   { name: "London", kind: Kind.HOUSING, lon: -0.12, lat: 51.5, demand: 6.0, tier: 0 },
-  { name: "Birmingham", kind: Kind.INDUSTRY, lon: -2.1, lat: 52.42, demand: 5.0, tier: 0, label: "left" },
+  { name: "Birmingham", kind: Kind.INDUSTRY, lon: -2.1, lat: 52.42, demand: 3.5, tier: 0, label: "left" },
   { name: "Manchester/Liverpool", kind: Kind.HOUSING, lon: -2.5, lat: 53.45, demand: 4.0, tier: 0, label: "left" },
   { name: "Glasgow", kind: Kind.HOUSING, lon: -4.35, lat: 55.85, demand: 3.0, tier: 1, label: "left" },
   { name: "Bristol", kind: Kind.HOUSING, lon: -2.45, lat: 51.42, demand: 2.5, tier: 1 },

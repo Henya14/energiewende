@@ -942,8 +942,10 @@ h4 {
   padding: 4px 10px;
   font-size: 13px;
 }
-.hs-tab.on {
+.hs-tab.on,
+.hs-tab.on:hover {
   background: var(--hover-bg);
+  color: var(--ink);
   outline: 2px solid var(--hover-edge);
 }
 .portrait .country-grid {

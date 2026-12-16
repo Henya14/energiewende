@@ -83,7 +83,7 @@ export const FR: Country = {
   { name: "Gravelines", kind: Kind.NUCLEAR, lon: 2.15, lat: 50.95, tier: 0, label: "left" },
   { name: "Chinon", kind: Kind.NUCLEAR, lon: 0.17, lat: 47.23, tier: 0, label: "left" },
   { name: "Tricastin", kind: Kind.NUCLEAR, lon: 4.73, lat: 44.33, tier: 0, label: "left" },
-  { name: "Paris", kind: Kind.HOUSING, lon: 2.35, lat: 48.86, demand: 6.0, tier: 0 },
+  { name: "Paris", kind: Kind.HOUSING, lon: 2.35, lat: 48.86, demand: 5.0, tier: 0 },
   { name: "Lille/Nord", kind: Kind.INDUSTRY, lon: 3.1, lat: 50.62, demand: 4.5, tier: 0, label: "right" },
   { name: "Lyon", kind: Kind.HOUSING, lon: 4.85, lat: 45.76, demand: 3.5, tier: 0, label: "left" },
   // Airbus.

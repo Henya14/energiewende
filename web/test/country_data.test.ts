@@ -112,6 +112,8 @@ for (const c of COUNTRIES) {
       expect(s.lines.size).toBe(c.startLines.length);
       for (const line of s.lines.values()) expect(Geo.pathBlockedBy(line.path), `start line ${line.id}`).toBe("");
       expect([...s.nodes.values()].filter((n) => n.kind === K.IMPORT).length).toBe(c.borders.length);
+      // The start map covers the start hour: no red "fehlt" (and no dimmed board) before the first click.
+      expect(s.nowUnserved, `missing at the start: ${[...s.nodes.values()].filter((n) => n.isConsumer() && n.servedRatio() < 0.99).map((n) => n.name).join(", ")}`).toBeLessThanOrEqual(0.05);
       for (let i = 0; i < 16 * 20 && s.state === "running"; i++) s.advance(Config.TICK_HOURS);
       expect(Number.isFinite(s.co2Used)).toBe(true);
     });
