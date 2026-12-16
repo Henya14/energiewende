@@ -2,6 +2,7 @@
 // show_end; menu.gd _show_menu, show_achievements, show_credits;
 // feedback.gd open). Every button calls the game; the game decides what
 // comes next (GameApi.overlay).
+import { lang, switchLang } from "../i18n";
 import type { ComponentChildren } from "preact";
 import { useEffect, useRef, useState } from "preact/hooks";
 import * as Config from "../sim/config";
@@ -72,6 +73,16 @@ function BackButton({ onClick, label = "Zurück" }: { onClick: () => void; label
   );
 }
 
+/** DE / EN: stores the choice and reloads (the game is saved first). */
+function LangButton({ game }: { game: GameApi }) {
+  const other = lang() === "de" ? "en" : "de";
+  return (
+    <button class="btn big" lang={other} data-tip={other === "en" ? "Switch to English" : "Auf Deutsch umschalten"} onClick={() => switchLang(other, () => { if (game.sim !== null) game.saveNow(); })}>
+      {other === "en" ? "English" : "Deutsch"}
+    </button>
+  );
+}
+
 function SoundButton({ game }: { game: GameApi }) {
   return (
     <button class="btn big" onClick={() => game.setSound(!game.settings.sound)}>
@@ -132,6 +143,7 @@ function StartSheet({ game, o, phone }: { game: GameApi; o: Extract<Overlay, { k
           Feedback
         </button>
         <SoundButton game={game} />
+        <LangButton game={game} />
       </div>
       {!game.ownsSave && <p class="ov-small danger">Das Spiel ist in einem anderen Tab offen: dieser Tab speichert nicht.</p>}
     </Sheet>
@@ -173,12 +185,16 @@ function MenuSheet({ game, phone, fullscreen }: { game: GameApi; phone: boolean;
       {phone && fullscreen ? (
         <div class="ov-row">
           <SoundButton game={game} />
+          <LangButton game={game} />
           <button class="btn big" onClick={toggleFullscreen}>
             Vollbild
           </button>
         </div>
       ) : (
-        <SoundButton game={game} />
+        <div class="ov-row">
+          <SoundButton game={game} />
+          <LangButton game={game} />
+        </div>
       )}
       {!game.ownsSave && <p class="ov-small danger">Das Spiel ist in einem anderen Tab offen: dieser Tab speichert nicht.</p>}
       {storageBlocked(game) && <p class="ov-small danger">Hinweis: Der Browser erlaubt hier kein dauerhaftes Speichern (privates Fenster?).</p>}
