@@ -7,7 +7,7 @@
 # und das Arbeitsverzeichnis selbst wird nicht angefasst (kein Branch-Wechsel).
 #
 # Aufruf:  tools/publish_web.sh
-# Optional: GODOT=/pfad/zu/godot  REMOTE=origin
+# Optional: GODOT=/pfad/zu/godot  REMOTE=origin  DRY_RUN=1 (nur bauen, nicht pushen)
 set -euo pipefail
 
 GODOT="${GODOT:-godot}"
@@ -41,14 +41,20 @@ trap cleanup EXIT
 # 1. Saubere Kopie von HEAD
 git -C "$REPO_ROOT" worktree add --detach "$SRC" "$REV" >/dev/null
 
-# 2. Import (Schriften usw.) und Web-Export
+# 2. Import (Schriften usw.) und Web-Export.
+#    Die Spieldateien tragen den Commit im Namen (ew-<commit>.pck usw.):
+#    GitHub Pages lässt Browser Dateien 10 Minuten zwischenspeichern, und mit
+#    festen Namen lud ein Browser nach einem Update die neue Seite mit der alten
+#    index.pck (Probespiel: der Trassen-Fix war online, aber nicht zu sehen).
+#    index.html ist eine Kopie der exportierten Seite und zeigt auf genau diese Namen.
+NAME="ew-$SHORT"
 "$GODOT" --headless --path "$SRC" --import
 mkdir -p "$OUT"
-"$GODOT" --headless --path "$SRC" --export-release "Web" "$OUT/index.html"
+"$GODOT" --headless --path "$SRC" --export-release "Web" "$OUT/$NAME.html"
 
 # Godot meldet nicht jeden Exportfehler über den Exit-Code: Dateien selbst prüfen.
 missing=""
-for f in index.html index.js index.wasm index.pck; do
+for f in "$NAME.html" "$NAME.js" "$NAME.wasm" "$NAME.pck"; do
 	if [ ! -s "$OUT/$f" ]; then
 		missing="$missing $f"
 	fi
@@ -57,6 +63,11 @@ if [ -n "$missing" ]; then
 	echo "Fehler: Export unvollständig, es fehlt:$missing" >&2
 	exit 1
 fi
+if ! grep -q "\"executable\":\"$NAME\"" "$OUT/$NAME.html"; then
+	echo "Fehler: $NAME.html zeigt nicht auf $NAME.* (Godot-Format geändert?)" >&2
+	exit 1
+fi
+mv "$OUT/$NAME.html" "$OUT/index.html"
 touch "$OUT/.nojekyll"
 
 # 3. Aktuellen Stand von gh-pages holen (falls es den Branch schon gibt)
@@ -64,6 +75,19 @@ parent="$(git -C "$REPO_ROOT" ls-remote "$REMOTE" "refs/heads/$PAGES_BRANCH" | c
 if [ -n "$parent" ]; then
 	git -C "$REPO_ROOT" fetch --no-tags --quiet "$REMOTE" \
 		"+refs/heads/$PAGES_BRANCH:refs/remotes/$REMOTE/$PAGES_BRANCH"
+fi
+
+# 3b. Die Dateien der Vorversion bleiben eine Version lang liegen: Ein Browser
+#     mit der bis zu 10 Minuten alten index.html findet so noch seine Dateien.
+#     Ältere Stände fallen weg, damit gh-pages nicht mit jeder Version wächst.
+if [ -n "$parent" ]; then
+	# Auch der alte feste Name "index" (vor dieser Umstellung) zählt als Vorversion.
+	prev="$(git -C "$REPO_ROOT" show "$parent:index.html" 2>/dev/null | grep -o '"executable":"[A-Za-z0-9_-]*"' | head -1 | sed 's/.*:"\(.*\)"/\1/' || true)"
+	if [ -n "$prev" ] && [ "$prev" != "$NAME" ]; then
+		git -C "$REPO_ROOT" ls-tree --name-only "$parent" | grep "^$prev\." | grep -v -e "^index\.html\$" -e "^$prev\.html\$" | while read -r f; do
+			git -C "$REPO_ROOT" show "$parent:$f" > "$OUT/$f"
+		done || true # no files of the previous version: nothing to keep
+	fi
 fi
 
 # 4. Commit nur aus dem Build bauen: eigener Index, Build-Ordner als Work-Tree.
@@ -86,6 +110,14 @@ if [ -n "$parent" ]; then
 	commit="$(git commit-tree "$tree" -p "$parent" -m "$msg")"
 else
 	commit="$(git commit-tree "$tree" -m "$msg")"
+fi
+
+# Probelauf: Build nach build/publish-preview kopieren statt pushen.
+if [ -n "${DRY_RUN:-}" ]; then
+	rm -rf "$REPO_ROOT/build/publish-preview"
+	cp -R "$OUT" "$REPO_ROOT/build/publish-preview"
+	echo "Probelauf: nichts gepusht. Build liegt in build/publish-preview ($msg)."
+	exit 0
 fi
 
 # 5. Push ohne --force: Hat jemand gh-pages inzwischen verändert, lehnt GitHub
