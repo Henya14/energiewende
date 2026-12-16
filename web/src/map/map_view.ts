@@ -1309,10 +1309,13 @@ export class MapView implements LayoutState {
   private _drawTag(c: Ctx, x: number, y: number, s: string, ok: boolean, leftOf = false): void {
     const row: Row = { text: s, style: ok ? "num" : "badge", col: Config.C_INK };
     const size = this.labels.rowSize(row);
+    // Inside what the screen shows (the label area): on a phone the board is
+    // cut to the land and a tag at the edge lost its first letters.
+    const area = this._labelArea();
     let rx = leftOf ? x - size.w + 6 : x - 6;
-    if (rx < BOARD.x + 8) rx = BOARD.x + 8;
+    if (rx + size.w > area.x + area.w) rx = leftOf ? area.x + area.w - size.w : rx - size.w - 32;
+    if (rx < area.x) rx = area.x;
     const ry = y - 14;
-    if (rx + size.w > BOARD.x + BOARD.w - 8) rx -= size.w + 32;
     this._drawRow(c, row, rx, ry, size.w, size.h);
   }
 

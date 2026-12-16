@@ -51,24 +51,32 @@ export function cardTextWidth(width: number, n: number, gap = 12): number {
   return (row - gap * Math.max(0, n - 1)) / Math.max(1, n) - 30; // the pick card's padding and border
 }
 
-/** A big clickable card: title, text, optional icon (hud.gd _card). */
-function Pick(props: { title: string; text: string; catchText?: string; onClick: () => void; on?: boolean; icon?: string; minHeight?: number; textWidth?: number; stacked?: boolean }) {
+/** A big clickable card: title, text, optional icon (hud.gd _card). The icon
+ * always sits in the lower right corner, next to the catch of a deal, so
+ * every card in a row looks the same (Henrik, 2026-12-16). */
+function Pick(props: { title: string; text: string; catchText?: string; onClick: () => void; on?: boolean; icon?: string; minHeight?: number; textWidth?: number }) {
   const tw = props.textWidth ?? 0;
   const ts = tw > 0 ? titleSize(props.title, tw) : 17;
-  // Stacked (five cards in a row): the icon sits under the text, not beside it.
-  const ds = tw > 0 ? textSize(props.text, props.icon && props.stacked !== true ? tw - 38 : tw) : 12;
+  const ds = tw > 0 ? textSize(props.text, tw) : 12;
+  const foot = props.icon !== undefined || props.catchText !== undefined;
   return (
     <button class={props.on ? "pick on" : "pick"} style={props.minHeight ? { minHeight: `${props.minHeight}px` } : undefined} onClick={props.onClick} aria-pressed={props.on}>
       <span class="pick-title" style={ts !== 17 ? { fontSize: `${ts}px` } : undefined}>
         {props.title}
       </span>
       <span class="pick-text" style={ds !== 12 ? { fontSize: `${ds}px` } : undefined}>
-        <span>{props.text}</span>
-        {props.icon && <CardIcon icon={props.icon} />}
+        {props.text}
       </span>
-      {props.catchText !== undefined && (
-        <span class="pick-catch">
-          {L("Haken", "Catch")}: {props.catchText}
+      {foot && (
+        <span class="pick-foot">
+          {props.catchText !== undefined ? (
+            <span class="pick-catch">
+              {L("Haken", "Catch")}: {props.catchText}
+            </span>
+          ) : (
+            <span />
+          )}
+          {props.icon !== undefined && <CardIcon icon={props.icon} />}
         </span>
       )}
     </button>
@@ -160,7 +168,7 @@ function StartSheet({ game, o, phone }: { game: GameApi; o: Extract<Overlay, { k
               "Drag from point to point to build a line. Right-click to demolish. Right-click a coal plant to shut it down.",
             )}
       </p>
-      <div class="ov-row">
+      <div class="ov-row start-links">
         {inGame && <BackButton onClick={() => game.escape()} />}
         <button class="btn big" onClick={() => game.showOverlay({ kind: "highscores", back: "start" })}>
           {L("Bestenliste", "Leaderboard")}
@@ -325,7 +333,7 @@ function UpgradeSheet({ game, finishedDay }: { game: GameApi; finishedDay: numbe
           <div class={items.length > 4 ? "ov-row picks many" : "ov-row picks"}>
             {items.map((it, i) => (
               <Pick key={it.id} title={it.title} text={it.text} catchText={"catchText" in it ? it.catchText : undefined} icon={CARD_ICONS[it.id]} on={picked[section] === i} minHeight={section === 0 ? 96 : 132}
-                textWidth={cardTextWidth(w, items.length)} stacked={items.length > 4}
+                textWidth={cardTextWidth(w, items.length)}
                 onClick={() => setPicked(section === 0 ? [i, picked[1]] : [picked[0], i])} />
             ))}
           </div>

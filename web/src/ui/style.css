@@ -1061,23 +1061,25 @@ h4 {
 }
 /* Roadmap 2: the price of a deal card. */
 .pick-catch {
-  margin-top: auto;
-  padding-top: 6px;
   font-size: 12px;
   font-weight: 800;
   color: #b8452e;
 }
 .pick-text {
-  display: flex;
-  gap: 6px;
-  align-items: flex-start;
   font-size: 12px;
   color: var(--ink-soft);
 }
-.pick-text span {
-  flex: 1;
+/* The bottom row: a deal's catch on the left, the icon in the lower right
+   corner of every card. */
+.pick-foot {
+  margin-top: auto;
+  padding-top: 4px;
+  display: flex;
+  align-items: flex-end;
+  justify-content: space-between;
+  gap: 8px;
 }
-.pick-text svg {
+.pick-foot svg {
   flex: none;
 }
 /* Achievements: done ones in green with a check, open ones dashed with a
@@ -2289,19 +2291,50 @@ h4 {
 .landscape .news-card {
   max-height: 100dvh;
 }
-/* Five supply cards in one row (the Elektrolyseur card): the icon goes under
-   the text so the text keeps the card's whole width. */
-.picks.many .pick {
-  padding: 10px 11px;
+/* Start screen links: six (seven in a game) buttons were squeezed into one
+   row, "What's new" broke into two lines. Three per row on a wide screen,
+   two on a phone; a label never breaks. */
+.ov-row.start-links {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 10px;
 }
-.picks.many .pick-text {
-  flex-direction: column;
-  gap: 4px;
+.ov-row.start-links > .btn {
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  padding-left: 8px;
+  padding-right: 8px;
 }
-.picks.many .pick-text svg {
-  align-self: flex-end;
-  margin-top: auto;
+.portrait .ov-row.start-links {
+  grid-template-columns: repeat(2, minmax(0, 1fr));
 }
-.portrait .picks.many .pick-text {
-  flex-direction: row;
+/* Daily challenge on a phone: one column, nothing past the screen edge. */
+.portrait .daily-block {
+  grid-template-columns: minmax(0, 1fr);
+}
+.portrait .daily-top {
+  flex-wrap: wrap;
+  gap: 0 8px;
+}
+.portrait .daily-country,
+.portrait .daily-best,
+.portrait .daily-explain {
+  grid-column: 1;
+  grid-row: auto;
+  text-align: left;
+}
+/* Phone: the icon stays in the lower right corner but beside the text, so a
+   card is not a whole icon row taller. */
+.portrait .pick {
+  position: relative;
+  padding-right: 62px;
+}
+.portrait .pick-foot {
+  padding-top: 2px;
+}
+.portrait .pick-foot svg {
+  position: absolute;
+  right: 14px;
+  bottom: 12px;
 }

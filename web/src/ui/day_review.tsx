@@ -74,7 +74,7 @@ export function DayReviewCard({ log, width }: { log: DayLog; width: number }) {
   const bad = review.kind === "stuck" || review.kind === "short_night" || review.kind === "short_day";
   return (
     <div class="day-review">
-      <svg width={W} height={H} viewBox={`0 0 ${W} ${H}`} style={{ maxWidth: "100%" }} role="img" aria-label={L("Der Tag Stunde für Stunde: Erzeugung gegen Bedarf", "The day hour by hour: supply against demand")}>
+      <svg width="100%" viewBox={`0 0 ${W} ${H}`} style={{ display: "block" }} role="img" aria-label={L("Der Tag Stunde für Stunde: Erzeugung gegen Bedarf", "The day hour by hour: supply against demand")}>
         {mark >= 0 && <rect x={mark - step / 2 - 1} y={top - 4} width={step + 2} height={base - top + 4} rx={3} fill={bad ? Config.C_DANGER : Config.C_AMBER} fill-opacity={0.16} />}
         {rects}
         <polyline points={demand.join(" ")} fill="none" stroke={Config.C_INK} stroke-width={1.6} />
