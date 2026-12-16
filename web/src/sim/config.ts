@@ -489,3 +489,15 @@ export const H2_SUPPLY: SupplyItem = {
   text: L("Macht aus Überschuss Wasserstoff fürs Gaskraftwerk.", "Turns surplus into hydrogen for gas plants."),
   give: { electrolyser: 1 },
 };
+
+// --- Roadmap r4 ---
+// Blackout in Stufen + Lastabwurf (new rules only). 47 of 55 lost games were a
+// single city blacking out without warning. Now a short city first warns in
+// yellow, then turns red with a countdown; the total time to the blackout is
+// still FAIL_HOURS of full outage.
+/** Pressure from which a city is red ("Blackout droht") and shows a countdown. */
+export const BLACKOUT_RED_PRESSURE = 0.5;
+/** Lastabwurf: an industry goes off the grid for this many game hours. */
+export const SHED_HOURS = 3.0;
+/** ...and can be switched off again this many hours after it is back. */
+export const SHED_COOLDOWN_HOURS = 12.0;

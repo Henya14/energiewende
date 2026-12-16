@@ -51,6 +51,16 @@ export class PowerNode {
   /** Roadmap r3, Elektrolyseur: surplus green GW it takes in this solve. */
   h2In = 0.0;
 
+  // Roadmap r4 (new rules only, src/sim/blackout.ts).
+  /** 0 ok, 1 yellow (blackout risk), 2 red (countdown runs). */
+  blackoutStage = 0;
+  /** Lastabwurf: the industry is off the grid until this game hour, and can be
+   * switched off again from shedReadyAt on. */
+  shedUntil = 0.0;
+  shedReadyAt = 0.0;
+  /** GW switched off by Lastabwurf in the last solve (0 when not shed). */
+  shedGw = 0.0;
+
   isConsumer(): boolean {
     return this.kind === 0 || this.kind === 1; // INDUSTRY, HOUSING
   }
