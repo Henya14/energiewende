@@ -1,0 +1,47 @@
+// Port of scripts/sim/power_node.gd.
+// One point in the grid: consumer, producer, storage or hub.
+import { clampf } from "./gdmath";
+import { Vec2 } from "./vec2";
+
+export class PowerNode {
+  id = 0;
+  kind = 0;
+  pos: Vec2 = Vec2.ZERO;
+  name = "";
+  /** Where the map label goes: below, left or right. */
+  labelSide = "below";
+  baseDemand = 0.0;
+  siteFactor = 1.0;
+  rooftopPv = 0.0;
+  stored = 0.0;
+  /** Unserved pressure 0..1. At 1 the area has a blackout: game over. */
+  pressure = 0.0;
+  spawnedAt = 0.0;
+  /** What the player paid in money mode (for the refund). */
+  paid = 0.0;
+  /** Built by the player (only matters for coal: no Strukturhilfe on shutdown). */
+  built = false;
+  /** Power in GW; 0 means the default for the kind (Config.RATED). */
+  rated = 0.0;
+
+  // Results of the last flow solve (GW).
+  demand = 0.0;
+  available = 0.0;
+  delivered = 0.0;
+  /** delivered split by source, indexed like PowerLine.Source (green, storage,
+   * coal). Filled by the flow solver; sums to delivered. */
+  deliveredBy: number[] = [0.0, 0.0, 0.0];
+  produced = 0.0;
+  curtailed = 0.0;
+  /** Positive: battery charging, negative: discharging. */
+  batteryFlow = 0.0;
+
+  isConsumer(): boolean {
+    return this.kind === 0 || this.kind === 1; // INDUSTRY, HOUSING
+  }
+
+  servedRatio(): number {
+    if (this.demand <= 0.001) return 1.0;
+    return clampf(this.delivered / this.demand, 0.0, 1.0);
+  }
+}

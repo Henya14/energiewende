@@ -1,0 +1,1448 @@
+// Port of scripts/sim/sim.gd.
+// The whole game state and rules. No rendering, so it runs headless in tests.
+// The view reads from here, the input calls the build functions.
+//
+// Port notes:
+// - nodes and lines are Maps: GDScript Dictionaries iterate in insertion
+//   order, and erase + set moves a key to the end in both.
+// - Names are camelCase; GDScript's "private" members keep their leading
+//   underscore and stay public, so tests can call them as in Godot.
+// - Result dictionaries are typed objects with camelCase keys
+//   (uses_token -> usesToken). A GDScript `{}` meaning "nothing" is null.
+// - Positions are Vec2 (float32 like Vector2); every other number is a
+//   double like a GDScript float.
+import * as Config from "./config";
+import type { Achievement, Inventory, SupplyItem, Upgrade } from "./config";
+import { EcoTier, Kind as K, LineSize, Mode } from "./config";
+import * as FlowSolver from "./flow_solver";
+import {
+  PI,
+  TAU,
+  ceili,
+  clampf,
+  fmod,
+  formatFixed,
+  intMod,
+  lerpf,
+  maxf,
+  maxi,
+  minf,
+  sortCustom,
+  toInt,
+} from "./gdmath";
+import * as Geo from "./geo";
+import type { Place, Route } from "./geo";
+import { GodotNoise } from "./noise";
+import { PowerLine, Source } from "./power_line";
+import { PowerNode } from "./power_node";
+import { Rng } from "./random";
+import { Geometry2D, Vec2 } from "./vec2";
+
+export { PowerLine, PowerNode };
+
+/** Messages for the UI. */
+export interface SimEvent {
+  text: string;
+  pos: Vec2 | null;
+}
+
+/** The next area if it is announced already. */
+export interface Upcoming {
+  name: string;
+  kind: number;
+  pos: Vec2;
+  demand: number;
+  hours: number;
+}
+
+interface Payable {
+  ok: boolean;
+  reason: string;
+  cost: number;
+  usesToken: boolean;
+}
+
+export interface LinePreview extends Payable {
+  path: Vec2[];
+  km: number;
+  capacity: number;
+  efficiency: number;
+  lineId?: number;
+}
+
+export interface UpgradePreview extends Payable {
+  refund: number;
+}
+
+export interface ZoneSlots {
+  name: string;
+  used: number;
+}
+
+export interface PlacePreview extends Payable {
+  factor: number;
+  pos: Vec2;
+  splitsLine?: number;
+  splitSegment?: number;
+  zone?: ZoneSlots;
+  nodeId?: number;
+}
+
+export interface SplitTarget {
+  line: number;
+  pos: Vec2;
+  segment: number;
+}
+
+export interface SplitResult {
+  old: PowerLine;
+  halves: [PowerLine, PowerLine];
+}
+
+export interface ActionResult {
+  ok: boolean;
+  reason: string;
+  label?: string;
+}
+
+export interface Wallet {
+  inventory: Inventory;
+  money: number;
+}
+
+export type JournalType = "build_line" | "remove_line" | "place" | "remove_node" | "buerger_pv" | "remove_buerger_pv" | "upgrade_line";
+
+/** One undoable action: { type, label, at, tokens: {key: delta}, money: delta, ... }. */
+export interface JournalEntry {
+  type: JournalType;
+  label: string;
+  at: number;
+  tokens: Inventory;
+  money: number;
+  line?: PowerLine;
+  node?: PowerNode;
+  /** "place": the line it was put into, or null. */
+  split?: SplitResult | null;
+  achieved?: string[];
+  /** "remove_node": the lines it had. */
+  lines?: PowerLine[];
+  oldPaid?: number;
+  oldRefundToken?: boolean;
+}
+
+interface JournalData {
+  line?: PowerLine;
+  node?: PowerNode;
+  split?: SplitResult | null;
+  achieved?: string[];
+  lines?: PowerLine[];
+  oldPaid?: number;
+  oldRefundToken?: boolean;
+}
+
+/** running | upgrade | lost | won */
+export type SimState = "running" | "upgrade" | "lost" | "won";
+
+/** sun_at(k / 16.0) where Math.sin differs from Godot's sin in the last bit. */
+const SIN_TICK_FIX = new Map<number, number>([
+  [139, 0.6469561525348574],
+  [145, 0.7185816177796981],
+  [146, 0.7298640726978356],
+  [150, 0.773010453362737],
+  [209, 0.9615617976829619],
+  [238, 0.7298640726978356],
+]);
+
+function get(inv: Inventory, key: string): number {
+  return inv[key] ?? 0;
+}
+
+export class Sim {
+  static readonly K = K;
+  static readonly PowerNode = PowerNode;
+  static readonly PowerLine = PowerLine;
+
+  mode: number = Mode.TOKENS;
+  rng = new Rng();
+  noise = new GodotNoise();
+
+  nodes = new Map<number, PowerNode>();
+  lines = new Map<number, PowerLine>();
+  _nextId = 1;
+
+  inventory: Inventory = {};
+  money = 0.0;
+  hourTotal = 0.0;
+  co2Used = 0.0;
+  solarMult = 1.0;
+  windMult = 1.0;
+  smallBonus = 0.0;
+  /** Raised by the "Grüner Tag" achievement. */
+  co2Budget: number = Config.CO2_BUDGET_GWH;
+  /** Ids from Config.ACHIEVEMENTS, in the order they were reached. */
+  achieved: string[] = [];
+
+  spawnPool: Place[] = [];
+  nextSpawnAt = 0.0;
+  /** Name of the place whose warning was already announced. */
+  _announced = "";
+
+  /** running | upgrade | lost | won */
+  state: SimState = "running";
+  endReason = "";
+  upgradeChoices: Upgrade[] = [];
+  /** The small daily pick (always all of Config.DAILY_SUPPLY). */
+  supplyChoices: SupplyItem[] = [];
+  /** Messages for the UI: { "text": String, "pos": Vector2 or null }. */
+  events: SimEvent[] = [];
+
+  // Current power picture (GW), from the last solve.
+  nowDemand = 0.0;
+  nowGreen = 0.0;
+  nowImport = 0.0;
+  /** Counts flow solves (every tick and every build action). The map view
+   * compares it to know when the grid looks different. */
+  revision = 0;
+  nowStorage = 0.0;
+  nowCoal = 0.0;
+  nowUnserved = 0.0;
+  nowCurtailed = 0.0;
+  /** Coal capacity that is not needed right now (GW). */
+  nowCoalReserve = 0.0;
+
+  // Energy totals (GWh).
+  totalDelivered = 0.0;
+  totalGreen = 0.0;
+  totalCoal = 0.0;
+  totalUnserved = 0.0;
+  totalCurtailed = 0.0;
+  // Today's energy (GWh), for the Öko-Korridor. Reset at midnight.
+  dayDelivered = 0.0;
+  dayGreen = 0.0;
+  dayCo2 = 0.0;
+  /** Result of the last finished day: Config.EcoTier, its green share and its
+   * CO₂ as a share of one day's budget (1.0 = exactly the daily share). */
+  ecoTier: number = EcoTier.NORMAL;
+  ecoShare = 0.0;
+  ecoCo2 = 0.0;
+
+  _tickAcc = 0.0;
+  _spawnPosCache: { key: string; pos: Vec2 } | null = null;
+
+  // --- Undo -------------------------------------------------------------------
+  // Every build or demolish action writes one entry: what it changed in the
+  // wallet (tokens and money) and the objects needed to reverse it. Undo checks
+  // everything first and only then changes state, so a refused undo leaves the
+  // game exactly as it was. Only the newest entry can be undone (a stack), so
+  // an entry never refers to something a later action changed.
+
+  /** Newest last. { type, label, at, tokens: {key: delta}, money: delta, ... } */
+  journal: JournalEntry[] = [];
+
+  // --- Setup -------------------------------------------------------------------
+
+  start(pMode: number, seedValue = 1): void {
+    this.mode = pMode;
+    this.rng.seed(seedValue);
+    this.noise.seed = seedValue;
+    this.noise.noiseType = GodotNoise.TYPE_SIMPLEX_SMOOTH;
+    this.noise.frequency = Config.WIND_NOISE_FREQUENCY;
+    this.inventory = { ...(this.mode === Mode.TOKENS ? Config.START_INVENTORY_TOKENS : Config.START_INVENTORY_MONEY) };
+    this.money = this.mode === Mode.MONEY ? Config.START_MONEY : 0.0;
+    this.hourTotal = Config.START_HOUR;
+    this.state = "running";
+
+    const byName = new Map<string, number>();
+    const tiers = new Map<number, Place[]>();
+    for (const place of Geo.PLACES) {
+      if (place.tier === 0) {
+        const n = this._addPlace(place);
+        byName.set(place.name, n.id);
+      } else {
+        if (!tiers.has(place.tier)) tiers.set(place.tier, []);
+        tiers.get(place.tier)!.push(place);
+      }
+    }
+    this.spawnPool = this._spawnOrder(tiers);
+    this.addMissingImports();
+
+    for (const sl of Geo.START_LINES) {
+      const r = this.routeBetween(byName.get(sl[0])!, byName.get(sl[1])!);
+      const line = this._createLine(byName.get(sl[0])!, byName.get(sl[1])!, sl[2], r);
+      line.prebuilt = true;
+    }
+
+    this.nextSpawnAt = this.hourTotal + Config.SPAWN_INTERVAL_START;
+    this._announced = "";
+    this.solve(0.0);
+  }
+
+  /** Tiers stay in order (the learning curve). Inside a tier the next place is
+   * one from the region that came up least recently, so north, middle and
+   * south take turns (play-test: early games had only northern towns). The
+   * shuffle decides between equal choices, so every seed plays differently. */
+  _spawnOrder(tiers: Map<number, Place[]>): Place[] {
+    const lastUsed: Record<string, number> = { north: -1, middle: -1, south: -1 };
+    const out: Place[] = [];
+    const tierKeys = [...tiers.keys()].sort((x, y) => x - y);
+    for (const t of tierKeys) {
+      const group = [...tiers.get(t)!];
+      this._shuffle(group);
+      while (group.length > 0) {
+        let best = 0;
+        for (let i = 0; i < group.length; i++) {
+          if (lastUsed[Geo.region(group[i])] < lastUsed[Geo.region(group[best])]) best = i;
+        }
+        const place = group.splice(best, 1)[0];
+        lastUsed[Geo.region(place)] = out.length;
+        out.push(place);
+      }
+    }
+    return out;
+  }
+
+  _shuffle<T>(arr: T[]): void {
+    for (let i = arr.length - 1; i > 0; i--) {
+      const j = this.rng.randiRange(0, i);
+      const tmp = arr[i];
+      arr[i] = arr[j];
+      arr[j] = tmp;
+    }
+  }
+
+  _newNode(kind: number, pos: Vec2, nodeName = ""): PowerNode {
+    const n = new PowerNode();
+    n.id = this._nextId;
+    this._nextId += 1;
+    n.kind = kind;
+    n.pos = pos;
+    n.name = nodeName;
+    n.spawnedAt = this.hourTotal;
+    this.nodes.set(n.id, n);
+    return n;
+  }
+
+  _addPlace(place: Place): PowerNode {
+    const n = this._newNode(place.kind, Geo.project(place.lon, place.lat), place.name);
+    n.baseDemand = place.demand ?? 0.0;
+    n.labelSide = place.label ?? "below";
+    return n;
+  }
+
+  // --- Time and weather ----------------------------------------------------------
+
+  day(): number {
+    return toInt(this.hourTotal / 24.0) + 1;
+  }
+
+  hourOfDay(): number {
+    return fmod(this.hourTotal, 24.0);
+  }
+
+  static sunAt(h: number): number {
+    if (h <= 6.0 || h >= 18.0) return 0.0;
+    const x = (PI * (h - 6.0)) / 12.0;
+    // Godot calls the C library's sin (macOS libm: correctly rounded here);
+    // V8's Math.sin is one bit off for 6 of the 191 tick hours of a day.
+    // Those come from Godot 4.8 (sun_at(k / 16.0)), keyed by k = h * 16.
+    const k = h * 16;
+    if (Number.isInteger(k)) {
+      const exact = SIN_TICK_FIX.get(k);
+      if (exact !== undefined) return exact;
+    }
+    return Math.sin(x);
+  }
+
+  sun(): number {
+    return Sim.sunAt(this.hourOfDay());
+  }
+
+  /** 0 at noon, 1 deep in the night. For the night tint. */
+  darkness(): number {
+    const h = this.hourOfDay();
+    return clampf(1.0 - Sim.sunAt(h) * 3.0 - (h > 5.0 && h < 19.0 ? 0.4 : 0.0), 0.0, 1.0);
+  }
+
+  wind(): number {
+    return this.windAt(this.hourTotal);
+  }
+
+  /** Wind at any game hour; the weather is fixed by the seed, so this is also
+   * the forecast. */
+  windAt(h: number): number {
+    const v = this.noise.getNoise1d(h);
+    return clampf(0.5 + v * Config.WIND_SWING, Config.WIND_MIN, Config.WIND_MAX);
+  }
+
+  static housingCurve(h: number): number {
+    const i = intMod(toInt(Math.floor(h)), 24);
+    const j = intMod(i + 1, 24);
+    return lerpf(Config.HOUSING_CURVE[i], Config.HOUSING_CURVE[j], h - Math.floor(h));
+  }
+
+  growth(): number {
+    return 1.0 + (Config.DEMAND_GROWTH_PER_DAY * (this.hourTotal - Config.START_HOUR)) / 24.0;
+  }
+
+  // --- Simulation ----------------------------------------------------------------
+
+  advance(dtHours: number): void {
+    if (this.state !== "running") return;
+    this._tickAcc += dtHours;
+    while (this._tickAcc >= Config.TICK_HOURS && this.state === "running") {
+      this._tickAcc -= Config.TICK_HOURS;
+      this._step(Config.TICK_HOURS);
+    }
+  }
+
+  _step(dt: number): void {
+    const dayBefore = this.day();
+    this.hourTotal += dt;
+    this.solve(dt);
+    if (this.state !== "running") return;
+    if (this.hourTotal >= this.nextSpawnAt && this.spawnPool.length > 0) this._spawnNext();
+    const soon = this.upcoming();
+    if (soon !== null && soon.name !== this._announced) {
+      this._announced = soon.name;
+      this.events.push({ text: `Bald: ${soon.name} (${Config.KIND_NAMES[soon.kind]}) in ${ceili(soon.hours)} h`, pos: soon.pos });
+    }
+    if (this.day() > dayBefore) this._endOfDay(dayBefore);
+  }
+
+  _updatePowerValues(): void {
+    const h = this.hourOfDay();
+    const s = Sim.sunAt(h);
+    const w = this.wind();
+    const g = this.growth();
+    for (const n of this.nodes.values()) {
+      n.demand = 0.0;
+      n.available = 0.0;
+      switch (n.kind) {
+        case K.INDUSTRY:
+          n.demand = n.baseDemand * g;
+          break;
+        case K.HOUSING: {
+          const net = n.baseDemand * g * Sim.housingCurve(h) - n.rooftopPv * s * this.solarMult;
+          n.demand = maxf(0.0, net);
+          n.available = maxf(0.0, -net);
+          break;
+        }
+        case K.COAL:
+          n.available = n.rated > 0.0 ? n.rated : Config.RATED[K.COAL];
+          break;
+        case K.WIND:
+          n.available = Config.RATED[K.WIND] * n.siteFactor * w * this.windMult;
+          break;
+        case K.SOLAR:
+          n.available = Config.RATED[K.SOLAR] * n.siteFactor * s * this.solarMult;
+          break;
+        case K.BATTERY:
+          n.available = minf(Config.RATED[K.BATTERY], n.stored / Config.TICK_HOURS);
+          break;
+        case K.IMPORT:
+          n.available = minf(Config.RATED[K.IMPORT], n.stored / Config.TICK_HOURS);
+          break;
+      }
+    }
+  }
+
+  /** The border points of Geo.IMPORTS that are not on the map yet (new game,
+   * or a save from before imports existed). */
+  addMissingImports(): void {
+    for (const imp of Geo.IMPORTS) {
+      if ([...this.nodes.values()].some((n) => n.kind === K.IMPORT && n.name === imp.name)) continue;
+      const m = this._newNode(K.IMPORT, Geo.project(imp.lon, imp.lat), imp.name);
+      m.labelSide = imp.label ?? "below";
+      m.stored = Config.IMPORT_DAY_GWH; // what is left of today's import
+    }
+  }
+
+  /** Distributes power for the current hour. With dt > 0 it also books energy,
+   * money, CO2 and the pressure rings; with dt = 0 it only refreshes the flows
+   * (after a build action). */
+  solve(dt: number): void {
+    this.revision += 1; // the map redraws its grid only when this changes
+    this._updatePowerValues();
+    for (const line of this.lines.values()) line.resetFlow();
+    FlowSolver.resetDelivered(this.nodes);
+
+    const green = new Map<number, number>();
+    const storage = new Map<number, number>();
+    const coal = new Map<number, number>();
+    const imports = new Map<number, number>();
+    const need = new Map<number, number>();
+    const room = new Map<number, number>();
+    for (const n of this.nodes.values()) {
+      switch (n.kind) {
+        case K.WIND:
+        case K.SOLAR:
+        case K.HOUSING:
+          if (n.available > 0.0) green.set(n.id, n.available);
+          break;
+        case K.BATTERY:
+          storage.set(n.id, n.available);
+          room.set(n.id, minf(Config.RATED[K.BATTERY], (Config.BATTERY_CAPACITY - n.stored) / Config.TICK_HOURS));
+          break;
+        case K.COAL:
+          coal.set(n.id, n.available);
+          break;
+        case K.IMPORT:
+          if (n.available > 0.0) imports.set(n.id, n.available);
+          break;
+      }
+      if (n.isConsumer() && n.demand > 0.0) need.set(n.id, n.demand);
+    }
+
+    // Merit order: renewables first, then storage, then imports, then coal.
+    // Leftover renewables charge the storage; the rest is curtailed.
+    const roomBefore = new Map(room);
+    const storageBefore = new Map(storage);
+    this.nowGreen = FlowSolver.push(this.nodes, this.lines, green, need, Source.GREEN);
+    this.nowStorage = FlowSolver.push(this.nodes, this.lines, storage, need, Source.STORAGE);
+    // Imported power is green (wind and water); it never charges the storage.
+    const importsBefore = new Map(imports);
+    this.nowImport = FlowSolver.push(this.nodes, this.lines, imports, need, Source.GREEN);
+    this.nowCoal = FlowSolver.push(this.nodes, this.lines, coal, need, Source.COAL);
+    FlowSolver.push(this.nodes, this.lines, green, room, Source.GREEN);
+
+    this.nowDemand = 0.0;
+    this.nowUnserved = 0.0;
+    this.nowCurtailed = 0.0;
+    this.nowCoalReserve = 0.0;
+    for (const n of this.nodes.values()) {
+      n.delivered = 0.0;
+      n.produced = 0.0;
+      n.curtailed = 0.0;
+      n.batteryFlow = 0.0;
+      if (n.isConsumer()) {
+        n.delivered = n.demand - (need.get(n.id) ?? 0.0);
+        this.nowDemand += n.demand;
+        this.nowUnserved += need.get(n.id) ?? 0.0;
+      }
+      if (green.has(n.id)) {
+        n.curtailed = green.get(n.id)!;
+        n.produced = n.available - n.curtailed;
+        this.nowCurtailed += n.curtailed;
+      } else if (coal.has(n.id)) {
+        n.produced = n.available - coal.get(n.id)!;
+        this.nowCoalReserve += coal.get(n.id)!;
+      } else if (importsBefore.has(n.id)) {
+        n.produced = importsBefore.get(n.id)! - imports.get(n.id)!;
+      } else if (n.kind === K.BATTERY) {
+        const charged = roomBefore.get(n.id)! - room.get(n.id)!;
+        const discharged = storageBefore.get(n.id)! - storage.get(n.id)!;
+        n.batteryFlow = charged - discharged;
+      }
+    }
+
+    if (dt > 0.0) this._book(dt);
+  }
+
+  _book(dt: number): void {
+    for (const n of this.nodes.values()) {
+      if (n.kind === K.BATTERY) {
+        n.stored = clampf(n.stored + n.batteryFlow * dt, 0.0, Config.BATTERY_CAPACITY);
+      } else if (n.kind === K.IMPORT) {
+        n.stored = maxf(0.0, n.stored - n.produced * dt);
+      }
+    }
+    const delivered = this.nowDemand - this.nowUnserved;
+    this.totalDelivered += delivered * dt;
+    this.totalGreen += (this.nowGreen + this.nowStorage + this.nowImport) * dt;
+    this.dayDelivered += delivered * dt;
+    this.dayGreen += (this.nowGreen + this.nowStorage + this.nowImport) * dt;
+    this.totalCoal += this.nowCoal * dt;
+    this.totalUnserved += this.nowUnserved * dt;
+    this.totalCurtailed += this.nowCurtailed * dt;
+    this.co2Used += this.nowCoal * dt;
+    this.dayCo2 += this.nowCoal * dt;
+    if (this.mode === Mode.MONEY) {
+      this.money += (delivered * Config.REVENUE_PER_GWH - this.nowCoal * Config.COAL_FUEL_PER_GWH) * dt;
+    }
+
+    for (const n of this.nodes.values()) {
+      if (!n.isConsumer()) continue;
+      const ratio = n.servedRatio();
+      if (ratio < Config.SERVED_RATIO) {
+        n.pressure += ((1.0 - ratio) * dt) / Config.FAIL_HOURS;
+      } else {
+        n.pressure -= dt / Config.RECOVER_HOURS;
+      }
+      n.pressure = clampf(n.pressure, 0.0, 1.0);
+      if (n.pressure >= 1.0) {
+        this._lose(`Blackout in ${n.name}! Das Gebiet war zu lange unterversorgt.`);
+        return;
+      }
+    }
+    if (this.co2Used > this.co2Budget) this._lose("Das CO₂-Budget ist aufgebraucht. Zu viel Kohlestrom.");
+  }
+
+  _lose(reason: string): void {
+    this.state = "lost";
+    this.endReason = reason;
+  }
+
+  _spawnNext(): void {
+    const place = this.spawnPool[0];
+    const pos = this.spawnPos(place);
+    this.spawnPool.shift();
+    const n = this._addPlace(place);
+    n.pos = pos;
+    this._autoLink(n); // an Umspannwerk in reach connects the new area for free
+    for (const key in Config.NEW_AREA_GIFT) {
+      this.inventory[key] = get(this.inventory, key) + Config.NEW_AREA_GIFT[key];
+    }
+    this.events.push({
+      text: `Neu: ${n.name} (${Config.KIND_NAMES[n.kind]}, ${formatFixed(n.baseDemand * this.growth(), 1)} GW) · +1 kleine Trasse zum Anschließen`,
+      pos: n.pos,
+    });
+    const progress = clampf((this.hourTotal - Config.START_HOUR) / (24.0 * Config.DAYS_TO_WIN), 0.0, 1.0);
+    this.nextSpawnAt = this.hourTotal + Sim.spawnInterval(progress);
+  }
+
+  /** Where a new area appears: its real spot, or the nearest free spot within
+   * SPAWN_SHIFT_MAX if a line passes there (play-test 2: towns on top of lines
+   * looked connected and blocked the line). Cached until the lines change,
+   * because the warning ghost asks every frame. */
+  spawnPos(place: Place): Vec2 {
+    const key = `${place.name}|${this._nextId}|${this.lines.size}|${this.nodes.size}`;
+    if (this._spawnPosCache !== null && this._spawnPosCache.key === key) return this._spawnPosCache.pos;
+    const base = Geo.project(place.lon, place.lat);
+    let best = base;
+    if (!this._spawnSpotFree(base)) {
+      let r = 8.0;
+      let found = false;
+      while (r <= Config.SPAWN_SHIFT_MAX && !found) {
+        for (let i = 0; i < 16; i++) {
+          const p = base.add(Vec2.fromAngle((i * TAU) / 16.0).mul(r));
+          if (this._spawnSpotFree(p)) {
+            best = p;
+            found = true;
+            break;
+          }
+        }
+        r += 6.0;
+      }
+    }
+    this._spawnPosCache = { key, pos: best };
+    return best;
+  }
+
+  _spawnSpotFree(p: Vec2): boolean {
+    if (!Geo.isLand(p) || Geo.mountainAt(p) !== "" || this.nodeAt(p, 34.0) !== -1) return false;
+    for (const line of this.lines.values()) {
+      for (let i = 0; i < line.path.length - 1; i++) {
+        if (Geometry2D.getClosestPointToSegment(p, line.path[i], line.path[i + 1]).distanceTo(p) < Config.SPAWN_LINE_CLEARANCE) {
+          return false;
+        }
+      }
+    }
+    return true;
+  }
+
+  /** Play-test 2: "the plants should see where their power goes, not only the
+   * towns where it comes from" ("liefert 5,6 nach Rhein-Ruhr"). The solver
+   * only stores flows per line and per source, so the plant's output is
+   * followed downstream and split at every node in proportion to what leaves
+   * it there (used locally, stored, or sent on along each line): proportional
+   * sharing, the usual way to trace power through a grid.
+   * Returns [[node id, GW], ...], largest first; storage that charges counts. */
+  destinations(id: number): [number, number][] {
+    if (!this.nodes.has(id)) return [];
+    const src = this.nodes.get(id)!;
+    let source: number = Source.GREEN;
+    let amount = src.produced;
+    if (src.kind === K.COAL) {
+      source = Source.COAL;
+    } else if (src.kind === K.IMPORT) {
+      // green, amount = produced
+    } else if (src.kind === K.BATTERY) {
+      source = Source.STORAGE;
+      amount = maxf(0.0, -src.batteryFlow);
+    } else if (!Sim._isPark(src.kind)) {
+      return [];
+    }
+    const got = new Map<number, number>();
+    const todo: [number, number, number][] = [[id, amount, 0]];
+    while (todo.length > 0) {
+      const item = todo.pop()!;
+      const v = this.nodes.get(item[0])!;
+      const a = item[1];
+      if (a < 0.005 || item[2] > 40) continue;
+      let local = 0.0;
+      if (item[0] !== id) {
+        if (v.isConsumer()) {
+          local = v.deliveredBy[source];
+        } else if (v.kind === K.BATTERY && source === Source.GREEN) {
+          local = maxf(0.0, v.batteryFlow);
+        }
+      }
+      const outs: [number, number][] = [];
+      let total = local;
+      for (const line of this.lines.values()) {
+        if (line.a !== v.id && line.b !== v.id) continue;
+        const leaving = line.flowBySource[source] * (line.a === v.id ? 1.0 : -1.0);
+        if (leaving > 0.0001) {
+          outs.push([line.other(v.id), leaving]);
+          total += leaving;
+        }
+      }
+      if (total <= 0.0001) continue;
+      if (local > 0.0) got.set(v.id, (got.get(v.id) ?? 0.0) + (a * local) / total);
+      for (const o of outs) todo.push([o[0], (a * o[1]) / total, item[2] + 1]);
+    }
+    const out: [number, number][] = [];
+    for (const [k, g] of got) {
+      if (g >= 0.05) out.push([k, g]);
+    }
+    // sort_custom is not stable: Godot's own introsort, so ties end up in the same order.
+    sortCustom(out, (x, y) => x[1] > y[1]);
+    return out;
+  }
+
+  /** Play-test 2: the top bar should split Ökostrom into wind and sun. The
+   * solver mixes all green power, so the delivered green is split by what the
+   * parks fed in right now: [wind GW, solar GW], adding up to now_green. */
+  greenSplit(): [number, number, number] {
+    let wind = 0.0;
+    let solar = 0.0;
+    for (const n of this.nodes.values()) {
+      if (n.kind === K.WIND) wind += n.produced;
+      else if (n.kind === K.SOLAR) solar += n.produced;
+    }
+    if (wind + solar <= 0.0001) return [this.nowGreen, 0.0, this.nowImport];
+    return [(this.nowGreen * wind) / (wind + solar), (this.nowGreen * solar) / (wind + solar), this.nowImport];
+  }
+
+  /** Hours until the next area, growing over the week (progress 0..1). */
+  static spawnInterval(progress: number): number {
+    return lerpf(Config.SPAWN_INTERVAL_START, Config.SPAWN_INTERVAL_END, clampf(progress, 0.0, 1.0));
+  }
+
+  /** The next area if it is announced already: {name, kind, pos, demand, hours}, else null. */
+  upcoming(): Upcoming | null {
+    if (this.spawnPool.length === 0) return null;
+    const hours = this.nextSpawnAt - this.hourTotal;
+    if (hours > Config.SPAWN_WARNING_HOURS) return null;
+    const place = this.spawnPool[0];
+    return { name: place.name, kind: place.kind, pos: this.spawnPos(place), demand: place.demand ?? 0.0, hours: maxf(0.0, hours) };
+  }
+
+  _endOfDay(finishedDay: number): void {
+    for (const n of this.nodes.values()) {
+      if (n.kind === K.IMPORT) n.stored = Config.IMPORT_DAY_GWH;
+    }
+    this.ecoShare = this.dayGreenShare();
+    this.ecoCo2 = this.dayCo2 / maxf(this.co2Budget / Config.DAYS_TO_WIN, 0.001);
+    this.ecoTier = finishedDay >= Config.ECO_FROM_DAY ? Sim.ecoTierFor(this.ecoShare, this.ecoCo2) : EcoTier.NORMAL;
+    this.dayDelivered = 0.0;
+    this.dayGreen = 0.0;
+    this.dayCo2 = 0.0;
+    if (this.ecoShare > Config.ECO_DAY_SHARE) this._unlock("eco_day");
+    if (finishedDay >= Config.DAYS_TO_WIN) {
+      this.state = "won";
+      this.endReason = "Eine Woche ohne Blackout und unter dem CO₂-Budget.";
+      return;
+    }
+    const pool: Upgrade[] = [];
+    for (const u of Config.UPGRADES) {
+      if ((u.moneyOnly ?? false) && this.mode !== Mode.MONEY) continue;
+      pool.push(u);
+    }
+    this._shuffle(pool);
+    this.upgradeChoices = pool.slice(0, Config.ECO_CHOICES[this.ecoTier]);
+    this.supplyChoices = [];
+    for (const item of Config.DAILY_SUPPLY) {
+      if (this.ecoTier !== EcoTier.HIGH) {
+        this.supplyChoices.push(structuredCloneSupply(item));
+        continue;
+      }
+      // Öko-Bonus: the same item, twice the amount, and a title that says so.
+      const give: Inventory = {};
+      for (const key in item.give) give[key] = item.give[key] * 2;
+      this.supplyChoices.push({ id: item.id, title: item.doubleTitle!, text: item.text, give });
+    }
+    this.state = "upgrade";
+  }
+
+  /** Green share sets the step; too much CO₂ that day takes one step off. */
+  static ecoTierFor(share: number, co2Day = 0.0): number {
+    let tier: number = EcoTier.NORMAL;
+    if (share < Config.ECO_LOW) tier = EcoTier.LOW;
+    else if (share > Config.ECO_HIGH) tier = EcoTier.HIGH;
+    if (co2Day > Config.ECO_CO2_DAY_LIMIT) tier = maxi(EcoTier.LOW, tier - 1);
+    return tier;
+  }
+
+  /** Share of today's delivered power that came from wind, sun and storage. */
+  dayGreenShare(): number {
+    if (this.dayDelivered <= 0.01) return 0.0;
+    return clampf(this.dayGreen / this.dayDelivered, 0.0, 1.0);
+  }
+
+  // --- Achievements ---------------------------------------------------------------
+
+  static achievement(id: string): Achievement | null {
+    for (const a of Config.ACHIEVEMENTS) {
+      if (a.id === id) return a;
+    }
+    return null;
+  }
+
+  /** Unlocks once and pays the reward. Returns false if it was already reached. */
+  _unlock(id: string): boolean {
+    if (this.achieved.includes(id)) return false;
+    const a = Sim.achievement(id)!;
+    this.achieved.push(id);
+    const give = a.give ?? {};
+    for (const key in give) this.inventory[key] = get(this.inventory, key) + give[key];
+    this.co2Budget += a.co2Budget ?? 0.0;
+    this.events.push({ text: `Erfolg: ${a.title} · ${a.reward}`, pos: null });
+    return true;
+  }
+
+  /** Achievements a build action can reach. Runs inside the action, before
+   * _record, so the reward is part of the action's wallet change: undo takes
+   * the reward back with the action (and is refused if it was already spent),
+   * so build, collect, undo cannot hand out a reward for nothing. */
+  _checkBuildAchievements(): string[] {
+    const got: string[] = [];
+    let solar = 0;
+    for (const n of this.nodes.values()) {
+      if (n.kind === K.SOLAR && n.built) solar += 1;
+    }
+    if (solar >= 2 && this._unlock("solar_2")) got.push("solar_2");
+    return got;
+  }
+
+  /** Applies the day's picks: one upgrade (index) and one supply item. */
+  chooseUpgrade(index: number, supplyIndex = 0): void {
+    if (this.state !== "upgrade" || index < 0 || index >= this.upgradeChoices.length) return;
+    if (supplyIndex < 0 || supplyIndex >= this.supplyChoices.length) return;
+    const u = this.upgradeChoices[index];
+    const sup = this.supplyChoices[supplyIndex];
+    // A new day: what was built yesterday stays built.
+    this.journal.length = 0;
+    for (const key in sup.give) this.inventory[key] = get(this.inventory, key) + sup.give[key];
+    const give = u.give ?? {};
+    for (const key in give) this.inventory[key] = get(this.inventory, key) + give[key];
+    this.solarMult += u.solarMult ?? 0.0;
+    this.windMult += u.windMult ?? 0.0;
+    this.money += u.money ?? 0.0;
+    if (u.smallBonus !== undefined) {
+      this.smallBonus += u.smallBonus;
+      for (const line of this.lines.values()) this._applyCapacity(line);
+    }
+    this.upgradeChoices = [];
+    this.supplyChoices = [];
+    this.state = "running";
+    this.events.push({ text: `${sup.title} und ${u.title}`, pos: null });
+    this.solve(0.0);
+  }
+
+  // --- Building: lines -------------------------------------------------------------
+
+  static lineKey(size: number): string {
+    return size === LineSize.SMALL ? "line_small" : "line_big";
+  }
+
+  lineEfficiency(size: number, lengthPx: number): number {
+    const km = lengthPx * Config.KM_PER_PX;
+    return clampf(1.0 - Config.LOSS_PER_KM[size] * km, Config.MIN_EFFICIENCY, 1.0);
+  }
+
+  lineBaseCapacity(size: number): number {
+    return Config.LINE_CAPACITY[size] + (size === LineSize.SMALL ? this.smallBonus : 0.0);
+  }
+
+  _applyCapacity(line: PowerLine): void {
+    line.baseCapacity = line.auto ? Config.LINE_CAPACITY[LineSize.BIG] : this.lineBaseCapacity(line.size);
+    line.capacity = line.baseCapacity * this.lineEfficiency(line.size, line.lengthPx);
+  }
+
+  parallelCount(a: number, b: number): number {
+    let count = 0;
+    for (const line of this.lines.values()) {
+      if ((line.a === a && line.b === b) || (line.a === b && line.b === a)) count += 1;
+    }
+    return count;
+  }
+
+  /** What it would take to build a line. Never changes state. */
+  linePreview(a: number, b: number, size: number): LinePreview {
+    const result: LinePreview = { ok: false, reason: "", path: [], km: 0.0, capacity: 0.0, efficiency: 1.0, cost: 0.0, usesToken: false };
+    if (a === b || !this.nodes.has(a) || !this.nodes.has(b)) {
+      result.reason = "Ziel wählen";
+      return result;
+    }
+    const r = this.routeBetween(a, b);
+    result.path = r.path;
+    result.km = r.length * Config.KM_PER_PX;
+    result.efficiency = this.lineEfficiency(size, r.length);
+    result.capacity = this.lineBaseCapacity(size) * result.efficiency;
+    if (r.blockedBy !== "") {
+      result.reason = `${r.blockedBy} im Weg: über ein Umspannwerk umleiten`;
+      return result;
+    }
+    if (this.parallelCount(a, b) >= Config.MAX_PARALLEL) {
+      result.reason = `Höchstens ${Config.MAX_PARALLEL} Trassen zwischen zwei Punkten`;
+      return result;
+    }
+    return this._withPayment(result, Sim.lineKey(size), Config.PRICE[Sim.lineKey(size)] + Config.LINE_PRICE_PER_KM[size] * result.km);
+  }
+
+  /** Route between two nodes that keeps clear of every other node. */
+  routeBetween(a: number, b: number): Route {
+    const others: Vec2[] = [];
+    for (const n of this.nodes.values()) {
+      if (n.id !== a && n.id !== b) others.push(n.pos);
+    }
+    return Geo.route(this.nodes.get(a)!.pos, this.nodes.get(b)!.pos, others);
+  }
+
+  _withPayment<T extends Payable>(result: T, key: string, price: number): T {
+    if (get(this.inventory, key) > 0) {
+      result.usesToken = true;
+      result.ok = true;
+    } else if (this.mode === Mode.MONEY) {
+      result.cost = price;
+      result.ok = this.money >= price;
+      if (!result.ok) result.reason = `Zu wenig Geld (${formatFixed(price, 0)} Mio € nötig)`;
+    } else {
+      result.reason = "Kein Vorrat mehr: Upgrades bringen Nachschub";
+    }
+    return result;
+  }
+
+  _pay(result: Payable, key: string): void {
+    if (result.usesToken) this.inventory[key] -= 1;
+    else this.money -= result.cost;
+  }
+
+  buildLine(a: number, b: number, size: number): LinePreview {
+    const p = this.linePreview(a, b, size);
+    if (!p.ok) return p;
+    const before = this._wallet();
+    this._pay(p, Sim.lineKey(size));
+    const line = this._createLine(a, b, size, { path: p.path, length: p.km / Config.KM_PER_PX });
+    line.paid = p.cost;
+    this._record("build_line", `${Config.LINE_NAMES[size]} bauen`, before, { line });
+    this.solve(0.0);
+    p.lineId = line.id;
+    return p;
+  }
+
+  _createLine(a: number, b: number, size: number, r: { path: Vec2[]; length: number }): PowerLine {
+    const line = new PowerLine();
+    line.id = this._nextId;
+    this._nextId += 1;
+    line.a = a;
+    line.b = b;
+    line.size = size;
+    line.path = r.path;
+    line.lengthPx = r.length;
+    this._applyCapacity(line);
+    this.lines.set(line.id, line);
+    return line;
+  }
+
+  /** Small line -> big line on the same route: costs a big line, the small one
+   * comes back fully (token, or its full price). Never changes state. */
+  upgradePreview(id: number): UpgradePreview {
+    const result: UpgradePreview = { ok: false, reason: "", cost: 0.0, usesToken: false, refund: 0.0 };
+    if (!this.lines.has(id)) {
+      result.reason = "Keine Trasse";
+      return result;
+    }
+    const line = this.lines.get(id)!;
+    if (line.auto || line.size !== LineSize.SMALL) {
+      result.reason = "Nur kleine Trassen lassen sich aufwerten";
+      return result;
+    }
+    result.refund = line.paid;
+    const price = Config.PRICE.line_big + Config.LINE_PRICE_PER_KM[LineSize.BIG] * line.lengthPx * Config.KM_PER_PX;
+    const big = "line_big";
+    if (get(this.inventory, big) > 0) {
+      result.usesToken = true;
+      result.ok = true;
+    } else if (this.mode === Mode.MONEY) {
+      result.cost = price;
+      result.ok = this.money + line.paid >= price;
+      if (!result.ok) result.reason = `Zu wenig Geld (${formatFixed(price - line.paid, 0)} Mio € nötig)`;
+    } else {
+      result.reason = "Keine große Trasse im Vorrat";
+    }
+    return result;
+  }
+
+  upgradeLine(id: number): UpgradePreview {
+    const p = this.upgradePreview(id);
+    if (!p.ok) return p;
+    const line = this.lines.get(id)!;
+    const before = this._wallet();
+    const oldPaid = line.paid;
+    const oldRefundToken = line.refundToken;
+    // One step, nothing in between can fail: give the small line back, pay the big one.
+    if (oldPaid > 0.0) {
+      this.money += oldPaid;
+    } else if (oldRefundToken) {
+      this.inventory.line_small = get(this.inventory, "line_small") + 1;
+    }
+    this._pay(p, "line_big");
+    line.size = LineSize.BIG;
+    line.paid = p.cost;
+    line.refundToken = true;
+    this._applyCapacity(line);
+    this._record("upgrade_line", "Trasse aufwerten", before, { line, oldPaid, oldRefundToken });
+    this.solve(0.0);
+    return p;
+  }
+
+  removeLine(id: number): void {
+    if (!this.lines.has(id)) return;
+    const line = this.lines.get(id)!;
+    if (line.auto) return;
+    const before = this._wallet();
+    this._dropLine(line);
+    this._record("remove_line", `${Config.LINE_NAMES[line.size]} abreißen`, before, { line });
+    this.solve(0.0);
+  }
+
+  _dropLine(line: PowerLine): void {
+    if (line.auto) {
+      this.lines.delete(line.id);
+      return;
+    }
+    if (line.paid > 0.0) {
+      this.money += line.paid * Config.REFUND_SHARE;
+    } else if (line.refundToken) {
+      this.inventory[Sim.lineKey(line.size)] = get(this.inventory, Sim.lineKey(line.size)) + 1;
+    }
+    this.lines.delete(line.id);
+  }
+
+  // --- Building: plants and hubs ----------------------------------------------------
+
+  static readonly BUILD_KEYS: Readonly<Record<number, string>> = {
+    [K.WIND]: "wind",
+    [K.SOLAR]: "solar",
+    [K.BATTERY]: "battery",
+    [K.HUB]: "hub",
+    [K.COAL]: "coal",
+  };
+
+  nodeAt(p: Vec2, radius = 16.0): number {
+    let best = -1;
+    let bestD = radius;
+    for (const n of this.nodes.values()) {
+      const d = n.pos.distanceTo(p);
+      if (d <= bestD) {
+        bestD = d;
+        best = n.id;
+      }
+    }
+    return best;
+  }
+
+  /** What it would take to build `kind` at p. Never changes state. An
+   * Umspannwerk or Speicher near a line snaps onto it: then "pos" is the point
+   * on the line and "splits_line" the line it is put into. All rules apply at
+   * "pos". */
+  placePreview(kind: number, p: Vec2): PlacePreview {
+    const result: PlacePreview = { ok: false, reason: "", factor: 1.0, cost: 0.0, usesToken: false, pos: p };
+    if (!(kind in Sim.BUILD_KEYS)) {
+      result.reason = "Kann man nicht bauen";
+      return result;
+    }
+    const split = this.splitTarget(kind, p);
+    if (split !== null) {
+      p = split.pos;
+      result.pos = p;
+      result.splitsLine = split.line;
+      result.splitSegment = split.segment;
+    }
+    const offshore = kind === K.WIND && Geo.inOffshoreZone(p);
+    if (!Geo.isLand(p) && !offshore) {
+      result.reason = kind !== K.WIND ? "Nur an Land" : "Nur an Land (Wind auch in den Offshore-Zonen)";
+      return result;
+    }
+    const mountain = Geo.mountainAt(p);
+    if (mountain !== "") {
+      result.reason = `${mountain}: hier kann man nicht bauen`;
+      return result;
+    }
+    // A coal plant has a supply ring like a town, so it needs more room.
+    if (this.nodeAt(p, kind === K.COAL ? 34.0 : 20.0) !== -1) {
+      result.reason = "Zu nah an einem anderen Punkt";
+      return result;
+    }
+    const slots = this.zoneSlots(kind, p);
+    if (slots.name !== "" && slots.used >= Config.ZONE_SLOTS) {
+      result.reason = `${slots.name} voll (${slots.used}/${Config.ZONE_SLOTS}): Park abreißen oder woanders bauen`;
+      return result;
+    }
+    result.zone = slots;
+    result.factor = Geo.siteFactor(kind, p);
+    return this._withPayment(result, Sim.BUILD_KEYS[kind], Config.PRICE[Sim.BUILD_KEYS[kind]]);
+  }
+
+  place(kind: number, p: Vec2): PlacePreview {
+    const pv = this.placePreview(kind, p);
+    if (!pv.ok) return pv;
+    // Every check is done; nothing below can fail, so the action is all or nothing.
+    const before = this._wallet();
+    this._pay(pv, Sim.BUILD_KEYS[kind]);
+    const n = this._newNode(kind, pv.pos, Config.KIND_NAMES[kind]);
+    n.siteFactor = pv.factor;
+    n.baseDemand = 0.0;
+    n.paid = pv.cost;
+    n.built = true;
+    if (kind === K.COAL) n.rated = Config.NEW_COAL_RATED;
+    let split: SplitResult | null = null;
+    if (pv.splitsLine !== undefined) split = this._splitLine(this.lines.get(pv.splitsLine)!, n, pv.splitSegment!);
+    this._autoLink(n);
+    const got = this._checkBuildAchievements();
+    this._record("place", `${n.name} bauen`, before, { node: n, split, achieved: got });
+    this.solve(0.0);
+    pv.nodeId = n.id;
+    return pv;
+  }
+
+  canRemoveNode(id: number): boolean {
+    return this.nodes.has(id) && this.nodes.get(id)!.kind in Sim.BUILD_KEYS;
+  }
+
+  _removeLinesOf(id: number): void {
+    for (const line of [...this.lines.values()]) {
+      if (line.a === id || line.b === id) this._dropLine(line);
+    }
+  }
+
+  /** The good zone of this kind at p and how many of its slots are taken. */
+  zoneSlots(kind: number, p: Vec2): ZoneSlots {
+    for (const z of Geo.zones()) {
+      if (z.kind !== kind || p.distanceTo(z.center) > z.radius) continue;
+      let used = 0;
+      for (const n of this.nodes.values()) {
+        if (n.kind === kind && n.pos.distanceTo(z.center) <= z.radius) used += 1;
+      }
+      return { name: z.name, used };
+    }
+    return { name: "", used: 0 };
+  }
+
+  static _isPark(kind: number): boolean {
+    return kind === K.WIND || kind === K.SOLAR;
+  }
+
+  /** Parks close to each other share one connection, and a Speicher next to a
+   * park joins that cluster: the nodes a new `kind` at p links to for free.
+   * Two Speicher alone do not link. The place preview draws the same list. */
+  autoLinkPartners(kind: number, p: Vec2, except = -1): number[] {
+    const out: number[] = [];
+    const consumer = kind === K.INDUSTRY || kind === K.HOUSING;
+    if (!Sim._isPark(kind) && kind !== K.BATTERY && kind !== K.HUB && !consumer) return out;
+    for (const o of this.nodes.values()) {
+      if (o.id === except) continue;
+      const d = o.pos.distanceTo(p);
+      const near = d <= Config.AUTO_LINK_PX;
+      const hubReach = d <= Config.HUB_LINK_PX;
+      if (kind === K.HUB) {
+        // The hub distributes: towns in reach, parks right next to it.
+        if ((o.isConsumer() && hubReach) || (Sim._isPark(o.kind) && near)) out.push(o.id);
+      } else if (consumer) {
+        if (o.kind === K.HUB && hubReach) out.push(o.id);
+      } else if (near && (Sim._isPark(o.kind) || (o.kind === K.BATTERY && Sim._isPark(kind)) || (o.kind === K.HUB && Sim._isPark(kind)))) {
+        out.push(o.id);
+      }
+    }
+    return out;
+  }
+
+  _autoLink(n: PowerNode): void {
+    for (const id of this.autoLinkPartners(n.kind, n.pos, n.id)) {
+      if (this.parallelCount(n.id, id) > 0) continue; // already joined (a hub put into a line to this town)
+      const o = this.nodes.get(id)!;
+      const line = this._createLine(n.id, o.id, LineSize.SMALL, { path: [n.pos, o.pos], length: n.pos.distanceTo(o.pos) });
+      line.auto = true;
+      this._applyCapacity(line);
+    }
+  }
+
+  /** The line an Umspannwerk or Speicher at p would be put into:
+   * { line, pos (closest point on it), segment (index in its path) } or null.
+   * The nearest line wins; on a tie the oldest (lowest id), so preview and
+   * build always agree. */
+  splitTarget(kind: number, p: Vec2): SplitTarget | null {
+    if (kind !== K.HUB && kind !== K.BATTERY) return null;
+    let best: SplitTarget | null = null;
+    let bestD = Config.SPLIT_SNAP_PX + 0.001;
+    const ids = [...this.lines.keys()].sort((x, y) => x - y);
+    for (const id of ids) {
+      const line = this.lines.get(id)!;
+      if (line.auto) continue;
+      for (let i = 0; i < line.path.length - 1; i++) {
+        const q = Geometry2D.getClosestPointToSegment(p, line.path[i], line.path[i + 1]);
+        const d = q.distanceTo(p);
+        if (d < bestD) {
+          bestD = d;
+          best = { line: id, pos: q, segment: i };
+        }
+      }
+    }
+    return best;
+  }
+
+  /** Replaces `line` by two lines line.a-n and n-line.b along the same path,
+   * same size. The price is split by length, and only the first half gives a
+   * token back, so demolishing both halves refunds exactly what the whole
+   * line would have. Returns what undo needs to put the old line back. */
+  _splitLine(line: PowerLine, n: PowerNode, segment: number): SplitResult {
+    let first: Vec2[] = [];
+    for (let k = 0; k < segment + 1; k++) first.push(line.path[k]);
+    first.push(n.pos);
+    let second: Vec2[] = [n.pos];
+    for (let k = segment + 1; k < line.path.length; k++) second.push(line.path[k]);
+    first = Sim._withoutRepeats(first);
+    second = Sim._withoutRepeats(second);
+    this.lines.delete(line.id);
+    const la = this._createLine(line.a, n.id, line.size, { path: first, length: Geo._length(first) });
+    const lb = this._createLine(n.id, line.b, line.size, { path: second, length: Geo._length(second) });
+    const share = la.lengthPx / maxf(la.lengthPx + lb.lengthPx, 0.001);
+    la.paid = line.paid * share;
+    lb.paid = line.paid - la.paid;
+    la.refundToken = line.refundToken;
+    lb.refundToken = false;
+    la.prebuilt = line.prebuilt;
+    lb.prebuilt = line.prebuilt;
+    return { old: line, halves: [la, lb] };
+  }
+
+  static _withoutRepeats(path: readonly Vec2[]): Vec2[] {
+    const out: Vec2[] = [];
+    for (const q of path) {
+      if (out.length === 0 || out[out.length - 1].distanceTo(q) > 0.01) out.push(q);
+    }
+    return out;
+  }
+
+  removeNode(id: number): void {
+    if (!this.canRemoveNode(id)) return;
+    const n = this.nodes.get(id)!;
+    const before = this._wallet();
+    const itsLines: PowerLine[] = [];
+    for (const line of this.lines.values()) {
+      if (line.a === id || line.b === id) itsLines.push(line);
+    }
+    this._removeLinesOf(id);
+    if (n.paid > 0.0) {
+      this.money += n.paid * Config.REFUND_SHARE;
+    } else {
+      const key = Sim.BUILD_KEYS[n.kind];
+      this.inventory[key] = get(this.inventory, key) + 1;
+    }
+    this.nodes.delete(id);
+    this._record("remove_node", `${n.name} abreißen`, before, { node: n, lines: itsLines });
+    this.solve(0.0);
+  }
+
+  shutdownCoal(id: number): boolean {
+    // Only the old plants on the map pay Strukturhilfe; a self-built one is
+    // demolished like a park (remove_node), else build+shutdown would be free loot.
+    if (!this.nodes.has(id) || this.nodes.get(id)!.kind !== K.COAL || this.nodes.get(id)!.built) return false;
+    const n = this.nodes.get(id)!;
+    // Shutting down pays Strukturhilfe and cannot be taken back. Older entries
+    // could refer to its lines, so the journal starts fresh.
+    this.journal.length = 0;
+    this._removeLinesOf(id);
+    this.nodes.delete(id);
+    for (const key in Config.COAL_SHUTDOWN_REWARD) {
+      this.inventory[key] = get(this.inventory, key) + Config.COAL_SHUTDOWN_REWARD[key];
+    }
+    if (this.mode === Mode.MONEY) this.money += Config.COAL_SHUTDOWN_MONEY;
+    this.events.push({ text: `${n.name} abgeschaltet: Strukturhilfe erhalten`, pos: n.pos });
+    this._unlock("coal_off");
+    this.solve(0.0);
+    return true;
+  }
+
+  applyBuergerPv(id: number): ActionResult {
+    if (!this.nodes.has(id) || this.nodes.get(id)!.kind !== K.HOUSING) return { ok: false, reason: "Bürger-PV geht nur auf Wohngebieten" };
+    if (get(this.inventory, "buerger_pv") <= 0) return { ok: false, reason: "Keine Bürger-PV im Vorrat" };
+    const n = this.nodes.get(id)!;
+    const before = this._wallet();
+    this.inventory.buerger_pv -= 1;
+    n.rooftopPv += Config.BUERGER_PV_RATED;
+    this._record("buerger_pv", `Bürger-PV in ${n.name}`, before, { node: n });
+    this.events.push({ text: `Bürger-PV in ${n.name}`, pos: n.pos });
+    this.solve(0.0);
+    return { ok: true, reason: "" };
+  }
+
+  /** Play-test 2: Bürger-PV could not be taken off again. Demolish on a housing
+   * area removes one package and gives its token back (it was never bought). */
+  removeBuergerPv(id: number): ActionResult {
+    if (!this.nodes.has(id) || this.nodes.get(id)!.kind !== K.HOUSING) return { ok: false, reason: "Bürger-PV gibt es nur auf Wohngebieten" };
+    const n = this.nodes.get(id)!;
+    if (n.rooftopPv < Config.BUERGER_PV_RATED - 0.001) return { ok: false, reason: "Hier ist keine Bürger-PV" };
+    const before = this._wallet();
+    n.rooftopPv = maxf(0.0, n.rooftopPv - Config.BUERGER_PV_RATED);
+    this.inventory.buerger_pv = get(this.inventory, "buerger_pv") + 1;
+    this._record("remove_buerger_pv", `Bürger-PV in ${n.name} abbauen`, before, { node: n });
+    this.events.push({ text: `Bürger-PV in ${n.name} abgebaut: zurück im Vorrat`, pos: n.pos });
+    this.solve(0.0);
+    return { ok: true, reason: "" };
+  }
+
+  /** What the roofs of an area make right now (GW). */
+  rooftopNow(n: PowerNode): number {
+    return n.rooftopPv * this.sun() * this.solarMult;
+  }
+
+  /** Demand before the area's own roofs: housing follows the day curve. */
+  grossDemand(n: PowerNode): number {
+    if (n.kind === K.HOUSING) return n.baseDemand * this.growth() * Sim.housingCurve(this.hourOfDay());
+    return n.demand;
+  }
+
+  // --- Undo ---------------------------------------------------------------------------
+
+  _wallet(): Wallet {
+    return { inventory: { ...this.inventory }, money: this.money };
+  }
+
+  _record(type: JournalType, label: string, before: Wallet, data: JournalData): void {
+    const tokens: Inventory = {};
+    for (const key in this.inventory) {
+      const d = this.inventory[key] - get(before.inventory, key);
+      if (d !== 0) tokens[key] = d;
+    }
+    const entry: JournalEntry = { type, label, at: this.hourTotal, tokens, money: this.money - before.money, ...data };
+    this.journal.push(entry);
+    if (this.journal.length > Config.UNDO_MAX) this.journal.shift();
+  }
+
+  /** Entries older than the window go. Older entries lie lower in the stack, so
+   * the expired ones are always at the bottom. */
+  _pruneJournal(): void {
+    while (this.journal.length > 0 && this.hourTotal - this.journal[0].at > Config.UNDO_HOURS) this.journal.shift();
+  }
+
+  /** What the next undo would take back, or "" if nothing. */
+  undoLabel(): string {
+    this._pruneJournal();
+    return this.journal.length === 0 ? "" : this.journal[this.journal.length - 1].label;
+  }
+
+  undo(): ActionResult {
+    this._pruneJournal();
+    if (this.journal.length === 0) return { ok: false, reason: "Nichts zum Zurücknehmen" };
+    const e = this.journal[this.journal.length - 1];
+    const reason = this._undoBlocker(e);
+    if (reason !== "") return { ok: false, reason };
+    // All checks passed: from here on nothing can fail half-way.
+    for (const key in e.tokens) this.inventory[key] = get(this.inventory, key) - e.tokens[key];
+    this.money -= e.money;
+    switch (e.type) {
+      case "build_line":
+        this.lines.delete(e.line!.id);
+        break;
+      case "remove_line":
+        this._restoreLine(e.line!);
+        break;
+      case "place": {
+        const node = e.node!;
+        for (const id of e.achieved ?? []) {
+          const at = this.achieved.indexOf(id);
+          if (at !== -1) this.achieved.splice(at, 1);
+        }
+        for (const line of [...this.lines.values()]) {
+          if (line.a === node.id || line.b === node.id) this.lines.delete(line.id);
+        }
+        this.nodes.delete(node.id);
+        // The very same line object: same id, size, price and path.
+        if (e.split) this._restoreLine(e.split.old);
+        break;
+      }
+      case "remove_node":
+        this.nodes.set(e.node!.id, e.node!);
+        for (const line of e.lines!) this._restoreLine(line);
+        break;
+      case "buerger_pv":
+        e.node!.rooftopPv -= Config.BUERGER_PV_RATED;
+        break;
+      case "remove_buerger_pv":
+        e.node!.rooftopPv += Config.BUERGER_PV_RATED;
+        break;
+      case "upgrade_line":
+        e.line!.size = LineSize.SMALL;
+        e.line!.paid = e.oldPaid!;
+        e.line!.refundToken = e.oldRefundToken!;
+        this._applyCapacity(e.line!);
+        break;
+    }
+    this.journal.pop();
+    this.solve(0.0);
+    return { ok: true, reason: "", label: e.label };
+  }
+
+  _restoreLine(line: PowerLine): void {
+    this._applyCapacity(line);
+    this.lines.set(line.id, line);
+  }
+
+  /** Why the newest entry cannot be undone right now, or "". */
+  _undoBlocker(e: JournalEntry): string {
+    for (const key in e.tokens) {
+      if (get(this.inventory, key) - e.tokens[key] < 0) return "Zurück geht nicht: der Vorrat wurde schon verbaut";
+    }
+    if (this.money - e.money < -0.001) return `Zurück geht nicht: zu wenig Geld (${formatFixed(e.money, 0)} Mio € nötig)`;
+    switch (e.type) {
+      case "build_line":
+      case "upgrade_line":
+        if (!this.lines.has(e.line!.id)) return "Die Trasse gibt es nicht mehr";
+        break;
+      case "remove_line":
+        if (!this.nodes.has(e.line!.a) || !this.nodes.has(e.line!.b)) return "Ein Ende der Trasse gibt es nicht mehr";
+        if (this.parallelCount(e.line!.a, e.line!.b) >= Config.MAX_PARALLEL) return `Höchstens ${Config.MAX_PARALLEL} Trassen zwischen zwei Punkten`;
+        break;
+      case "place":
+      case "buerger_pv":
+      case "remove_buerger_pv":
+        if (!this.nodes.has(e.node!.id)) return "Das gibt es nicht mehr";
+        for (const half of e.split?.halves ?? []) {
+          if (!this.lines.has(half.id)) return "Die Trasse gibt es nicht mehr";
+        }
+        break;
+      case "remove_node":
+        for (const line of e.lines!) {
+          const other = line.a === e.node!.id ? line.b : line.a;
+          if (!this.nodes.has(other)) return "Eine Verbindung gibt es nicht mehr";
+        }
+        break;
+    }
+    return "";
+  }
+
+  // --- Read helpers for the UI ----------------------------------------------------------
+
+  greenShare(): number {
+    if (this.totalDelivered <= 0.01) return 0.0;
+    return clampf(this.totalGreen / this.totalDelivered, 0.0, 1.0);
+  }
+
+  nowGreenShare(): number {
+    const d = this.nowGreen + this.nowStorage + this.nowImport + this.nowCoal;
+    if (d <= 0.01) return 0.0;
+    return (this.nowGreen + this.nowStorage + this.nowImport) / d;
+  }
+
+  co2Share(): number {
+    return this.co2Used / this.co2Budget;
+  }
+}
+
+/** item.duplicate(true): a deep copy of a supply item (same key order). */
+function structuredCloneSupply(item: SupplyItem): SupplyItem {
+  return { ...item, give: { ...item.give } };
+}

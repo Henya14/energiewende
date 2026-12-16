@@ -1,0 +1,304 @@
+// Port of scripts/config.gd.
+// All balance numbers in one place. Units: power in GW, energy in GWh,
+// time in game hours, money in Mio EUR, distances in map pixels.
+//
+// Enums are const objects with the same numeric values as in GDScript.
+// Dictionaries keyed by an enum are Records keyed by that number. Field names
+// of the data records are camelCase (double_title -> doubleTitle); the
+// inventory keys ("line_small", ...) are data and stay as they are.
+
+export const Mode = { TOKENS: 0, MONEY: 1 } as const;
+export type Mode = (typeof Mode)[keyof typeof Mode];
+
+export const Kind = { INDUSTRY: 0, HOUSING: 1, COAL: 2, WIND: 3, SOLAR: 4, BATTERY: 5, HUB: 6, IMPORT: 7 } as const;
+export type Kind = (typeof Kind)[keyof typeof Kind];
+
+export const LineSize = { SMALL: 0, BIG: 1 } as const;
+export type LineSize = (typeof LineSize)[keyof typeof LineSize];
+
+export const KIND_NAMES: Readonly<Record<number, string>> = {
+  [Kind.INDUSTRY]: "Industrie",
+  [Kind.HOUSING]: "Wohngebiet",
+  [Kind.COAL]: "Kohlekraftwerk",
+  [Kind.WIND]: "Windpark",
+  [Kind.SOLAR]: "Solarpark",
+  [Kind.BATTERY]: "Speicher",
+  [Kind.HUB]: "Umspannwerk",
+  [Kind.IMPORT]: "Import",
+};
+
+/** Inventory: item key -> count. Insertion order matters (undo journal). */
+export type Inventory = Record<string, number>;
+
+// --- Time ---------------------------------------------------------------
+export const REAL_SECONDS_PER_DAY = 150.0;
+/** Speed buttons: Pause, 0.5x, 1x, 2x. */
+export const SPEEDS = [0.0, 0.5, 1.0, 2.0] as const;
+export const DAYS_TO_WIN = 7;
+/** Sent with feedback, so a report can be matched to a build. */
+export const GAME_VERSION = "0.6";
+/** The feedback worker's address (tools/feedback-worker). Empty: the window
+ * explains that feedback is not connected yet. */
+export const FEEDBACK_URL = "https://energiewende-feedback.henrikeloe.workers.dev";
+export const START_HOUR = 7.0;
+export const TICK_HOURS = 1.0 / 16.0;
+
+// --- Consumers ----------------------------------------------------------
+/** Hours of total outage until a consumer causes a blackout (game over).
+ * Play-test 2: 8 h felt like "you never lose". Shortened to 6 h now that the
+ * night has help (40 GWh storage, imports); the bot loses about half a day
+ * earlier with it, not right after day 3. */
+export const FAIL_HOURS = 6.0;
+/** Hours of full supply to recover a full pressure ring. */
+export const RECOVER_HOURS = 10.0;
+/** A consumer counts as served above this ratio. */
+export const SERVED_RATIO = 0.97;
+/** Demand grows by this share per game day. */
+export const DEMAND_GROWTH_PER_DAY = 0.03;
+/** Hours between new consumers: every 16 h at the start, then faster until
+ * every 10 h at the end of the week. No random jitter, so the rhythm is easy
+ * to learn. Tuned with the daily rewards so that peak demand (about 11 GW on
+ * day 1, 55 GW on day 7) stays below what the player can build.
+ * Play-test 2: the start felt slow and from day 4 the load exploded. Now new
+ * areas come a bit faster at the start (every 12 h, was 16) and a bit slower later (every 14 h, was 10). */
+export const SPAWN_INTERVAL_START = 12.0;
+export const SPAWN_INTERVAL_END = 14.0;
+/** A new area is announced this many hours before it appears. */
+export const SPAWN_WARNING_HOURS = 3.0;
+
+/** Housing demand over the day (index = hour). Peaks in the evening. */
+export const HOUSING_CURVE: readonly number[] = [0.8, 0.7, 0.6, 0.55, 0.55, 0.6, 0.75, 0.9, 0.9, 0.8, 0.7, 0.7,
+  0.75, 0.7, 0.65, 0.7, 0.8, 0.95, 1.15, 1.3, 1.35, 1.3, 1.15, 0.95];
+
+// --- Producers ----------------------------------------------------------
+export const RATED: Readonly<Record<number, number>> = {
+  [Kind.COAL]: 9.0,
+  [Kind.WIND]: 5.0,
+  [Kind.SOLAR]: 5.0,
+  [Kind.BATTERY]: 4.0, // charge/discharge power
+  [Kind.IMPORT]: 2.5,
+};
+/** Play-test 2: "import over lines to the neighbours, at night we are lost".
+ * Two fixed border points deliver green power (Scandinavian wind and water,
+ * Alpine hydro) day and night, but only this much per day each, so they
+ * help through a night without replacing your own parks. Refilled at midnight. */
+export const IMPORT_DAY_GWH = 15.0;
+/** A coal plant the player builds: smaller than the old ones on the map. */
+export const NEW_COAL_RATED = 4.0;
+/** Play-test 2 and the bot: at night the game was lost because 18 GWh could
+ * not carry the day's surplus into the night. 40 GWh at 4 GW lasts 10 hours. */
+export const BATTERY_CAPACITY = 40.0; // GWh
+/** Wind: play-test 2 found 70 % -> 10 % within hours exaggerated. Slower
+ * changes, a narrower range, and a look ahead in the left panel. */
+export const WIND_NOISE_FREQUENCY = 0.035;
+export const WIND_SWING = 0.65;
+export const WIND_MIN = 0.15;
+export const WIND_MAX = 0.95;
+export const WIND_FORECAST_HOURS = 6.0;
+/** Play-test 2: 1.5 GW per roof package felt like half a town. Now 0.75 GW. */
+export const BUERGER_PV_RATED = 0.75;
+
+/** Coal: 1 GWh lignite is roughly 1 kt CO2. Budget for the whole week. */
+export const CO2_BUDGET_GWH = 1500.0;
+
+// --- Lines --------------------------------------------------------------
+export const LINE_CAPACITY: Readonly<Record<number, number>> = { [LineSize.SMALL]: 3.0, [LineSize.BIG]: 8.0 };
+export const LINE_NAMES: Readonly<Record<number, string>> = { [LineSize.SMALL]: "Kleine Trasse", [LineSize.BIG]: "Große Trasse (HGÜ)" };
+/** Usable share lost per km. HGUE (big) loses less, as in reality. */
+export const LOSS_PER_KM: Readonly<Record<number, number>> = { [LineSize.SMALL]: 0.0008, [LineSize.BIG]: 0.0004 };
+export const MIN_EFFICIENCY = 0.55;
+export const MAX_PARALLEL = 3;
+/** Parks per good zone. */
+export const ZONE_SLOTS = 4;
+/** Parks closer than this (about 55 km) connect by themselves. */
+export const AUTO_LINK_PX = 40.0;
+/** Play-test 2: the Umspannwerk had no value of its own (a town works as a
+ * junction too). Now it distributes for free: it links itself to towns and
+ * industry within this distance, also to areas that appear there later,
+ * and parks next to it (AUTO_LINK_PX) join it like a park cluster. */
+export const HUB_LINK_PX = 60.0;
+/** An Umspannwerk or Speicher placed this close to a line is put into it. */
+export const SPLIT_SNAP_PX = 8.0;
+/** Routes keep this distance from places other than their two ends, so a
+ * line never looks connected to a town it only passes. */
+export const ROUTE_NODE_CLEARANCE = 18.0;
+export const KM_PER_PX = 1.39;
+
+// --- Economy ------------------------------------------------------------
+/** Inventory keys are shared by both modes. In token mode an item can only be
+ * built from inventory. In money mode free items are used first, then money. */
+export const START_INVENTORY_TOKENS: Readonly<Inventory> = {
+  line_small: 6, line_big: 2, wind: 3, solar: 2, battery: 1, hub: 2, buerger_pv: 0, coal: 1,
+};
+export const START_INVENTORY_MONEY: Readonly<Inventory> = {
+  line_small: 0, line_big: 0, wind: 0, solar: 0, battery: 0, hub: 0, buerger_pv: 0, coal: 0,
+};
+export const START_MONEY = 170.0;
+export const PRICE: Readonly<Record<string, number>> = {
+  line_small: 3.0, line_big: 9.0, wind: 22.0, solar: 14.0, battery: 28.0, hub: 4.0, coal: 30.0,
+};
+/** Line price per km on top of the base price. */
+export const LINE_PRICE_PER_KM: Readonly<Record<number, number>> = { [LineSize.SMALL]: 0.01, [LineSize.BIG]: 0.025 };
+export const REFUND_SHARE = 0.5;
+/** Revenue per GWh delivered and fuel cost per GWh coal. */
+export const REVENUE_PER_GWH = 0.12;
+export const COAL_FUEL_PER_GWH = 0.05;
+
+/** Reward when the player shuts a coal plant down. */
+export const COAL_SHUTDOWN_REWARD: Readonly<Inventory> = { line_small: 2, wind: 1 };
+export const COAL_SHUTDOWN_MONEY = 40.0;
+
+/** Undo: actions younger than this (game hours) can be taken back, at most
+ * UNDO_MAX of them. While paused no time passes, so everything stays undoable. */
+export const UNDO_HOURS = 2.0;
+export const UNDO_MAX = 20;
+
+/** Every new area brings one small line, so it can always be connected. */
+export const NEW_AREA_GIFT: Readonly<Inventory> = { line_small: 1 };
+/** A new area keeps this far from lines (px) and moves at most SPAWN_SHIFT_MAX
+ * to find such a spot (play-test 2: towns appeared on top of lines). */
+export const SPAWN_LINE_CLEARANCE = 14.0;
+export const SPAWN_SHIFT_MAX = 40.0;
+
+// --- Daily rewards ---------------------------------------------------------
+export interface SupplyItem {
+  id: string;
+  title: string;
+  doubleTitle?: string;
+  text: string;
+  give: Inventory;
+}
+
+/** After each day the player picks one small supply item AND one upgrade. */
+export const DAILY_SUPPLY: readonly SupplyItem[] = [
+  { id: "s_wind", title: "+1 Windpark", doubleTitle: "+2 Windparks", text: "Stark im Norden und auf See.", give: { wind: 1 } },
+  { id: "s_solar", title: "+1 Solarpark", doubleTitle: "+2 Solarparks", text: "Stark im Süden, nachts nichts.", give: { solar: 1 } },
+  { id: "s_lines", title: "+2 kleine Trassen", doubleTitle: "+4 kleine Trassen", text: "Für neue Verbindungen.", give: { line_small: 2 } },
+  { id: "s_battery", title: "+1 Speicher", doubleTitle: "+2 Speicher", text: "Bringt Strom vom Tag in die Nacht.", give: { battery: 1 } },
+];
+
+// --- Öko-Korridor ----------------------------------------------------------
+/** Each day's share of green power (wind, sun, storage) decides the next pick.
+ * Day 1 has no effect: the grid starts on coal, a penalty there is unfair. */
+export const ECO_FROM_DAY = 2;
+export const ECO_LOW = 0.4;
+export const ECO_HIGH = 0.7;
+export const EcoTier = { LOW: 0, NORMAL: 1, HIGH: 2 } as const;
+export type EcoTier = (typeof EcoTier)[keyof typeof EcoTier];
+/** Upgrades offered per tier. HIGH also doubles the supply pick. */
+export const ECO_CHOICES: readonly number[] = [2, 3, 4];
+
+/** Play-test 2: "no pressure to shut coal down" (44 % coal, three coal plants
+ * built). The evening result now also looks at CO₂: a day that burns more
+ * than its share of the week's budget (budget / 7) drops one step. */
+export const ECO_CO2_DAY_LIMIT = 1.0;
+
+// --- Erfolge -----------------------------------------------------------------
+export interface Achievement {
+  id: string;
+  title: string;
+  text: string;
+  reward: string;
+  give?: Inventory;
+  co2Budget?: number;
+}
+
+/** Each one unlocks once per game and gives its reward right away. */
+export const ECO_DAY_SHARE = 0.5;
+export const ACHIEVEMENTS: readonly Achievement[] = [
+  { id: "solar_2", title: "Sonnenseite", text: "2 Solarparks gebaut", reward: "+1 Solarpark", give: { solar: 1 } },
+  { id: "eco_day", title: "Grüner Tag", text: "Ein ganzer Tag über 50 % Ökostrom", reward: "CO₂-Budget +10 %", co2Budget: 150.0 },
+  { id: "coal_off", title: "Kohleausstieg", text: "Ein altes Kohlekraftwerk abgeschaltet", reward: "+1 Speicher", give: { battery: 1 } },
+];
+
+export interface Upgrade {
+  id: string;
+  title: string;
+  text: string;
+  give?: Inventory;
+  solarMult?: number;
+  windMult?: number;
+  smallBonus?: number;
+  money?: number;
+  moneyOnly?: boolean;
+}
+
+/** Three of these are offered each day. */
+export const UPGRADES: readonly Upgrade[] = [
+  { id: "big_line", title: "+1 große Trasse (HGÜ)", text: "Viel Kapazität. Kann auch eine kleine Trasse aufwerten.", give: { line_big: 1 } },
+  { id: "wind", title: "+2 Windparks", text: "Stark im Norden und auf See.", give: { wind: 2 } },
+  { id: "solar", title: "+2 Solarparks", text: "Stark im Süden, nachts nichts.", give: { solar: 2 } },
+  { id: "battery", title: "+2 Speicher", text: "Laden tagsüber, liefern abends und nachts.", give: { battery: 2 } },
+  { id: "hubs", title: "+2 Umspannwerke, +2 kleine Trassen", text: "Knotenpunkte für Umwege und Verteilung.", give: { hub: 2, line_small: 2 } },
+  { id: "buerger_pv", title: "2× Bürger-PV", text: "Dächer von Wohngebieten: senkt den Bedarf am Tag.", give: { buerger_pv: 2 } },
+  { id: "solar_research", title: "Solarforschung", text: "Alle Solarparks +20 %.", solarMult: 0.2 },
+  { id: "wind_research", title: "Größere Rotoren", text: "Alle Windparks +15 %.", windMult: 0.15 },
+  { id: "cables", title: "Hochtemperaturseile", text: "Kleine Trassen +1 GW Kapazität.", smallBonus: 1.0 },
+  { id: "grant", title: "Förderprogramm", text: "+45 Mio € für den Netzausbau.", money: 45.0, moneyOnly: true },
+];
+
+// --- Colors: flat map (game look) + wooden board-game pieces (style 6a) ----
+// Not used by the sim; kept as CSS hex strings for the UI.
+export const C_SEA = "#dbe6ea";
+export const C_LAND = "#f6f3ec";
+export const C_BOARD = "#e7e2d7";
+export const C_BORDER = "#c9c1b2";
+export const C_MOUNTAIN = "#ddd5c6";
+export const C_INK = "#3a2e22";
+export const C_INK_SOFT = "#7a6a55";
+export const C_GREEN = "#3f9e5e";
+export const C_STORAGE = "#7a5bb5";
+export const C_COAL = "#8a5a3a";
+export const C_DANGER = "#c0392b";
+export const C_DANGER_DARK = "#8a2219";
+export const C_AMBER = "#e08a1e";
+export const C_WIND = "#2d9cb3";
+export const C_SOLAR = "#f0a32a";
+export const C_IMPORT = "#4f9a8a";
+/** Color(0.09, 0.12, 0.25) in GDScript. */
+export const C_NIGHT = "#171f40";
+
+// Pieces: [top, side]
+export const PIECE: Readonly<Record<number, readonly [string, string]>> = {
+  [Kind.HOUSING]: ["#c0533f", "#7d2f22"],
+  [Kind.INDUSTRY]: ["#5f7590", "#3c4c60"],
+  [Kind.COAL]: ["#3a3330", "#1d1917"],
+  [Kind.WIND]: ["#f4f1ea", "#b9b2a2"],
+  [Kind.SOLAR]: ["#2e4a78", "#1a2b47"],
+  [Kind.BATTERY]: ["#7a5bb5", "#4b3574"],
+  [Kind.HUB]: ["#e0bd6a", "#b08a35"],
+  [Kind.IMPORT]: ["#4f9a8a", "#2f6157"],
+};
+export const C_STICK = ["#d9b07a", "#9c7244"] as const;
+export const C_CABLE = ["#34363f", "#6a6e7c"] as const;
+export const C_BLADE = "#2f7f7a";
+export const C_STAMP = "#f3ead6";
+
+// UI cards (cardboard)
+export const C_CARD = "#f1e6cc";
+export const C_CARD_IN = "#fff8e6";
+export const C_CARD_EDGE = "#d6c39c";
+export const C_PLATE = "#fbf3dc";
+export const C_SLOT = "#e2cfa4";
+export const C_KEYBG = "#e3d3ae";
+export const C_TRACK = "#dccdaa";
+export const C_CHIP = "#d9a441";
+export const C_CHIP_SIDE = "#9c6f22";
+
+// --- Screen layout -----------------------------------------------------------
+export interface Rect2 {
+  x: number;
+  y: number;
+  w: number;
+  h: number;
+}
+export const LEFT_PANEL: Rect2 = { x: 12, y: 12, w: 234, h: 696 };
+export const BOARD: Rect2 = { x: 284, y: 8, w: 700, h: 704 };
+export const BOARD_RADIUS = 16.0;
+export const BALANCE: Rect2 = { x: 352, y: 12, w: 576, h: 72 };
+/** Info card on the right, anchored to the bottom. */
+export const INFO_CARD: Rect2 = { x: 1000, y: 0, w: 266, h: 0 };
+
+/** Day-night loop of the scenery on the start screen (no game yet; "--bg" sets
+ * its phase). In a game the scenery follows the game clock. */
+export const BG_CYCLE_SECONDS = 480.0;
