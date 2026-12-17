@@ -91,7 +91,9 @@ export const FR: Country = {
   { name: "Lille/Nord", kind: Kind.INDUSTRY, lon: 3.1, lat: 50.62, demand: 4.5, tier: 0, label: "right" },
   { name: "Lyon", kind: Kind.HOUSING, lon: 4.85, lat: 45.76, demand: 3.5, tier: 0, label: "left" },
   // Airbus.
-  { name: "Toulouse", kind: Kind.INDUSTRY, lon: 1.44, lat: 43.6, demand: 3.0, tier: 1 },
+  // Play-test 5 balance: France lost on days 4-5 and the shorter Dunkelflaute
+  // did not help it (bot 63 against 80.5). Toulouse 3.0 -> 2.5 GW.
+  { name: "Toulouse", kind: Kind.INDUSTRY, lon: 1.44, lat: 43.6, demand: 2.5, tier: 1 },
   { name: "Marseille", kind: Kind.HOUSING, lon: 5.37, lat: 43.3, demand: 3.0, tier: 1 },
   { name: "Bordeaux", kind: Kind.HOUSING, lon: -0.58, lat: 44.84, demand: 2.0, tier: 1 },
   { name: "Strasbourg", kind: Kind.INDUSTRY, lon: 7.7, lat: 48.58, demand: 3.0, tier: 1, label: "left" },

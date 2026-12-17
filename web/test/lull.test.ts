@@ -1,5 +1,5 @@
 // Play-test 4: a Dunkelflaute as a curve ball, but planned, not luck: always
-// day 5 from 6:00 for 36 h, told at the start and the evening before.
+// day 5 from 6:00 (36 h, play-test 5: 24 h), told at the start and the evening before.
 import { describe, expect, it } from "vitest";
 import * as Config from "../src/sim/config";
 import { Sim } from "../src/sim/sim";
@@ -22,7 +22,7 @@ describe("Dunkelflaute", () => {
     }
   });
 
-  it("wind and sun drop to their shares, only inside the 36 hours", () => {
+  it("wind and sun drop to their shares, only inside its hours", () => {
     const s = game();
     const calm = game(true); // same seed, no Dunkelflaute: the plain weather
     for (const h of [FROM - 1, FROM, FROM + 20, FROM + Config.LULL_HOURS - 0.5, FROM + Config.LULL_HOURS]) {

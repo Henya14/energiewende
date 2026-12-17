@@ -36,11 +36,13 @@ import {
 } from "./geometry";
 import { Geometry2D } from "../sim/vec2";
 import * as Rules from "../sim/rules";
-import { L, placeName } from "../i18n";
+import { L, placeName, plateLines } from "../i18n";
 
 export const PLATE_H = 18.0;
 export const BADGE_H = 20.0;
 export const ROW_GAP = 3.0;
+/** Extra height per further line of a plate with several lines. */
+export const PLATE_LINE_H = 14.0;
 /** Labels are re-laid out a few times per second, not every frame: numbers
  * change all the time, but labels should not jitter. */
 export const LAYOUT_EVERY = 0.2;
@@ -70,6 +72,9 @@ export interface Row {
   style: RowStyle;
   /** Text colour of "num" rows (css hex). */
   col?: string;
+  /** A plate on several lines, each centred (border points). `text` keeps
+   * the one-line name for everything that is not drawn. */
+  lines?: string[];
 }
 
 export interface Size {
@@ -302,7 +307,7 @@ export class LabelLayout {
           const left = formatFixed(n.stored, 0);
           rows.push({ text: L(`${gw} GW · noch ${left} GWh`, `${gw} GW · ${left} GWh left`), style: "num", col: Config.C_IMPORT });
         }
-        rows.push({ text: placeName(n.name), style: "plate" });
+        rows.push({ text: placeName(n.name), style: "plate", lines: plateLines(n.name) });
         return rows;
       }
     }
@@ -310,6 +315,10 @@ export class LabelLayout {
   }
 
   rowSize(row: Row): Size {
+    if (row.lines !== undefined && row.lines.length > 1) {
+      const w = Math.max(...row.lines.map((t) => this.measure(t, rowFont(row.style)).w));
+      return { w: Math.ceil(w) + 14, h: PLATE_H + PLATE_LINE_H * (row.lines.length - 1) };
+    }
     const w = this.measure(row.text, rowFont(row.style)).w;
     if (row.style === "badge") return { w: Math.ceil(w) + 16, h: BADGE_H };
     if (row.style === "zone") return { w: Math.ceil(w) + 6, h: 14.0 };

@@ -146,11 +146,13 @@ export const WIND_MAX = 0.95;
 export const WIND_FORECAST_HOURS = 6.0;
 /** Play-test 4: "mehr Curve Balls", but "mehr Strategie als Glück". Once a
  * game, always at the same time and told from the start: a Dunkelflaute
- * (cold, still and grey) from day 5, 6:00 for 36 hours. Wind and sun drop to
+ * (cold, still and grey) from day 5, 6:00. Play-test 5: "I thought the
+ * Dunkelflaute would be shorter, with two smaller ones on days 3 and 6":
+ * 24 hours instead of 36. Wind and sun drop to
  * these shares; Speicher, imports and the fossil plants have to carry it. */
 export const LULL_DAY = 5;
 export const LULL_FROM_HOUR = 6.0;
-export const LULL_HOURS = 36.0;
+export const LULL_HOURS = 24.0;
 /** Play-test 4 ("the Dunkelflaute is too hard"): 25 % weaker. Wind drops by
  * 60 % instead of 80 %, sun by 50 % instead of 65 %. */
 export const LULL_WIND = 0.4;
@@ -411,7 +413,10 @@ export const UPGRADES: readonly Upgrade[] = [
   // only ±3 points; a strong card with a real price makes the pick matter.
   { id: "deal_coal", title: L("Kohle-Deal", "Coal deal"), text: L("+1 Kohlekraftwerk und +3 kleine Trassen.", "+1 coal plant and +3 small lines."), catchText: L("CO₂-Budget −10 %", "CO₂ budget −10 %"), give: { coal: 1, line_small: 3 }, co2BudgetCut: 0.1, deal: true, newRules: true },
   { id: "deal_modules", title: L("Billig-Module", "Cheap modules"), text: L("+4 Solarparks auf einmal.", "+4 solar farms at once."), catchText: L("Alle Solarparks −10 %", "All solar farms −10 %"), give: { solar: 4 }, solarMult: -0.1, deal: true, newRules: true },
-  { id: "deal_offshore", title: L("Offshore-Paket", "Offshore package"), text: L("+3 Windparks und +1 HGÜ-Trasse.", "+3 wind farms and +1 HVDC line."), catchText: L("Kostet 2 kleine Trassen", "Costs 2 small lines"), give: { wind: 3, line_big: 1 }, take: { line_small: 2 }, deal: true, newRules: true },
+  // Play-test 5: with the HVDC line in the package the "cost" was none: two
+  // small lines trade for one HVDC line anyway (TRADE_SMALL_FOR_BIG). Now the
+  // parks come alone; the lines to bring them ashore are the player's own.
+  { id: "deal_offshore", title: L("Offshore-Paket", "Offshore package"), text: L("+3 Windparks. Die Trassen dafür bringst du selbst mit.", "+3 wind farms. You bring the lines for them yourself."), catchText: L("Kostet 2 kleine Trassen", "Costs 2 small lines"), give: { wind: 3 }, take: { line_small: 2 }, deal: true, newRules: true },
   { id: "deal_lease", title: L("Speicher-Leasing", "Storage lease"), text: L("+3 Speicher.", "+3 storage."), catchText: L("Kostet 1 Windpark", "Costs 1 wind farm"), give: { battery: 3 }, take: { wind: 1 }, deal: true, newRules: true },
   { id: "deal_gas", title: L("Gas-Vertrag", "Gas contract"), text: L("+2 Gaskraftwerke.", "+2 gas plants."), catchText: L("CO₂-Budget −8 %", "CO₂ budget −8 %"), give: { gas: 2 }, co2BudgetCut: 0.08, deal: true, newRules: true },
   { id: "deal_permit", title: L("Eilgenehmigung Netz", "Fast-track grid"), text: L("+2 HGÜ-Trassen und +2 Umspannwerke.", "+2 HVDC lines and +2 substations."), catchText: L("Alle Windparks −10 % (Auflagen)", "All wind farms −10 % (conditions)"), give: { line_big: 2, hub: 2 }, windMult: -0.1, deal: true, newRules: true },

@@ -67,7 +67,7 @@ import {
   roundedRect,
   shifted,
 } from "./geometry";
-import { type FontSpec, LabelLayout, type LayoutState, type Measure, type Placed, ROW_GAP, type Row, rowFont } from "./layout";
+import { type FontSpec, LabelLayout, type LayoutState, type Measure, PLATE_H, PLATE_LINE_H, type Placed, ROW_GAP, type Row, rowFont } from "./layout";
 import { type BeadTrack, newTrack, stepBeads } from "./beads";
 import { isShort } from "./shortage";
 import { EASE_SECONDS, gameDaylight, rotorSpeed } from "./weather";
@@ -1485,6 +1485,14 @@ export class MapView implements LayoutState {
         break;
       default:
         styleBox(c, x, y, w, h, BOXES.plate);
+        if (row.lines !== undefined && row.lines.length > 1) {
+          // Each line centred in the plate, first baseline where a one-line plate has it.
+          for (let i = 0; i < row.lines.length; i++) {
+            const t = row.lines[i];
+            text(c, f, x + (w - this.labels.measure(t, f).w) / 2.0, y + PLATE_H / 2 + 4.4 + i * PLATE_LINE_H, t, textCol);
+          }
+          return;
+        }
     }
     text(c, f, x + 7, y + h / 2 + 4.4, row.text, textCol);
   }

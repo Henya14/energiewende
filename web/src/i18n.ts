@@ -82,6 +82,16 @@ export function switchLang(to: Lang, beforeReload?: () => void): void {
  * what is shown goes through here. Unknown names stay as they are (cities). */
 const PLACE_EN: Readonly<Record<string, string>> = {};
 
+/** The name on a map plate, one string per line. Play-test 5: "Import/Export
+ * Alpen" was too wide on one line; border points now read "Import/Export"
+ * above their country, both lines centred. Other names stay on one line. */
+export function plateLines(name: string): string[] {
+  const shown = placeName(name);
+  if (!/^Import /.test(name)) return [shown];
+  const cut = shown.indexOf(" ");
+  return [shown.slice(0, cut), shown.slice(cut + 1)];
+}
+
 export function placeName(name: string): string {
   // Border points are named "Import Frankreich" in the data (saves and tests
   // find them by it). Since they also export, play-test 4 asked for

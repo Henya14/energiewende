@@ -81,10 +81,11 @@ export const DK: Country = {
     // First offshore zone: the rule test builds a park here (clearly at sea,
     // ~40 px off the coast at Blåvands Huk).
     // Play-test 4 balance: the weaker Dunkelflaute helped Denmark most; its
-    // offshore zones a bit weaker (were 1.7 / 1.6).
+    // offshore zones a bit weaker (were 1.7 / 1.6). Play-test 5: the shorter
+    // Dunkelflaute lifted Denmark again; West Jutland 1.35 -> 1.25.
     { name: "Horns Rev", kind: Kind.WIND, lon: 7.85, lat: 55.5, radius: 40.0, factor: 1.5, offshore: true },
     { name: "Kriegers Flak", kind: Kind.WIND, lon: 12.9, lat: 55.0, radius: 38.0, factor: 1.45, offshore: true },
-    { name: "Westjütland", kind: Kind.WIND, lon: 8.35, lat: 56.03, radius: 55.0, factor: 1.35 },
+    { name: "Westjütland", kind: Kind.WIND, lon: 8.35, lat: 56.03, radius: 55.0, factor: 1.25 },
     { name: "Thy", kind: Kind.WIND, lon: 8.75, lat: 56.95, radius: 38.0, factor: 1.3 },
     { name: "Lolland", kind: Kind.WIND, lon: 11.3, lat: 54.78, radius: 34.0, factor: 1.35 },
     // Weak sun: one small solar zone in the south of Jütland.

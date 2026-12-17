@@ -34,6 +34,17 @@ export interface NewsEntry {
 /** Newest first. Add a new entry on top for the next update. */
 export const NEWS: readonly NewsEntry[] = [
   {
+    // Play-test 5 (morning of 17 Dec).
+    id: "2026-12-17b",
+    date: L("17. Dezember 2026", "December 17, 2026"),
+    items: [
+      { title: L("Kürzere Dunkelflaute", "Shorter dark lull"), text: L("Sie dauert jetzt 24 statt 36 Stunden. Die kurzen Windflauten an Tag 3 und 6 bleiben.", "It now lasts 24 hours instead of 36. The short wind dips on days 3 and 6 stay.") },
+      { title: L("Offshore-Paket mit echtem Preis", "Offshore package with a real price"), text: L("Es bringt 3 Windparks ohne HGÜ-Trasse und kostet weiter 2 kleine Trassen.", "It brings 3 wind farms without an HVDC line and still costs 2 small lines.") },
+      { title: L("Feinschliff Balance", "Balance touch-ups"), text: L("Toulouse braucht etwas weniger Strom, Westjütland weht etwas schwächer, Polen hat mehr CO₂-Budget.", "Toulouse needs a bit less power, West Jutland is a bit less windy, Poland has a larger CO₂ budget.") },
+      { title: L("Grenzpunkte zweizeilig", "Border points on two lines"), text: L("„Import/Export“ steht über dem Land, beides mittig.", "“Import/export” sits above the country, both centred.") },
+    ],
+  },
+  {
     // Play-test 4 (evening of 16 Dec): the fixes that needed no design decision.
     id: "2026-12-17",
     date: L("17. Dezember 2026", "December 17, 2026"),
