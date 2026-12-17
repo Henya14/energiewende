@@ -26,7 +26,7 @@ describe("6 · coal phase-out you can see", () => {
     idle.dayProduced = 0.1 * Config.RATED[K.COAL] * 24; // 10 % of its power
     busy.dayProduced = 0.8 * Config.RATED[K.COAL] * 24;
     const before = s.events.length;
-    s._endOfDay(1);
+    s._endOfDay(2); // a full day (day 1 counts only the hours played, harder_start.test.ts)
     expect(idle.lastDayShare).toBeCloseTo(0.1, 5);
     expect(busy.lastDayShare).toBeCloseTo(0.8, 5);
     expect(idle.dayProduced).toBe(0); // counts again from midnight

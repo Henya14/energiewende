@@ -94,7 +94,9 @@ function measure(id: string, sim: Sim): { progress: number; text: string } {
 export function achievementRows(sim: Sim | null): AchievementRow[] {
   const rows = Config.ACHIEVEMENTS.map(Rules.achievementFor).map((a): AchievementRow => {
     const done = sim !== null && sim.achieved.includes(a.id);
-    if (done) return { id: a.id, title: a.title, text: a.text, reward: a.reward, done, progress: 1, progressText: "" };
+    // Play-test 5: a reward that still waits for an evening says so.
+    const waits = done && sim.pendingRewards.includes(a.id);
+    if (done) return { id: a.id, title: a.title, text: a.text, reward: waits ? a.reward + L(" · kommt am Abend", " · arrives in the evening") : a.reward, done, progress: 1, progressText: "" };
     const m = sim !== null ? measure(a.id, sim) : { progress: 0, text: "" };
     return { id: a.id, title: a.title, text: a.goal, reward: a.reward, done, progress: m.progress, progressText: m.text };
   });
@@ -137,4 +139,21 @@ export function badgeFamilies(sim: Sim | null): BadgeFamily[] {
     for (const st of steps) if (st.done) reached = Math.max(reached, st.tier);
     return { id: f.id, title: f.title, icon: f.icon, reached, steps };
   });
+}
+
+/** The evening card's line about rewards (play-test 5): what this evening
+ * brought, and how many still wait. "" when there is nothing to say. */
+export function eveningRewardText(sim: Sim): string {
+  const name = (id: string): string => {
+    const a = Rules.achievementFor(Config.ACHIEVEMENTS.find((x) => x.id === id)!);
+    return `${a.reward} (${a.title})`;
+  };
+  const parts: string[] = [];
+  if (sim.eveningRewards.length > 0) parts.push(L("Belohnung heute: ", "Reward today: ") + sim.eveningRewards.map(name).join(", ") + ".");
+  const left = sim.pendingRewards.length;
+  if (left > 0) {
+    const per = Config.REWARDS_PER_EVENING;
+    parts.push(L(`Noch ${left} ${left === 1 ? "Belohnung wartet" : "Belohnungen warten"} (${per} pro Abend).`, `${left} more ${left === 1 ? "reward waits" : "rewards wait"} (${per} per evening).`));
+  }
+  return parts.join(" ");
 }

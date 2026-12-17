@@ -82,8 +82,8 @@ describe("the big release of 2026-12-16", () => {
     const st = new FakeStorage();
     st.setItem(HIGHSCORE_KEY, "[]");
     st.setItem(NEWS_KEY, "2026-12-15");
-    // Later updates come on top of it (2026-12-17, 2026-12-17b, 2026-12-17c); the covered ones never show.
-    expect(unseenNews(st).map((e) => e.id)).toEqual(["2026-12-17c", "2026-12-17b", "2026-12-17", "2026-12-16c"]);
+    // Later updates come on top of it (2026-12-17, 2026-12-17b, 2026-12-17c, 2026-12-17d); the covered ones never show.
+    expect(unseenNews(st).map((e) => e.id)).toEqual(["2026-12-17d", "2026-12-17c", "2026-12-17b", "2026-12-17", "2026-12-16c"]);
     // Every item of the covered entries is in the big one (the drag hint only once).
     const big = NEWS.find((e) => e.id === "2026-12-16c")!;
     expect(big.headline).toBeTruthy();
@@ -101,7 +101,7 @@ describe("the big release of 2026-12-16", () => {
     const st = new FakeStorage();
     st.setItem(HIGHSCORE_KEY, "[]");
     st.setItem(NEWS_KEY, "2026-12-16b");
-    expect(unseenNews(st).map((e) => e.id)).toEqual(["2026-12-17c", "2026-12-17b", "2026-12-17", "2026-12-16c"]);
+    expect(unseenNews(st).map((e) => e.id)).toEqual(["2026-12-17d", "2026-12-17c", "2026-12-17b", "2026-12-17", "2026-12-16c"]);
   });
 
   it("every line exists in English too", async () => {

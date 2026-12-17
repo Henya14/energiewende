@@ -568,7 +568,10 @@ export class Game implements GameApi {
     const a = Sim.achievement(id);
     if (a === null) return;
     const family = Config.ACHIEVEMENT_FAMILIES.find((f) => f.id === a.family);
-    this.medals.push({ key: this._nextMedalKey++, id, title: a.title, tier: a.tier, reward: a.reward, icon: family?.icon ?? "eco", age: 0 });
+    // Play-test 5: a reward that waits for the evening says so on the medal.
+    const waits = this.sim !== null && this.sim.pendingRewards.includes(id);
+    const reward = waits ? a.reward + L(" · kommt am Abend", " · arrives in the evening") : a.reward;
+    this.medals.push({ key: this._nextMedalKey++, id, title: a.title, tier: a.tier, reward, icon: family?.icon ?? "eco", age: 0 });
     if (!this._unseen.includes(id)) this._unseen.push(id);
     this._changed();
   }
@@ -1258,20 +1261,29 @@ export class Game implements GameApi {
           mix = this._consumerMix(n);
         }
         break;
-      case K.COAL:
-        body = L(
-          `Zuverlässig, aber jede GWh verbraucht CO₂-Budget. Läuft nur, wenn Ökostrom nicht reicht.\n\nLiefert ${f1(n.produced)} von ${f1(n.available)} GW`,
-          `Reliable, but every GWh uses CO₂ budget. Only runs when green power is not enough.\n\nDelivers ${f1(n.produced)} of ${f1(n.available)} GW`,
-        );
+      case K.COAL: {
+        // Play-test 5: an old plant keeps a base load until it is shut down.
+        const base = Rules.coalBase(sim, n);
+        const pctBase = roundi(Config.COAL_BASE_SHARE * 100);
+        body = base > 0.0
+          ? L(
+              `Altes Kraftwerk mit Lieferverträgen: Seine ersten ${f1(base)} GW (${pctBase} %) gehen noch vor Wind und Sonne ins Netz, soweit sie gebraucht werden, bis du es abschaltest. Jede GWh verbraucht CO₂-Budget.\n\nLiefert ${f1(n.produced)} von ${f1(n.available)} GW`,
+              `Old plant with supply contracts: its first ${f1(base)} GW (${pctBase} %) go into the grid even before wind and sun, as far as they are needed, until you shut it down. Every GWh uses CO₂ budget.\n\nDelivers ${f1(n.produced)} of ${f1(n.available)} GW`,
+            )
+          : L(
+              `Zuverlässig, aber jede GWh verbraucht CO₂-Budget. Läuft nur, wenn Ökostrom nicht reicht.\n\nLiefert ${f1(n.produced)} von ${f1(n.available)} GW`,
+              `Reliable, but every GWh uses CO₂ budget. Only runs when green power is not enough.\n\nDelivers ${f1(n.produced)} of ${f1(n.available)} GW`,
+            );
         if (n.lastDayShare >= 0.0) {
           const pct = roundi(n.lastDayShare * 100);
           body += L(`\nGestern lief es zu ${pct} % seiner Leistung.`, `\nYesterday it ran at ${pct} % of its power.`);
-          if (!n.built && n.lastDayShare < Config.COAL_IDLE_SHARE) body += L(" Wird kaum gebraucht.", " Hardly needed.");
+          if (!n.built && n.lastDayShare < Rules.coalIdleShare(sim)) body += L(" Wird kaum gebraucht.", " Hardly needed.");
         }
         body += n.built
           ? L("\n\nSelbst gebaut. Rechtsklick: abreißen (ohne Strukturhilfe)", "\n\nBuilt by you. Right-click: demolish (no transition aid)")
           : L(`\n\nAbschalten bringt Strukturhilfe (${this._shutdownReward()}) und Punkte für den Kohleausstieg.`, `\n\nShutting it down pays transition aid (${this._shutdownReward()}) and coal phase-out points.`);
         break;
+      }
       case K.GAS:
         body = L(
           `Flüssiggas (LNG): springt an, sobald Wind, Sonne, Speicher und Import nicht reichen, vor der Kohle. Halb so viel CO₂ wie Kohle, aber kein Ökostrom.\n\nLiefert ${f1(n.produced)} von ${f1(n.available)} GW`,

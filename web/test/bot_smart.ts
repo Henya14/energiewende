@@ -21,6 +21,7 @@
 // only to judge its own moves; it never changes the sim's rules.
 import * as Config from "../src/sim/config";
 import * as Geo from "../src/sim/geo";
+import * as Rules from "../src/sim/rules";
 import type { PowerNode } from "../src/sim/power_node";
 import * as Save from "../src/sim/save";
 import { Sim } from "../src/sim/sim";
@@ -477,7 +478,7 @@ export function tryShutdown(s: Sim): void {
   // Before the Dunkelflaute only plants the game itself calls idle (the evening hint).
   const afterLull = s.hourTotal >= lullEnd;
   const old = [...s.nodes.values()]
-    .filter((n) => n.kind === K.COAL && !n.built && (afterLull || n.lastDayShare < Config.COAL_IDLE_SHARE))
+    .filter((n) => n.kind === K.COAL && !n.built && (afterLull || n.lastDayShare < Rules.coalIdleShare(s)))
     .sort((a, b) => a.lastDayShare - b.lastDayShare);
   if (old.length === 0 || hours <= 0.0) return;
   const base = outlook(s, hours);

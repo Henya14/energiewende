@@ -242,6 +242,11 @@ export class Sim {
   /** Days a country rule hits (Italy: the two Hitzewelle days). */
   ruleDays: number[] = [];
   achieved: string[] = [];
+  /** Achievements whose reward still waits for an evening, oldest first
+   * (play-test 5, new rules). */
+  pendingRewards: string[] = [];
+  /** The rewards this evening delivered, for the evening card. */
+  eveningRewards: string[] = [];
   /** Old coal plants shut down this game (coal_off_2). */
   coalShutdowns = 0;
   /** Only the three original achievements (Godot rules): the golden traces use it. */
@@ -443,6 +448,17 @@ export class Sim {
         ),
         pos: null,
       });
+      // Play-test 5: the old plants keep a base load (rules.ts coalBase).
+      if (this.oldCoalLeft() > 0) {
+        const pct = roundi(Config.COAL_BASE_SHARE * 100);
+        this.events.push({
+          text: L(
+            `Die alten Kohlekraftwerke haben Lieferverträge: Ihre ersten ${pct} % gehen noch vor Wind und Sonne ins Netz, bis du sie abschaltest.`,
+            `The old coal plants have supply contracts: their first ${pct} % go into the grid even before wind and sun, until you shut them down.`,
+          ),
+          pos: null,
+        });
+      }
     }
   }
 
@@ -724,6 +740,8 @@ export class Sim {
     // the storage (rules.ts nuclearWindow).
     const must = new Map<number, number>();
     const flex = new Map<number, number>();
+    // Old coal: the base load runs before wind and sun (rules.ts coalBase).
+    const coalBase = new Map<number, number>();
     for (const n of this.nodes.values()) {
       switch (n.kind) {
         case K.NUCLEAR: {
@@ -741,9 +759,12 @@ export class Sim {
           storage.set(n.id, n.available);
           room.set(n.id, minf(Config.RATED[K.BATTERY], (Rules.batteryCapacity(n) - n.stored) / Config.TICK_HOURS));
           break;
-        case K.COAL:
-          coal.set(n.id, n.available);
+        case K.COAL: {
+          const base = Rules.coalBase(this, n);
+          if (base > 0.0) coalBase.set(n.id, base);
+          coal.set(n.id, n.available - base);
           break;
+        }
         case K.GAS:
           gas.set(n.id, n.available);
           break;
@@ -764,6 +785,9 @@ export class Sim {
     const mustBefore = new Map(must);
     const flexBefore = new Map(flex);
     this.nowNuclear = must.size > 0 ? FlowSolver.push(this.nodes, this.lines, must, need, Source.COAL) : 0.0;
+    // Base load nobody can take (no line, demand met) is simply not burned.
+    const coalBaseBefore = new Map(coalBase);
+    const baseCoal = coalBase.size > 0 ? FlowSolver.push(this.nodes, this.lines, coalBase, need, Source.COAL) : 0.0;
     this.nowGreen = FlowSolver.push(this.nodes, this.lines, green, need, Source.GREEN);
     this.nowStorage = FlowSolver.push(this.nodes, this.lines, storage, need, Source.STORAGE);
     if (flex.size > 0) this.nowNuclear += FlowSolver.push(this.nodes, this.lines, flex, need, Source.COAL);
@@ -772,7 +796,7 @@ export class Sim {
     this.nowImport = FlowSolver.push(this.nodes, this.lines, imports, need, Source.GREEN);
     // Gas before coal: it burns less CO₂ (play-test 4). Fossil, so it flows as coal does.
     this.nowGas = gas.size > 0 ? FlowSolver.push(this.nodes, this.lines, gas, need, Source.COAL) : 0.0;
-    this.nowCoal = FlowSolver.push(this.nodes, this.lines, coal, need, Source.COAL);
+    this.nowCoal = baseCoal + FlowSolver.push(this.nodes, this.lines, coal, need, Source.COAL);
     FlowSolver.push(this.nodes, this.lines, green, room, Source.GREEN);
     // Must-run AKW power nobody needs charges the storage too (it cannot stop).
     if (must.size > 0) FlowSolver.push(this.nodes, this.lines, must, room, Source.COAL);
@@ -830,7 +854,8 @@ export class Sim {
         n.produced = n.available - n.curtailed;
         this.nowCurtailed += n.curtailed;
       } else if (coal.has(n.id)) {
-        n.produced = n.available - coal.get(n.id)!;
+        const base = coalBaseBefore.get(n.id) ?? 0.0;
+        n.produced = n.available - base - coal.get(n.id)! + (base - (coalBase.get(n.id) ?? 0.0));
         this.nowCoalReserve += coal.get(n.id)!;
       } else if (gas.has(n.id)) {
         n.produced = n.available - gas.get(n.id)!;
@@ -1183,9 +1208,12 @@ export class Sim {
     let idle: PowerNode | null = null;
     for (const n of this.nodes.values()) {
       if (n.kind !== K.COAL) continue;
-      n.lastDayShare = clampf(n.dayProduced / ((n.rated > 0.0 ? n.rated : Config.RATED[K.COAL]) * 24.0), 0.0, 1.0);
+      // Play-test 5: day 1 starts at START_HOUR; over 24 h a plant at its base
+      // load would read below it. New rules count the hours played.
+      const hours = !this.classicRules && finishedDay === 1 ? 24.0 - Config.START_HOUR : 24.0;
+      n.lastDayShare = clampf(n.dayProduced / ((n.rated > 0.0 ? n.rated : Config.RATED[K.COAL]) * hours), 0.0, 1.0);
       n.dayProduced = 0.0;
-      if (!n.built && n.lastDayShare < Config.COAL_IDLE_SHARE && (idle === null || n.lastDayShare < idle.lastDayShare)) idle = n;
+      if (!n.built && n.lastDayShare < Rules.coalIdleShare(this) && (idle === null || n.lastDayShare < idle.lastDayShare)) idle = n;
     }
     if (!this.classicRules && idle !== null && finishedDay < Config.DAYS_TO_WIN) {
       const pct = roundi(idle.lastDayShare * 100);
@@ -1247,6 +1275,7 @@ export class Sim {
       this.endReason = L("Eine Woche ohne Blackout und unter dem CO₂-Budget.", "A week without a blackout and within the CO₂ budget.");
       return;
     }
+    if (!this.classicRules) this._deliverRewards();
     const pool: Upgrade[] = [];
     for (const u of Config.UPGRADES) {
       // The Godot pool stays as it was, so its shuffle (golden traces) does too.
@@ -1313,13 +1342,48 @@ export class Sim {
     if (this.classicRules && !Config.CLASSIC_ACHIEVEMENTS.has(id)) return false;
     const a = Sim.achievement(id)!;
     this.achieved.push(id);
+    // The Godot texts stay as they were under classic rules (golden traces).
+    if (this.classicRules) {
+      this._payReward(a);
+      this.events.push({ text: L(`Erfolg: ${a.title} · ${a.reward}`, `Achievement: ${a.title} · ${a.reward}`), pos: null, achievement: id });
+      return true;
+    }
+    // Play-test 5: the reward waits for the evening (Config.REWARDS_PER_EVENING).
+    this.pendingRewards.push(id);
+    const shown = Rules.achievementFor(a); // a country without sea names some differently
+    const tier = ` ${Config.TIER_NAMES[a.tier]}`;
+    this.events.push({ text: L(`Erfolg: ${shown.title}${tier} · ${shown.reward} kommt am Abend`, `Achievement: ${shown.title}${tier} · ${shown.reward} arrives in the evening`), pos: null, achievement: id });
+    return true;
+  }
+
+  _payReward(a: Achievement): void {
     const give = a.give ?? {};
     for (const key in give) this.inventory[key] = get(this.inventory, key) + give[key];
     this.co2Budget += a.co2Budget ?? 0.0;
-    // The Godot texts stay as they were under classic rules (golden traces).
-    const tier = this.classicRules ? "" : ` ${Config.TIER_NAMES[a.tier]}`;
-    this.events.push({ text: L(`Erfolg: ${a.title}${tier} · ${a.reward}`, `Achievement: ${a.title}${tier} · ${a.reward}`), pos: null, achievement: id });
-    return true;
+  }
+
+  /** The evening hands out the oldest waiting rewards (play-test 5). */
+  _deliverRewards(): void {
+    this.eveningRewards = this.pendingRewards.splice(0, Config.REWARDS_PER_EVENING);
+    for (const id of this.eveningRewards) {
+      const a = Sim.achievement(id)!;
+      this._payReward(a);
+      const shown = Rules.achievementFor(a);
+      this.events.push({ text: L(`Belohnung für ${shown.title}: ${shown.reward}`, `Reward for ${shown.title}: ${shown.reward}`), pos: null });
+    }
+  }
+
+  /** Undo of the action that reached these achievements: they are open
+   * again, and a reward still waiting goes with them. A reward the evening
+   * already paid cannot be in an undoable action (the journal starts fresh
+   * every morning). */
+  _revokeAchievements(ids: readonly string[]): void {
+    for (const id of ids) {
+      const at = this.achieved.indexOf(id);
+      if (at !== -1) this.achieved.splice(at, 1);
+      const wait = this.pendingRewards.indexOf(id);
+      if (wait !== -1) this.pendingRewards.splice(wait, 1);
+    }
   }
 
   /** Achievements a build action can reach. Runs inside the action, before
@@ -1398,6 +1462,7 @@ export class Sim {
     }
     this.upgradeChoices = [];
     this.supplyChoices = [];
+    this.eveningRewards = [];
     this.state = "running";
     const price = u.catchText === undefined ? "" : ` · ${L("Haken", "Catch")}: ${u.catchText}`;
     const uTitle = Rules.upgradeTitle(u.id, u.title);
@@ -2115,10 +2180,7 @@ export class Sim {
         break;
       case "place": {
         const node = e.node!;
-        for (const id of e.achieved ?? []) {
-          const at = this.achieved.indexOf(id);
-          if (at !== -1) this.achieved.splice(at, 1);
-        }
+        this._revokeAchievements(e.achieved ?? []);
         for (const line of [...this.lines.values()]) {
           if (line.a === node.id || line.b === node.id) this.lines.delete(line.id);
         }
@@ -2133,10 +2195,7 @@ export class Sim {
         break;
       case "move_node": {
         const node = e.node!;
-        for (const id of e.achieved ?? []) {
-          const at = this.achieved.indexOf(id);
-          if (at !== -1) this.achieved.splice(at, 1);
-        }
+        this._revokeAchievements(e.achieved ?? []);
         for (const line of [...this.lines.values()]) {
           if (line.a === node.id || line.b === node.id) this.lines.delete(line.id);
         }

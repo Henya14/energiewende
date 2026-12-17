@@ -113,8 +113,10 @@ export const PL: Country = {
   // bigger base budget (the Kohleausstieg rule still takes 30 % off), a Speicher
   // instead of a small line, and the towns need about 15 % less.
   // Play-test 5 balance: after the shorter Dunkelflaute Poland was at the
-  // edge (69 against 80.5); CO₂ budget 2200 -> 2500.
-  balance: { startInventory: { coal: 1, wind: -1, line_small: -1, battery: 1 }, co2Budget: 2500 },
+  // edge (69 against 80.5); CO₂ budget 2200 -> 2500. Harder start: five old
+  // coal plants with a base load burn through 2500 (bot 45 against 57.5,
+  // half the games lost on CO₂); 3000.
+  balance: { startInventory: { coal: 1, wind: -1, line_small: -1, battery: 1 }, co2Budget: 3000 },
 };
 
 // English names for the German zone, region and place names on the map.

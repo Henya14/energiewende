@@ -15,7 +15,7 @@ import * as FB from "../game/feedback";
 import { CARD_ICONS, cardText, cardTitle, ecoSummary, ecoSummaryColor, fitFontSize, upgradeHeads } from "../game/hud_text";
 import { BadgeIcon, CardIcon } from "./card_icon";
 import { measureText } from "./measure";
-import { badgeFamilies } from "../game/achievements";
+import { badgeFamilies, eveningRewardText } from "../game/achievements";
 import { COUNTRIES, countryById } from "../sim/countries";
 import { DAILY_PER_DATE, copyText, countryName, dailyChallenge, dateText, localDateKey } from "../game/daily";
 import { countryCode, starText, thresholdText, type CampaignState } from "../game/campaign";
@@ -337,6 +337,7 @@ function UpgradeSheet({ game, finishedDay }: { game: GameApi; finishedDay: numbe
       <p class="ov-body" style={{ color: ecoSummaryColor(finishedDay, sim.ecoTier) }}>
         {ecoSummary(finishedDay, sim.ecoShare, sim.ecoTier, sim.ecoCo2)}
       </p>
+      {eveningRewardText(sim) !== "" && <p class="ov-body">{eveningRewardText(sim)}</p>}
       {sim.lastDayLog !== null && <DayReviewCard log={sim.lastDayLog} width={w - 80} />}
       {sections.map((items, section) => (
         <div key={section} style={{ display: "flex", flexDirection: "column", gap: "8px" }}>
@@ -523,10 +524,17 @@ function AchievementsSheet({ game }: { game: GameApi }) {
   return (
     <Sheet
       title={L("Erfolge", "Achievements")}
-      body={L(
-        `${done} von ${all} geschafft. Jede Reihe hat Bronze, Silber und Gold; jede Stufe zählt einmal pro Spiel und bringt sofort eine Belohnung.`,
-        `${done} of ${all} done. Every row has bronze, silver and gold; each tier counts once per game and gives a reward right away.`,
-      )}
+      body={
+        game.sim !== null && !game.sim.classicRules
+          ? L(
+              `${done} von ${all} geschafft. Jede Reihe hat Bronze, Silber und Gold; jede Stufe zählt einmal pro Spiel. Ihre Belohnung kommt am Abend, höchstens ${Config.REWARDS_PER_EVENING} pro Abend.`,
+              `${done} of ${all} done. Every row has bronze, silver and gold; each tier counts once per game. Its reward arrives in the evening, at most ${Config.REWARDS_PER_EVENING} per evening.`,
+            )
+          : L(
+              `${done} von ${all} geschafft. Jede Reihe hat Bronze, Silber und Gold; jede Stufe zählt einmal pro Spiel und bringt sofort eine Belohnung.`,
+              `${done} of ${all} done. Every row has bronze, silver and gold; each tier counts once per game and gives a reward right away.`,
+            )
+      }
       width={560}>
       <div class="badge-grid">
         {families.map((f) => {

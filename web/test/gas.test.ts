@@ -17,6 +17,8 @@ function grid(demand: number) {
   const town = add(s, K.INDUSTRY, 500, demand);
   const gas = add(s, K.GAS, 300);
   const coal = add(s, K.COAL, 700);
+  // Self-built: an old one keeps a base load before gas (play-test 5).
+  coal.built = true;
   expect(s.buildLine(gas.id, town.id, BIG).ok).toBe(true);
   expect(s.buildLine(coal.id, town.id, BIG).ok).toBe(true);
   return { s, town, gas, coal };

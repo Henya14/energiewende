@@ -245,6 +245,16 @@ export const MEDIUM_START = 2;
 /** Roadmap 6: an old coal plant that ran below this share of its full power
  * yesterday gets a hint in the evening that shutting it down looks safe. */
 export const COAL_IDLE_SHARE = 0.25;
+/** Play-test 5: "you can switch everything to renewables at once; there is
+ * no conflict between the existing system and new chances". The old coal
+ * plants on the map run at least this share of their power (contracts, heat
+ * for the towns) until they are shut down; their base load goes before wind
+ * and sun. New rules only; a self-built coal plant has none. */
+export const COAL_BASE_SHARE = 0.25;
+/** Play-test 5: "rewards come too easily, several at once". An achievement
+ * still lights up at once, but its reward waits in a queue; each evening
+ * delivers this many, oldest first. New rules only. */
+export const REWARDS_PER_EVENING = 2;
 export const COAL_SHUTDOWN_REWARD: Readonly<Inventory> = { line_small: 2, wind: 1 };
 
 /** Play-test 4: "Kleine Trassen in größere Trassen umtauschen können". This

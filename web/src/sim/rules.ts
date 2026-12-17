@@ -84,6 +84,23 @@ export function demandFactor(sim: RuleSim, kind: number, hour: number): number {
   return 1.0;
 }
 
+// --- Old coal: base load (play-test 5) ---------------------------------------------
+
+/** GW an old coal plant must run this step (Config.COAL_BASE_SHARE of what it
+ * can give); 0 for a self-built one and under classic rules. */
+export function coalBase(sim: RuleSim, n: PowerNode): number {
+  if (sim.classicRules || n.built || n.kind !== K.COAL) return 0.0;
+  return Config.COAL_BASE_SHARE * n.available;
+}
+
+/** Below this share of its power over a day an old coal plant counts as
+ * idle (evening hint). With a base load, idle means: hardly more than the
+ * base load (COAL_IDLE_SHARE of the part above it). */
+export function coalIdleShare(sim: RuleSim): number {
+  if (sim.classicRules) return Config.COAL_IDLE_SHARE;
+  return Config.COAL_BASE_SHARE + Config.COAL_IDLE_SHARE * (1.0 - Config.COAL_BASE_SHARE);
+}
+
 // --- Frankreich: Atomkraft -------------------------------------------------------
 
 export function nuclearRated(n: PowerNode): number {
