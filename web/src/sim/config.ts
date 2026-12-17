@@ -251,6 +251,16 @@ export const COAL_SHUTDOWN_REWARD: Readonly<Inventory> = { line_small: 2, wind: 
  * many small lines in the inventory trade for one HGÜ (2 × 4.5 GW ≈ 8 GW). */
 export const TRADE_SMALL_FOR_BIG = 2;
 
+/** Play-test 5: "two small lines into one medium, two medium into one HVDC".
+ * Each trade: `n` lines of `from` in the stock for one of `to`. New rules
+ * have the two steps; classic keeps small -> HVDC. */
+export type LineTrade = "small_big" | "small_medium" | "medium_big";
+export const LINE_TRADES: Readonly<Record<LineTrade, { from: string; to: string; n: number }>> = {
+  small_big: { from: "line_small", to: "line_big", n: TRADE_SMALL_FOR_BIG },
+  small_medium: { from: "line_small", to: "line_medium", n: 2 },
+  medium_big: { from: "line_medium", to: "line_big", n: 2 },
+};
+
 /** Undo: actions younger than this (game hours) can be taken back, at most
  * UNDO_MAX of them. While paused no time passes, so everything stays undoable. */
 export const UNDO_HOURS = 2.0;

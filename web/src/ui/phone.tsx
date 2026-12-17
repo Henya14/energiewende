@@ -205,12 +205,17 @@ export function ToolBar({ game, rail }: { game: GameApi; rail: boolean }) {
             </button>
           );
         })}
-        {/* Play-test 4: 3 small lines for 1 HGÜ; scrolls with the tools. */}
-        <button class="tb-tool tb-trade" data-tip={T.TRADE_TIP} aria-label={L(`${Config.TRADE_SMALL_FOR_BIG} kleine Trassen gegen 1 HGÜ tauschen`, `Trade ${Config.TRADE_SMALL_FOR_BIG} small lines for 1 HVDC`)} onClick={() => game.tradeLines()}>
-          <ToolIcon tool="line_big" />
-          <span class="tb-name">{L("Tausch", "Trade")}</span>
-          <span class="tb-badge">{Config.TRADE_SMALL_FOR_BIG}→1</span>
-        </button>
+        {/* Play-test 4/5: line trades, one button per step; scroll with the tools. */}
+        {game.lineTrades().map((kind) => {
+          const tt = T.tradeText(kind);
+          return (
+            <button key={kind} class="tb-tool tb-trade" data-tip={tt.tip} aria-label={tt.aria} onClick={() => game.tradeLines(kind)}>
+              <ToolIcon tool={tt.tool} />
+              <span class="tb-name">{tt.short}</span>
+              <span class="tb-badge">{Config.LINE_TRADES[kind].n}→1</span>
+            </button>
+          );
+        })}
       </div>
       <button class="tb-tool tb-undo" disabled={undoLabel === ""} data-tip={undoTip(undoLabel)} aria-label={L("Zurück", "Undo")} onClick={() => game.undo()}>
         <ToolIcon tool="undo" />

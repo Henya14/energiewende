@@ -6,6 +6,7 @@ import type { MapView } from "../map/map_view";
 import type { NewsEntry } from "./news";
 import type { Sim } from "../sim/sim";
 import type { Vec2 } from "../sim/vec2";
+import type { LineTrade } from "../sim/config";
 import type { HighscoreEntry, RecordResult } from "./highscores";
 import type { DailyEntry, DailyRecordResult } from "./daily";
 import type { CampaignState } from "./campaign";
@@ -157,8 +158,11 @@ export interface GameApi {
   undoLabel(): string;
   /** The info card's button: start moving the picked node, or stop moving. */
   infoAction(): void;
-  /** 3 small lines from the inventory for 1 HGÜ (play-test 4). */
-  tradeLines(): void;
+  /** Lines from the inventory for one of the next size (play-test 4/5).
+   * Without a kind: the first trade the rules offer. */
+  tradeLines(kind?: LineTrade): void;
+  /** The line trades on offer, for the buttons. */
+  lineTrades(): LineTrade[];
   chooseUpgrade(index: number, supplyIndex: number): void;
   /** The evening card folded away to look at the map (Henrik: "Wie sieht
    * meine Karte aus? Was will ich jetzt haben?"). Only while it is up. */

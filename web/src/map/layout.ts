@@ -117,6 +117,8 @@ export interface LayoutState {
   hoverLine: number;
   showAllNumbers: boolean;
   showZoneKind: number;
+  /** Kind of the build tool in hand, or -1. */
+  placeKind?: number;
 }
 
 /** [pos, extent] of a piece labels keep out of. */
@@ -239,7 +241,7 @@ export class LabelLayout {
   static signature(v: LayoutState): string {
     const sim = v.sim!;
     const soon = sim.upcoming();
-    return `${sim.nodes.size}|${sim.lines.size}|${v.hoverNode}|${v.selectedNode}|${v.infoLine}|${v.hoverLine}|${v.showAllNumbers}|${soon === null ? "" : soon.name}|${v.showZoneKind}`;
+    return `${sim.nodes.size}|${sim.lines.size}|${v.hoverNode}|${v.selectedNode}|${v.infoLine}|${v.hoverLine}|${v.showAllNumbers}|${soon === null ? "" : soon.name}|${v.showZoneKind}|${v.placeKind ?? -1}`;
   }
 
   /** Rows for one node, with style badge | plate | num | sub | ghost | ghost_sub. */
@@ -272,6 +274,11 @@ export class LabelLayout {
       case K.COAL:
       case K.NUCLEAR:
       case K.GAS: {
+        // Play-test 5: "show the coal and gas plant text only when you click
+        // them or pick their category when building". New rules: the name
+        // shows on hover or selection, or while that kind's build tool is in
+        // hand. Classic keeps it always on.
+        if (!sim.classicRules && !detail && v.placeKind !== n.kind) return [];
         const rows: Row[] = [];
         if (detail) rows.push({ text: `${formatFixed(n.produced, 1)} / ${formatFixed(n.available, 0)} GW`, style: "num", col: n.kind === K.COAL ? Config.C_COAL : n.kind === K.GAS ? Config.C_GAS : Config.C_NUCLEAR });
         rows.push({ text: placeName(n.name), style: "plate" });

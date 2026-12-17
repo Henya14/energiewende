@@ -181,6 +181,13 @@ export function upgradeTitle(id: string, title: string): string {
   return L("Wind-Paket", "Wind package");
 }
 
+/** The line trades on offer (play-test 5): new rules go one size up per
+ * trade, classic trades small lines straight for an HVDC line. The buttons
+ * and Sim.tradeLines both ask here. */
+export function lineTrades(sim: { classicRules: boolean }): Config.LineTrade[] {
+  return sim.classicRules ? ["small_big"] : ["small_medium", "medium_big"];
+}
+
 /** The country has a sea zone (offshore wind, storage at sea). */
 export function hasSeaZone(): boolean {
   return Geo.zones().some((z) => z.offshore ?? false);

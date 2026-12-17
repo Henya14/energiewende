@@ -12,12 +12,39 @@ export const TIP_LULL = L(
   `Dark lull: ${lullH} hours of little wind (${lullWind} %) and little sun (${lullSun} %). Fill your storage beforehand; import, coal and gas have to carry the load.`,
 );
 
-/** The trade button next to the build tools (play-test 4). */
-export const TRADE_LABEL = L(`Tausch ${Config.TRADE_SMALL_FOR_BIG}→1`, `Trade ${Config.TRADE_SMALL_FOR_BIG}→1`);
-export const TRADE_TIP = L(
-  `Tauschen: ${Config.TRADE_SMALL_FOR_BIG} kleine Trassen aus dem Vorrat gegen 1 HGÜ-Trasse. Mit Z zurücknehmen.`,
-  `Trade: ${Config.TRADE_SMALL_FOR_BIG} small lines from your stock for 1 HVDC line. Undo with Z.`,
-);
+/** The trade buttons next to the build tools (play-test 4; play-test 5: one
+ * per step, small -> middle and middle -> HVDC). `label` for the desktop
+ * panel, `short` under the phone icon, `tool` the icon (what you get). */
+export function tradeText(kind: Config.LineTrade): { label: string; short: string; tip: string; aria: string; tool: "line_medium" | "line_big" } {
+  const t = Config.LINE_TRADES[kind];
+  const n = t.n;
+  switch (kind) {
+    case "small_medium":
+      return {
+        label: L(`${n} klein → 1 mittel`, `${n} small → 1 middle`),
+        short: L("→ Mittel", "→ Middle"),
+        tip: L(`Tauschen: ${n} kleine Trassen aus dem Vorrat gegen 1 mittlere. Mit Z zurücknehmen.`, `Trade: ${n} small lines from your stock for 1 middle line. Undo with Z.`),
+        aria: L(`${n} kleine Trassen gegen 1 mittlere tauschen`, `Trade ${n} small lines for 1 middle line`),
+        tool: "line_medium",
+      };
+    case "medium_big":
+      return {
+        label: L(`${n} mittel → 1 HGÜ`, `${n} middle → 1 HVDC`),
+        short: L("→ HGÜ", "→ HVDC"),
+        tip: L(`Tauschen: ${n} mittlere Trassen aus dem Vorrat gegen 1 HGÜ-Trasse. Mit Z zurücknehmen.`, `Trade: ${n} middle lines from your stock for 1 HVDC line. Undo with Z.`),
+        aria: L(`${n} mittlere Trassen gegen 1 HGÜ tauschen`, `Trade ${n} middle lines for 1 HVDC`),
+        tool: "line_big",
+      };
+    default:
+      return {
+        label: L(`Tausch ${n}→1`, `Trade ${n}→1`),
+        short: L("Tausch", "Trade"),
+        tip: L(`Tauschen: ${n} kleine Trassen aus dem Vorrat gegen 1 HGÜ-Trasse. Mit Z zurücknehmen.`, `Trade: ${n} small lines from your stock for 1 HVDC line. Undo with Z.`),
+        aria: L(`${n} kleine Trassen gegen 1 HGÜ tauschen`, `Trade ${n} small lines for 1 HVDC`),
+        tool: "line_big",
+      };
+  }
+}
 
 export const TIP_MODE = L(
   "Das Land und seine Spezialregel. Du baust aus einem Vorrat (Münzen neben den Werkzeugen). Nach jedem Tag gibt es Nachschub.",

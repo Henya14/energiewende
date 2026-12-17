@@ -236,12 +236,20 @@ export function LeftPanel({ game }: { game: GameApi }) {
       {sim !== null && showH2(sim) && <Meter name="H₂" share={sim.h2Stored / Config.H2_CAP_GWH} color={Config.C_H2} tip={h2Tip(sim.h2Stored)} />}
       <div class="lp-build">
         <span class="section-head">{L("BAUEN", "BUILD")}</span>
-        <button class="btn" data-tip={T.TRADE_TIP} onClick={() => game.tradeLines()}>
-          {T.TRADE_LABEL}
-        </button>
         <button class="btn" disabled={undoLabel === ""} data-tip={undoTip(undoLabel)} onClick={() => game.undo()}>
           {L("Zurück (Z)", "Undo (Z)")}
         </button>
+      </div>
+      {/* Play-test 5: two trades no longer fit next to BAUEN; their own row. */}
+      <div class="lp-trades">
+        {game.lineTrades().map((kind) => {
+          const tt = T.tradeText(kind);
+          return (
+            <button key={kind} class="btn" data-tip={tt.tip} aria-label={tt.aria} onClick={() => game.tradeLines(kind)}>
+              {tt.label}
+            </button>
+          );
+        })}
       </div>
       <div class="tools">
         {TOOLS.map((t) => {

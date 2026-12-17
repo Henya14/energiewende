@@ -143,7 +143,21 @@ export interface ToolHelp {
 }
 
 /** Title and text for a tool: the info card and the tooltip use the same words. */
+/** Play-test 5: the bend of a line follows the drag; F flips it. */
+function bendHelp(): string {
+  return L(
+    "\n\nKnick: durch die gewünschte Ecke ziehen, oder beim Ziehen F drücken.",
+    "\n\nBend: drag through the corner you want, or press F while dragging.",
+  );
+}
+
 export function toolHelp(tool: string): ToolHelp {
+  const h = _toolHelp(tool);
+  if (tool === "line_small" || tool === "line_medium" || tool === "line_big") return { ...h, text: h.text + bendHelp() };
+  return h;
+}
+
+function _toolHelp(tool: string): ToolHelp {
   switch (tool) {
     case "select":
       return {

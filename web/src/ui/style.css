@@ -297,6 +297,18 @@ h4 {
   padding: 2px 8px;
   white-space: nowrap;
 }
+.lp-trades {
+  display: flex;
+  gap: 4px;
+}
+.lp-trades .btn {
+  flex: 1 1 0;
+  min-width: 0;
+  font-size: 11.5px;
+  min-height: 24px;
+  padding: 2px 4px;
+  white-space: nowrap;
+}
 .tools {
   display: flex;
   flex-direction: column;

@@ -296,6 +296,36 @@ export function pathPassesPoint(path: readonly Vec2[], obstacles: readonly Vec2[
   return false;
 }
 
+/** Which of a route's two bends comes first: 0 the usual one (diagonal
+ * first), 1 the other (straight first). */
+export type Bend = 0 | 1;
+
+/** The two corners an octilinear route from a to b can bend at: [diagonal
+ * first, straight first]. The same point twice when a to b is straight or
+ * pure diagonal. */
+export function bendCorners(a: Vec2, b: Vec2): [Vec2, Vec2] {
+  const d = b.sub(a);
+  const diag = minf(absf(d.x), absf(d.y));
+  const diagVec = new Vec2(signf(d.x) * diag, signf(d.y) * diag);
+  return [a.add(diagVec), b.sub(diagVec)];
+}
+
+/** The bend a drag asks for: the corner the pointer came closer to on its
+ * way (by more than `margin` px). A straight drag is equally far from both,
+ * so the usual bend stays. */
+export function bendFromTrail(a: Vec2, b: Vec2, trail: readonly Vec2[], margin = 6.0): Bend {
+  const [c0, c1] = bendCorners(a, b);
+  if (c0.distanceTo(c1) < 1.0 || trail.length === 0) return 0;
+  let d0 = Infinity;
+  let d1 = Infinity;
+  for (const p of trail) {
+    d0 = minf(d0, p.distanceTo(c0));
+    d1 = minf(d1, p.distanceTo(c1));
+  }
+  const need = maxf(margin, c0.distanceTo(c1) * 0.2); // a wobbly drag keeps the usual bend
+  return d1 + need < d0 ? 1 : 0;
+}
+
 export interface Route {
   path: Vec2[];
   length: number;
@@ -311,14 +341,18 @@ export interface Route {
  * wins; two extra octilinear shapes (diagonal in the middle, straight in the
  * middle) give more ways around a place. If every candidate passes a place,
  * the old choice stays: the first one without a mountain. */
-export function route(a: Vec2, b: Vec2, obstacles: readonly Vec2[] = [], clearance: number = ROUTE_NODE_CLEARANCE): Route {
+export function route(a: Vec2, b: Vec2, obstacles: readonly Vec2[] = [], clearance: number = ROUTE_NODE_CLEARANCE, bend: Bend = 0): Route {
   const d = b.sub(a);
   const diag = minf(absf(d.x), absf(d.y));
   const diagVec = new Vec2(signf(d.x) * diag, signf(d.y) * diag);
   const straightVec = d.sub(diagVec);
+  const [c0, c1] = bendCorners(a, b);
+  // Play-test 5: "set the bend left or right". bend 1 tries the other
+  // corner first; a blocked first choice still falls back to the other.
+  const corners = bend === 1 ? [c1, c0] : [c0, c1];
   const candidates = [
-    [a, a.add(diagVec), b],
-    [a, b.sub(diagVec), b],
+    [a, corners[0], b],
+    [a, corners[1], b],
     [a, b],
   ];
   const extra = [

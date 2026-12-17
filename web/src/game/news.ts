@@ -34,6 +34,16 @@ export interface NewsEntry {
 /** Newest first. Add a new entry on top for the next update. */
 export const NEWS: readonly NewsEntry[] = [
   {
+    // Play-test 5, second part (17 Dec).
+    id: "2026-12-17c",
+    date: L("17. Dezember 2026", "December 17, 2026"),
+    items: [
+      { title: L("Knick selbst wählen", "Choose the bend"), text: L("Beim Ziehen einer Trasse durch die gewünschte Ecke ziehen, oder F drücken: der Knick wechselt die Seite.", "When dragging a line, drag through the corner you want, or press F: the bend switches sides.") },
+      { title: L("Trassen Stufe für Stufe tauschen", "Trade lines one step at a time"), text: L("2 kleine gegen 1 mittlere, 2 mittlere gegen 1 HGÜ. Der direkte Tausch klein gegen HGÜ fällt weg.", "2 small for 1 middle, 2 middle for 1 HVDC. The direct small-for-HVDC trade is gone.") },
+      { title: L("Ruhigere Karte", "Calmer map"), text: L("Namen von Kohle-, Gas- und Atomkraftwerken erscheinen erst beim Drüberfahren, beim Anklicken oder mit dem passenden Bauwerkzeug.", "Names of coal, gas and nuclear plants appear only on hover, on click or with the matching build tool.") },
+    ],
+  },
+  {
     // Play-test 5 (morning of 17 Dec).
     id: "2026-12-17b",
     date: L("17. Dezember 2026", "December 17, 2026"),

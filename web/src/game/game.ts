@@ -157,6 +157,11 @@ export class Game implements GameApi {
 
   selection = new Selection();
   dragFrom = -1;
+  /** Play-test 5: where the pointer went while dragging a line (the bend
+   * follows it), and F flips the bend on top of that. */
+  private _dragTrail: Vec2[] = [];
+  private _lastDragPos: Vec2 | null = null;
+  private _bendFlip = false;
   hoverLine = -1;
   pendingCoal = -1;
 
@@ -642,11 +647,15 @@ export class Game implements GameApi {
     this.selectSpeed(this.speed > 0 ? 0 : this._speedBeforePause);
   }
 
-  tradeLines(): void {
+  lineTrades(): Config.LineTrade[] {
+    return this.sim === null ? [] : Rules.lineTrades(this.sim);
+  }
+
+  tradeLines(kind?: Config.LineTrade): void {
     if (this._blocked()) return;
     const sim = this.sim;
     if (sim === null || sim.state !== "running" || this.pendingCoal !== -1) return;
-    const r = sim.tradeLines();
+    const r = sim.tradeLines(kind);
     this.toast(r.ok ? r.label! : r.reason, !r.ok);
     this._changed();
   }
@@ -985,6 +994,11 @@ export class Game implements GameApi {
       this.selectTool(TOOLS.find((t) => t.shortcut === key.toUpperCase())!.id);
     } else if (key === "0") {
       this.selectTool("select");
+    } else if ((key === "f" || key === "F") && this.dragFrom !== -1) {
+      // Play-test 5: flip the bend of the line being dragged.
+      this._bendFlip = !this._bendFlip;
+      if (this._lastDragPos !== null) this._onMove(this._lastDragPos);
+      this._changed();
     } else if (key === "z" || key === "Z") {
       this.undo();
     } else if (key === "s" || key === "S") {
@@ -1012,7 +1026,19 @@ export class Game implements GameApi {
     return this.tool === "line_big" ? Config.LineSize.BIG : this.tool === "line_medium" ? Config.LineSize.MEDIUM : Config.LineSize.SMALL;
   }
 
+  /** The bend the current drag asks for, from its trail and the F key. */
+  private _dragBend(target: number): Geo.Bend {
+    const sim = this.sim!;
+    const a = sim.nodes.get(this.dragFrom)!.pos;
+    const b = sim.nodes.get(target)!.pos;
+    const fromTrail = Geo.bendFromTrail(a, b, this._dragTrail);
+    return (this._bendFlip ? 1 - fromTrail : fromTrail) as Geo.Bend;
+  }
+
   private _cancelDrag(): void {
+    this._dragTrail = [];
+    this._bendFlip = false;
+    this._lastDragPos = null;
     this.dragFrom = -1;
     this.view.dragFrom = -1;
     this.view.dragPreview = {};
@@ -1030,7 +1056,10 @@ export class Game implements GameApi {
     view.hoverUpgrade = upgradable;
     if (this.dragFrom !== -1) {
       view.dragPos = pos;
-      if (n !== -1 && n !== this.dragFrom) view.dragPreview = sim.linePreview(this.dragFrom, n, this._lineSize());
+      const last = this._dragTrail[this._dragTrail.length - 1];
+      if (last === undefined || last.distanceTo(pos) > 4.0) this._dragTrail.push(pos);
+      this._lastDragPos = pos;
+      if (n !== -1 && n !== this.dragFrom) view.dragPreview = sim.linePreview(this.dragFrom, n, this._lineSize(), this._dragBend(n));
       else view.dragPreview = { reason: L("Ziel wählen", "Pick a target"), ok: false };
     }
     if (this.moving !== -1) {
@@ -1107,7 +1136,7 @@ export class Game implements GameApi {
     if (this.dragFrom === -1) return;
     const target = this.view.nodeAt(pos);
     if (target !== -1 && target !== this.dragFrom) {
-      const r = this.sim!.buildLine(this.dragFrom, target, this._lineSize());
+      const r = this.sim!.buildLine(this.dragFrom, target, this._lineSize(), this._dragBend(target));
       if (!r.ok) this.toast(r.reason, true);
     }
     this._cancelDrag();

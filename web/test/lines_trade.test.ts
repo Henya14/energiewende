@@ -10,9 +10,10 @@ function newRules(): Sim {
   return s;
 }
 
-describe("trade 3 small lines for 1 HGÜ", () => {
+// Classic rules keep the play-test 4 trade; new rules: see playtest5b.test.ts.
+describe("classic: trade 2 small lines for 1 HGÜ", () => {
   it("trades, and undo gives the small lines back", () => {
-    const s = newRules();
+    const s = emptySim();
     s.inventory.line_small = 4;
     s.inventory.line_big = 1;
     const r = s.tradeLines();
@@ -24,7 +25,7 @@ describe("trade 3 small lines for 1 HGÜ", () => {
   });
 
   it("too few: refused, nothing changes", () => {
-    const s = newRules();
+    const s = emptySim();
     s.inventory.line_small = Config.TRADE_SMALL_FOR_BIG - 1;
     s.inventory.line_big = 0;
     const journal = s.journal.length;
@@ -36,7 +37,7 @@ describe("trade 3 small lines for 1 HGÜ", () => {
   });
 
   it("undo is refused once the HGÜ is spent, and then changes nothing", () => {
-    const s = newRules();
+    const s = emptySim();
     s.inventory.line_small = Config.TRADE_SMALL_FOR_BIG;
     s.inventory.line_big = 0;
     expect(s.tradeLines().ok).toBe(true);

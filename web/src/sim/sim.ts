@@ -1412,18 +1412,27 @@ export class Sim {
     return true;
   }
 
-  /** TRADE_SMALL_FOR_BIG small lines from the inventory for one HGÜ. One step,
-   * undoable like a build (the journal entry holds the token change); a
-   * refused trade changes nothing. */
-  tradeLines(): ActionResult {
-    const n = Config.TRADE_SMALL_FOR_BIG;
-    if (get(this.inventory, "line_small") < n) {
-      return { ok: false, reason: L(`Zum Tauschen braucht es ${n} kleine Trassen im Vorrat`, `Trading needs ${n} small lines in stock`) };
+  /** A line trade from the inventory (Config.LINE_TRADES): n lines of one
+   * size for one of the next. One step, undoable like a build (the journal
+   * entry holds the token change); a refused trade changes nothing. Without
+   * a kind: the first trade the rules offer. */
+  tradeLines(kind?: Config.LineTrade): ActionResult {
+    const offered = Rules.lineTrades(this);
+    const k = kind ?? offered[0];
+    if (!offered.includes(k)) return { ok: false, reason: L("Dieser Tausch geht hier nicht", "This trade is not available here") };
+    const t = Config.LINE_TRADES[k];
+    const n = t.n;
+    const fromDe = t.from === "line_small" ? "kleine" : "mittlere";
+    const fromEn = t.from === "line_small" ? "small" : "middle";
+    if (get(this.inventory, t.from) < n) {
+      return { ok: false, reason: L(`Zum Tauschen braucht es ${n} ${fromDe} Trassen im Vorrat`, `Trading needs ${n} ${fromEn} lines in stock`) };
     }
     const before = this._wallet();
-    this.inventory.line_small -= n;
-    this.inventory.line_big = get(this.inventory, "line_big") + 1;
-    const label = L(`${n} kleine Trassen gegen 1 HGÜ getauscht`, `Traded ${n} small lines for 1 HVDC`);
+    this.inventory[t.from] = get(this.inventory, t.from) - n;
+    this.inventory[t.to] = get(this.inventory, t.to) + 1;
+    const toDe = t.to === "line_big" ? "1 HGÜ" : "1 mittlere";
+    const toEn = t.to === "line_big" ? "1 HVDC" : "1 middle";
+    const label = L(`${n} ${fromDe} Trassen gegen ${toDe} getauscht`, `Traded ${n} ${fromEn} lines for ${toEn}`);
     this._record("trade_lines", label, before, {});
     return { ok: true, reason: "", label };
   }
@@ -1491,13 +1500,13 @@ export class Sim {
   }
 
   /** What it would take to build a line. Never changes state. */
-  linePreview(a: number, b: number, size: number): LinePreview {
+  linePreview(a: number, b: number, size: number, bend: Geo.Bend = 0): LinePreview {
     const result: LinePreview = { ok: false, reason: "", path: [], km: 0.0, capacity: 0.0, efficiency: 1.0, usesToken: false };
     if (a === b || !this.nodes.has(a) || !this.nodes.has(b)) {
       result.reason = L("Ziel wählen", "Pick a target");
       return result;
     }
-    const r = this.routeBetween(a, b);
+    const r = this.routeBetween(a, b, bend);
     result.path = r.path;
     result.km = r.length * Config.KM_PER_PX;
     result.viaHub = this.endsAtHub(a, b) && !this.classicRules;
@@ -1520,12 +1529,12 @@ export class Sim {
   }
 
   /** Route between two nodes that keeps clear of every other node. */
-  routeBetween(a: number, b: number): Route {
+  routeBetween(a: number, b: number, bend: Geo.Bend = 0): Route {
     const others: Vec2[] = [];
     for (const n of this.nodes.values()) {
       if (n.id !== a && n.id !== b) others.push(n.pos);
     }
-    return Geo.route(this.nodes.get(a)!.pos, this.nodes.get(b)!.pos, others);
+    return Geo.route(this.nodes.get(a)!.pos, this.nodes.get(b)!.pos, others, undefined, bend);
   }
 
   _withToken<T extends Payable>(result: T, key: string): T {
@@ -1542,8 +1551,8 @@ export class Sim {
     if (result.usesToken) this.inventory[key] -= 1;
   }
 
-  buildLine(a: number, b: number, size: number): LinePreview {
-    const p = this.linePreview(a, b, size);
+  buildLine(a: number, b: number, size: number, bend: Geo.Bend = 0): LinePreview {
+    const p = this.linePreview(a, b, size, bend);
     if (!p.ok) return p;
     const before = this._wallet();
     this._pay(p, Sim.lineKey(size));
