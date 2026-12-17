@@ -15,7 +15,7 @@ import * as FB from "../game/feedback";
 import { CARD_ICONS, cardText, cardTitle, ecoSummary, ecoSummaryColor, fitFontSize, upgradeHeads } from "../game/hud_text";
 import { BadgeIcon, CardIcon } from "./card_icon";
 import { measureText } from "./measure";
-import { badgeFamilies, eveningRewardText, waitingRewardText } from "../game/achievements";
+import { achievementsInPlay, badgeFamilies, eveningRewardText, waitingRewardText } from "../game/achievements";
 import { COUNTRIES, countryById } from "../sim/countries";
 import { DAILY_PER_DATE, copyText, countryName, dailyChallenge, dateText, localDateKey } from "../game/daily";
 import { campaignComplete, countryCode, starText, thresholdText, type CampaignState } from "../game/campaign";
@@ -286,7 +286,7 @@ function MenuSheet({ game, phone, fullscreen }: { game: GameApi; phone: boolean;
       {sim !== null && <Pick title={L("Weiterspielen", "Continue")} text={L("Zurück zum Spiel", "Back to the game")} onClick={() => game.resume()} minHeight={62} />}
       {sim !== null && <Pick title={saveTitle(saved)} text={L("Sichert den Spielstand (auch automatisch alle 2 s)", "Saves your game (also automatically every 2 s)")} onClick={() => setSaved(game.saveNow())} minHeight={62} />}
       {sim !== null && (
-        <Pick title={L("Erfolge", "Achievements")} text={L(`${sim.achieved.length} von ${Config.ACHIEVEMENTS.length} erreicht${game.unseenAchievements() > 0 ? ` · ${game.unseenAchievements()} neu` : ""}`, `${sim.achieved.length} of ${Config.ACHIEVEMENTS.length} reached${game.unseenAchievements() > 0 ? ` · ${game.unseenAchievements()} new` : ""}`)} onClick={() => game.showOverlay({ kind: "achievements", back: "menu" })} minHeight={62} />
+        <Pick title={L("Erfolge", "Achievements")} text={L(`${sim.achieved.length} von ${achievementsInPlay(sim).length} erreicht${game.unseenAchievements() > 0 ? ` · ${game.unseenAchievements()} neu` : ""}`, `${sim.achieved.length} of ${achievementsInPlay(sim).length} reached${game.unseenAchievements() > 0 ? ` · ${game.unseenAchievements()} new` : ""}`)} onClick={() => game.showOverlay({ kind: "achievements", back: "menu" })} minHeight={62} />
       )}
       <Pick title={L("Bestenliste", "Leaderboard")} text={L("Deine besten Spiele mit Punkten", "Your best games with points")} onClick={() => game.showOverlay({ kind: "highscores", back: "menu" })} minHeight={62} />
       <Pick title={L("Neues Spiel", "New game")} text={L("Land wählen und neu anfangen", "Pick a country and start over")} onClick={() => game.showOverlay({ kind: "start", canContinue: false, saveText: "" })} minHeight={62} />

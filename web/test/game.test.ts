@@ -17,7 +17,7 @@ import { toJson } from "../src/sim/save";
 import { Sim } from "../src/sim/sim";
 import { Vec2 } from "../src/sim/vec2";
 import { FakeStorage, channelBus, seeded } from "./fakes";
-import { check } from "./gd_helpers";
+import { check, gridHere } from "./gd_helpers";
 
 // --- Fakes ---------------------------------------------------------------------------
 
@@ -541,8 +541,10 @@ describe("game flow (main.gd, menu.gd)", () => {
     g.startGame(Config.Mode.TOKENS, 5);
     const s = g.sim!;
     s.inventory.solar = 5;
-    // Two solar parks reach "solar_2" inside the place action.
+    // Two solar parks on the grid reach "solar_2" inside the place action.
+    gridHere(s, Geo.project(11.5, 48.6));
     const a = s.place(Config.Kind.SOLAR, Geo.project(11.5, 48.6));
+    gridHere(s, Geo.project(12.2, 48.4));
     const b = s.place(Config.Kind.SOLAR, Geo.project(12.2, 48.4));
     expect(a.ok && b.ok, `${a.reason} ${b.reason}`).toBe(true);
     expect(s.achieved).toContain("solar_2");

@@ -219,24 +219,41 @@ export function hasSeaZone(): boolean {
   return Geo.zones().some((z) => z.offshore ?? false);
 }
 
-/** Wind farms the gold wind badge asks for in a country without sea. */
-export const LANDLOCKED_WIND_GOLD = 6;
+/** Gold builds on silver (Henrik, 2026-12-17): 6 wind farms, 2 of them at
+ * sea (without sea: just the 6); 4 storage units, one at sea or (Austria)
+ * in the mountains. */
+export const WIND_GOLD = 6;
+export const WIND_GOLD_SEA = 2;
+export const STORAGE_GOLD = 4;
+
+/** Coal Phase-out gold: all old coal plants shut down by the end of this day.
+ * Before the dark lull (day 5), and later where one shutdown a day needs more
+ * days (Poland: 5 plants). */
+export function coalGoldDay(sim: { coalShutdowns: number; oldCoalLeft(): number }): number {
+  return Math.max(Config.LULL_DAY - 1, sim.coalShutdowns + sim.oldCoalLeft());
+}
+
+/** Countries without old coal plants (France) have no Coal Phase-out badge. */
+export function hasCoalBadge(sim: { coalShutdowns: number; oldCoalLeft(): number } | null): boolean {
+  return sim === null || sim.coalShutdowns + sim.oldCoalLeft() > 0;
+}
 
 /** Play-test 4 (Austria): "the two gold badges need the sea, which Austria
  * does not have". Same ids (saves and the badge list stay as they are), other
- * goals there: gold wind is 6 wind farms (like gold sun), gold storage is a
+ * goals there: gold wind is 6 wind farms (like gold sun), gold storage has a
  * Pumpspeicher in the mountains (the Austrian rule). */
 export function achievementFor(a: Config.Achievement): Config.Achievement {
   if (hasSeaZone()) return a;
   if (a.id === "wind_sea_2") {
-    const n = LANDLOCKED_WIND_GOLD;
-    return { ...a, text: L(`${n} Windparks gebaut`, `${n} wind farms built`), goal: L(`${n} Windparks bauen`, `Build ${n} wind farms`) };
+    const n = WIND_GOLD;
+    return { ...a, text: L(`${n} Windparks am Netz`, `${n} wind farms on the grid`), goal: L(`${n} Windparks ans Netz bringen`, `Get ${n} wind farms on the grid`) };
   }
   if (a.id === "battery_sea") {
+    const n = STORAGE_GOLD;
     return {
       ...a,
-      text: L("Einen Pumpspeicher im Gebirge gebaut", "A pumped storage built in the mountains"),
-      goal: L("Einen Speicher im Gebirge bauen (Pumpspeicher)", "Build a storage unit in the mountains (pumped storage)"),
+      text: L(`${n} Speicher am Netz, einer davon ein Pumpspeicher im Gebirge`, `${n} storage units on the grid, one a pumped storage in the mountains`),
+      goal: L(`${n} Speicher ans Netz bringen, einer davon im Gebirge (Pumpspeicher)`, `Get ${n} storage units on the grid, one in the mountains (pumped storage)`),
     };
   }
   return a;

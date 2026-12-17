@@ -10,7 +10,7 @@ import { coalExitShare, exportShare, score, scoreLabel, supplyShare, weekLasted 
 import { MapView } from "../src/map/map_view";
 import { badgeFamilies } from "../src/game/achievements";
 import { FakeStorage, seeded } from "./fakes";
-import { add, check, emptySim, K, SMALL } from "./gd_helpers";
+import { add, check, emptySim, K, SMALL, gridHere } from "./gd_helpers";
 
 function entry(id: string, points: number, at = 1000, country = "de"): HighscoreEntry {
   return { id, score: points, at, mode: Config.Mode.TOKENS, won: true, day: 7, country };
@@ -273,7 +273,10 @@ describe("badges: bronze, silver, gold", () => {
   it("four solar parks give bronze and silver, each reward once; undo takes silver back", () => {
     const s = tiered();
     const spots = [[11.0, 48.4], [11.6, 48.6], [12.2, 48.7], [10.6, 48.9]];
-    for (const [lon, lat] of spots) check(s.place(K.SOLAR, Geo.project(lon, lat)).ok, `solar at ${lon}`);
+    for (const [lon, lat] of spots) {
+      gridHere(s, Geo.project(lon, lat)); // badges count parks on the grid only
+      check(s.place(K.SOLAR, Geo.project(lon, lat)).ok, `solar at ${lon}`);
+    }
     expect(s.achieved).toContain("solar_2");
     expect(s.achieved).toContain("solar_4");
     expect(s.achieved).not.toContain("solar_6");
@@ -284,11 +287,18 @@ describe("badges: bronze, silver, gold", () => {
     expect(s.achieved).toContain("solar_2");
   });
 
-  it("a Speicher at sea is gold on its own; the big badge shows it", () => {
+  it("gold storage builds on silver: 4 Speicher on the grid, one at sea; the big badge shows it", () => {
     const s = tiered();
-    check(s.place(K.BATTERY, Geo.project(7.0, 54.35)).ok, "storage at sea");
-    expect(s.achieved).toContain("battery_sea");
-    expect(s.achieved).not.toContain("battery_2");
+    const sea = Geo.project(7.0, 54.35);
+    gridHere(s, sea);
+    check(s.place(K.BATTERY, sea).ok, "storage at sea");
+    // Henrik, 2026-12-17: one at sea alone is no longer gold.
+    expect(s.achieved).not.toContain("battery_sea");
+    for (const [lon, lat] of [[11.0, 48.4], [11.6, 48.6], [12.2, 48.7]]) {
+      gridHere(s, Geo.project(lon, lat));
+      check(s.place(K.BATTERY, Geo.project(lon, lat)).ok, `storage at ${lon}`);
+    }
+    expect(s.achieved).toEqual(expect.arrayContaining(["battery_2", "battery_4", "battery_sea"]));
     expect(badgeFamilies(s).find((f) => f.id === "storage")!.reached).toBe(3);
   });
 

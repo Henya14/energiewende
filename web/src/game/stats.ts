@@ -9,7 +9,7 @@ import type { PowerLine } from "../sim/power_line";
 import type { PowerNode } from "../sim/power_node";
 import type { Sim } from "../sim/sim";
 import * as Rules from "../sim/rules";
-import { badgeFamilies } from "./achievements";
+import { achievementsInPlay, badgeFamilies } from "./achievements";
 import { L, placeName as shownPlace } from "../i18n";
 
 /** English names of the node kinds. Config.KIND_NAMES stays German: it is also
@@ -168,7 +168,7 @@ export function weekRows(sim: Sim): StatsRow[] {
     },
     {
       title: L("Erfolge", "Achievements"),
-      value: L(`${sim.achieved.length} von ${Config.ACHIEVEMENTS.length}`, `${sim.achieved.length} of ${Config.ACHIEVEMENTS.length}`),
+      value: L(`${sim.achieved.length} von ${achievementsInPlay(sim).length}`, `${sim.achieved.length} of ${achievementsInPlay(sim).length}`),
       sub: goals.join("\n"),
       action: "achievements",
     },

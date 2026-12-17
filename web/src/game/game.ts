@@ -25,6 +25,7 @@ import { Selection } from "./selection";
 import { shortPlaces } from "../map/shortage";
 import { SAVE_KEY, loadContinuable, loadSettings, saveSettings, writeText } from "./storage";
 import { takeUnseenNews } from "./news";
+import { achievementsInPlay } from "./achievements";
 import { campaignComplete, campaignState, finaleSeen, markFinaleSeen, type CampaignState } from "./campaign";
 import { entryFor, loadHighscores, recordHighscore, type HighscoreEntry, type RecordResult } from "./highscores";
 import { countryName, dailyChallenge, dateText, isDailyDate, loadDaily, recordDaily, shareText, type DailyEntry } from "./daily";
@@ -111,7 +112,7 @@ export function statsText(sim: Sim): string {
   // Roadmap r4: switched off by Lastabwurf counts as not delivered in the score.
   const shed = roundi(sim.totalShed);
   const done = sim.achieved.length;
-  const all = Config.ACHIEVEMENTS.length;
+  const all = achievementsInPlay(sim).length;
   return L(
     `Erreicht: Tag ${day}\n` +
       `Ökostrom-Anteil: ${green} %\n` +

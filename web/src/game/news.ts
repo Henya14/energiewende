@@ -36,6 +36,20 @@ export interface NewsEntry {
 /** Newest first. Add a new entry on top for the next update. */
 export const NEWS: readonly NewsEntry[] = [
   {
+    // Henrik, 2026-12-17: Denmark's wind gold came with 4 wind farms, and the
+    // coal badge did not fit countries with two plants (or none).
+    id: "2026-12-17g",
+    date: L("17. Dezember 2026", "December 17, 2026"),
+    headline: L("Erfolge, die zu jedem Land passen", "Achievements that fit every country"),
+    items: [
+      { title: L("Gold kommt nach Silber", "Gold comes after silver"), text: L("Rückenwind Gold heißt jetzt 6 Windparks, 2 davon auf See. Speicherkraft Gold heißt 4 Speicher, einer davon auf See (in Österreich im Gebirge). Abreißen und auf See neu bauen reicht nicht mehr.", "Tailwind gold now means 6 wind farms, 2 of them at sea. Storage Power gold means 4 storage units, one at sea (in Austria in the mountains). Tearing down and rebuilding at sea is no longer enough.") },
+      { title: L("Nur was am Netz ist, zählt", "Only what is on the grid counts"), text: L("Parks und Speicher zählen für Erfolge nur, wenn ihr Strom eine Stadt erreicht. Irgendwo hinstellen und wieder abreißen bringt nichts mehr.", "Farms and storage count for achievements only when their power reaches a city. Dropping them anywhere and tearing them down again earns nothing any more.") },
+      { title: L("Kohleausstieg mit Frist", "Coal phase-out with a deadline"), text: L("Bronze: ein altes Kohlekraftwerk abschalten. Silber: alle. Gold: alle bis Ende Tag 4, vor der Dunkelflaute (Polen: Tag 5). Nach dem ersten Abschalten sagt dir das Spiel die Frist, und im Erfolge-Fenster steht, wenn sie vorbei ist.", "Bronze: shut down one old coal plant. Silver: all of them. Gold: all of them by the end of day 4, before the dark lull (Poland: day 5). After the first shutdown the game tells you the deadline, and the achievements window says when it is over.") },
+      { title: L("Frankreich ohne Kohle-Erfolg", "France without the coal badge"), text: L("Frankreich hat keine alten Kohlekraftwerke, darum gibt es dort den Kohleausstieg nicht: 18 statt 21 Erfolge.", "France has no old coal plants, so it has no coal phase-out badge: 18 instead of 21 achievements.") },
+      { title: L("Parks auf See verbinden sich wieder", "Farms at sea link up again"), text: L("Windparks und Speicher auf See verbinden sich wieder kostenlos miteinander. Nur zwischen zwei Inseln braucht es weiter die HGÜ-Trasse. Dänemark wird dadurch leichter, dafür ist die Dunkelflaute dort wieder kälter.", "Wind farms and storage at sea link to each other for free again. Only between two islands do you still need the HVDC line. That makes Denmark easier, so its dark lull is colder again.") },
+    ],
+  },
+  {
     // Henrik, 2026-12-17: "every country at least a coin flip, harder for
     // smart players, and not luck". Measured with a smarter, fair bot.
     id: "2026-12-17f",

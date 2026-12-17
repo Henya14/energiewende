@@ -139,7 +139,7 @@ export const DK: Country = {
   // Play-test 4 balance (bot 91.5 against 72 after the weaker Dunkelflaute):
   // exports like everyone else, and the later towns need +0.5 GW each (tier 2
   // and 3): the wind surplus was so big that weaker zones changed nothing.
-  balance: { lullCold: 0.95, newRulesInventory: {}, startInventory: { line_big: 3, wind: 1, solar: -1 }, sharedDayPoints: 2.5 },
+  balance: { lullCold: 1.4, newRulesInventory: {}, startInventory: { line_big: 3, wind: 1, solar: -1 }, sharedDayPoints: 2.5 },
 };
 
 // English names for the German zone, region and place names on the map.

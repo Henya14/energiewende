@@ -24,7 +24,7 @@ export interface AchievementRow {
 
 /** Built solar parks: the count sim._checkBuildAchievements uses. */
 function builtSolar(sim: Sim): number {
-  return sim.builtCounts().solar;
+  return sim.builtCounts(!sim.classicRules).solar;
 }
 
 function count(v: number, goal: number): { progress: number; text: string } {
@@ -32,8 +32,16 @@ function count(v: number, goal: number): { progress: number; text: string } {
   return { progress: n / goal, text: `${n} / ${goal}` };
 }
 
+/** Two goals at once ("5 / 6 · auf See 1 / 2"): progress over both. */
+function both(v: number, goal: number, w: number, goal2: number, where: string): { progress: number; text: string } {
+  const a = Math.min(goal, v);
+  const b = Math.min(goal2, w);
+  return { progress: (a + b) / (goal + goal2), text: `${a} / ${goal} · ${where} ${b} / ${goal2}` };
+}
+
 function measure(id: string, sim: Sim): { progress: number; text: string } {
-  const c = sim.builtCounts();
+  // The same count the simulation unlocks by (only parks on the grid).
+  const c = sim.builtCounts(!sim.classicRules);
   const today = (goal: number): { progress: number; text: string } => {
     // Counted at the end of the day (sim._endOfDay): show today so far.
     const share = sim.dayGreenShare();
@@ -52,7 +60,7 @@ function measure(id: string, sim: Sim): { progress: number; text: string } {
     case "wind_4":
       return count(c.wind, 4);
     case "wind_sea_2":
-      return Rules.hasSeaZone() ? count(c.windSea, 2) : count(c.wind, Rules.LANDLOCKED_WIND_GOLD);
+      return Rules.hasSeaZone() ? both(c.wind, Rules.WIND_GOLD, c.windSea, Rules.WIND_GOLD_SEA, L("auf See", "at sea")) : count(c.wind, Rules.WIND_GOLD);
     case "eco_day":
       return today(Config.ECO_DAY_SHARE);
     case "eco_day_70":
@@ -62,17 +70,20 @@ function measure(id: string, sim: Sim): { progress: number; text: string } {
     case "coal_off":
       return count(sim.coalShutdowns, 1);
     case "coal_off_2":
-      return count(sim.coalShutdowns, 2);
+      return count(sim.coalShutdowns, Math.max(1, sim.coalShutdowns + sim.oldCoalLeft()));
     case "coal_off_all": {
-      const all = sim.coalShutdowns + sim.oldCoalLeft();
-      return count(sim.coalShutdowns, Math.max(1, all));
+      const all = Math.max(1, sim.coalShutdowns + sim.oldCoalLeft());
+      const m = count(sim.coalShutdowns, all);
+      return { progress: m.progress, text: `${m.text} · ${L(`bis Ende Tag ${Rules.coalGoldDay(sim)}`, `by the end of day ${Rules.coalGoldDay(sim)}`)}` };
     }
     case "battery_2":
       return count(c.battery, 2);
     case "battery_4":
       return count(c.battery, 4);
     case "battery_sea":
-      return count(Rules.hasSeaZone() ? c.batterySea : c.batteryMountain, 1);
+      return Rules.hasSeaZone()
+        ? both(c.battery, Rules.STORAGE_GOLD, c.batterySea, 1, L("auf See", "at sea"))
+        : both(c.battery, Rules.STORAGE_GOLD, c.batteryMountain, 1, L("im Gebirge", "in the mountains"));
     case "day_3":
       return count(day, 3);
     case "day_5":
@@ -90,10 +101,30 @@ function measure(id: string, sim: Sim): { progress: number; text: string } {
   }
 }
 
+/** The achievements of this game: a country without old coal plants
+ * (France) has no Coal Phase-out badge (Henrik, 2026-12-17). */
+export function achievementsInPlay(sim: Sim | null): readonly Config.Achievement[] {
+  return Rules.hasCoalBadge(sim) ? Config.ACHIEVEMENTS : Config.ACHIEVEMENTS.filter((a) => a.family !== "coal");
+}
+
+/** The coal gold can no longer be reached: its deadline is over. */
+export function coalGoldMissed(sim: Sim): boolean {
+  return !sim.classicRules && !sim.achieved.includes("coal_off_all") && sim.day() > Rules.coalGoldDay(sim);
+}
+
 /** All achievements, done ones first, each group in the config's order. */
 export function achievementRows(sim: Sim | null): AchievementRow[] {
-  const rows = Config.ACHIEVEMENTS.map(Rules.achievementFor).map((a): AchievementRow => {
+  const rows = achievementsInPlay(sim).map(Rules.achievementFor).map((a): AchievementRow => {
     const done = sim !== null && sim.achieved.includes(a.id);
+    // The coal gold names its deadline, or says that it is over.
+    if (!done && sim !== null && a.id === "coal_off_all" && !sim.classicRules) {
+      const d = Rules.coalGoldDay(sim);
+      if (coalGoldMissed(sim)) {
+        return { id: a.id, title: a.title, text: L(`Verpasst: nicht alle bis Ende Tag ${d} abgeschaltet`, `Missed: not all shut down by the end of day ${d}`), reward: a.reward, done, progress: 0, progressText: L("Frist vorbei", "deadline over") };
+      }
+      const m = measure(a.id, sim);
+      return { id: a.id, title: a.title, text: L(`Alle alten Kohlekraftwerke bis Ende Tag ${d} abschalten`, `Shut down all old coal plants by the end of day ${d}`), reward: a.reward, done, progress: m.progress, progressText: m.text };
+    }
     // Play-test 5: a reward that still waits for an evening says so.
     const waits = done && sim.pendingRewards.includes(a.id);
     if (done) return { id: a.id, title: a.title, text: a.text, reward: waits ? a.reward + L(" · kommt am Abend", " · arrives in the evening") : a.reward, done, progress: 1, progressText: "" };
@@ -128,8 +159,9 @@ export interface BadgeFamily {
  * Speicher); the big badge shows the best tier reached. */
 export function badgeFamilies(sim: Sim | null): BadgeFamily[] {
   const rows = new Map(achievementRows(sim).map((r) => [r.id, r]));
-  return Config.ACHIEVEMENT_FAMILIES.map((f) => {
-    const steps = Config.ACHIEVEMENTS.filter((a) => a.family === f.id)
+  const inPlay = achievementsInPlay(sim);
+  return Config.ACHIEVEMENT_FAMILIES.filter((f) => inPlay.some((a) => a.family === f.id)).map((f) => {
+    const steps = inPlay.filter((a) => a.family === f.id)
       .sort((a, b) => a.tier - b.tier)
       .map((a): BadgeStep => {
         const r = rows.get(a.id)!;

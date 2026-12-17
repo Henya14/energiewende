@@ -7,7 +7,7 @@ import * as Save from "../src/sim/save";
 import { Sim } from "../src/sim/sim";
 import type { PowerNode } from "../src/sim/power_node";
 import { Vec2 } from "../src/sim/vec2";
-import { add, BIG, emptySim, K } from "./gd_helpers";
+import { add, BIG, emptySim, K, gridHere } from "./gd_helpers";
 import { achievementRows, eveningRewardText } from "../src/game/achievements";
 
 const BASE = Config.COAL_BASE_SHARE * Config.RATED[K.COAL];
@@ -150,7 +150,12 @@ describe("D · rewards wait for the evening", () => {
   it("undo of the build that reached it takes the achievement and its waiting reward back", () => {
     const s = started();
     s.inventory.solar = 4;
-    while (!s.achieved.includes("solar_2")) expect(s.place(K.SOLAR, spot(s, K.SOLAR)).ok).toBe(true);
+    // Badges count parks on the grid only: each one next to a wired Umspannwerk.
+    for (let i = 0; i < 4 && !s.achieved.includes("solar_2"); i++) {
+      const p = spot(s, K.SOLAR);
+      gridHere(s, p);
+      expect(s.place(K.SOLAR, p).ok).toBe(true);
+    }
     expect(s.achieved).toContain("solar_2");
     expect(s.pendingRewards).toContain("solar_2");
     const solar = s.inventory.solar;

@@ -1267,6 +1267,11 @@ export class Sim {
   }
 
   _endOfDay(finishedDay: number): void {
+    // The coal gold's deadline passed (achievements.ts shows it as missed);
+    // a player who started the phase-out hears it once.
+    if (!this.classicRules && finishedDay === Rules.coalGoldDay(this) && this.coalShutdowns > 0 && this.oldCoalLeft() > 0) {
+      this.events.push({ text: L("Kohleausstieg Gold verpasst: nicht alle alten Kohlekraftwerke rechtzeitig abgeschaltet", "Coal Phase-out gold missed: not all old coal plants were shut down in time"), pos: null });
+    }
     // Roadmap 6: how busy each coal plant was today; the idlest old one gets a hint.
     let idle: PowerNode | null = null;
     for (const n of this.nodes.values()) {
@@ -1474,7 +1479,9 @@ export class Sim {
    * so build, collect, undo cannot hand out a reward for nothing. */
   _checkBuildAchievements(): string[] {
     const got: string[] = [];
-    const c = this.builtCounts();
+    // Henrik, 2026-12-17: a park dropped anywhere and picked up again must
+    // not earn a badge; under the new rules only parks on the grid count.
+    const c = this.builtCounts(!this.classicRules);
     const reach = (id: string, ok: boolean): void => {
       if (ok && this._unlock(id)) got.push(id);
     };
@@ -1485,18 +1492,23 @@ export class Sim {
     reach("wind_4", c.wind >= 4);
     // Without a sea (Austria) the gold steps ask for something else (rules.ts).
     const sea = Rules.hasSeaZone();
-    reach("wind_sea_2", sea ? c.windSea >= 2 : c.wind >= Rules.LANDLOCKED_WIND_GOLD);
+    // Gold builds on silver (Henrik, Denmark: 4 wind farms, two rebuilt at
+    // sea, reached gold before any sixth farm): more farms, some at sea.
+    reach("wind_sea_2", c.wind >= Rules.WIND_GOLD && (!sea || c.windSea >= Rules.WIND_GOLD_SEA));
     reach("battery_2", c.battery >= 2);
     reach("battery_4", c.battery >= 4);
-    reach("battery_sea", sea ? c.batterySea >= 1 : c.batteryMountain >= 1);
+    reach("battery_sea", c.battery >= Rules.STORAGE_GOLD && (sea ? c.batterySea >= 1 : c.batteryMountain >= 1));
     return got;
   }
 
-  /** Self-built parks and Speicher (the achievements count these). */
-  builtCounts(): { solar: number; wind: number; windSea: number; battery: number; batterySea: number; batteryMountain: number } {
+  /** Self-built parks and Speicher (the achievements count these; with
+   * `onGrid` only those whose power reaches a city or industry). */
+  builtCounts(onGrid = false): { solar: number; wind: number; windSea: number; battery: number; batterySea: number; batteryMountain: number } {
     const c = { solar: 0, wind: 0, windSea: 0, battery: 0, batterySea: 0, batteryMountain: 0 };
+    const none: ReadonlySet<number> = new Set();
     for (const n of this.nodes.values()) {
       if (!n.built) continue;
+      if (onGrid && (n.kind === K.SOLAR || n.kind === K.WIND || n.kind === K.BATTERY) && !this._reachesConsumer(n.id, none, -1)) continue;
       const sea = !Geo.isLand(n.pos);
       if (n.kind === K.SOLAR) c.solar += 1;
       if (n.kind === K.WIND) {
@@ -1704,7 +1716,10 @@ export class Sim {
     const before = this._wallet();
     this._pay(p, Sim.lineKey(size));
     const line = this._createLine(a, b, size, { path: p.path, length: p.km / Config.KM_PER_PX });
-    this._record("build_line", L(`${Config.LINE_NAMES[size]} bauen`, `Build ${Config.LINE_NAMES_EN[size]}`), before, { line });
+    // A line can bring parks onto the grid (builtCounts onGrid); classic
+    // games count parks as before, so nothing changes there.
+    const got = this.classicRules ? [] : this._checkBuildAchievements();
+    this._record("build_line", L(`${Config.LINE_NAMES[size]} bauen`, `Build ${Config.LINE_NAMES_EN[size]}`), before, { line, achieved: got });
     this.solve(0.0);
     p.lineId = line.id;
     return p;
@@ -2108,9 +2123,15 @@ export class Sim {
       }
     }
     // Agents' balance check, 2026-12-17: in Denmark a free link crossed the
-    // sea (a 6 GW middle line over 17 px of water, where only HVDC may go).
-    // A free link over too much water is no partner (Rules.lineNeedsBig).
-    const dry = this.classicRules ? out : out.filter((id) => !Rules.lineNeedsBig(this, [p, this.nodes.get(id)!.pos], LineSize.MEDIUM));
+    // sea between islands (a 6 GW middle line over 17 px of water, where only
+    // HVDC may go). Only land-to-land links are checked: parks and Speicher
+    // out at sea still join each other for free (Henrik: "these do not
+    // connect to each other any more").
+    const island = (id: number): boolean => {
+      const q = this.nodes.get(id)!.pos;
+      return Geo.isLand(p) && Geo.isLand(q) && Rules.lineNeedsBig(this, [p, q], LineSize.MEDIUM);
+    };
+    const dry = this.classicRules ? out : out.filter((id) => !island(id));
     return this.classicRules || kind === K.HUB || consumer || plant ? dry : this._skipDetours(p, dry);
   }
 
@@ -2240,8 +2261,21 @@ export class Sim {
     this.events.push({ text: L(`${n.name} abgeschaltet: Strukturhilfe erhalten`, `${placeName(n.name)} shut down: transition aid received`), pos: n.pos });
     this.coalShutdowns += 1;
     this._unlock("coal_off");
-    if (this.coalShutdowns >= 2) this._unlock("coal_off_2");
-    if (this.oldCoalLeft() === 0) this._unlock("coal_off_all");
+    if (this.classicRules) {
+      if (this.coalShutdowns >= 2) this._unlock("coal_off_2");
+      if (this.oldCoalLeft() === 0) this._unlock("coal_off_all");
+    } else {
+      // Henrik, 2026-12-17: most maps have only two old plants, so "two" and
+      // "all" came at once. Silver: all of them; gold: all by a deadline.
+      const deadline = Rules.coalGoldDay(this);
+      if (this.oldCoalLeft() === 0) {
+        this._unlock("coal_off_2");
+        if (this.day() <= deadline) this._unlock("coal_off_all");
+      } else if (this.coalShutdowns === 1 && this.day() <= deadline) {
+        // Say the deadline when it matters: right after the first shutdown.
+        this.events.push({ text: L(`Kohleausstieg Gold: alle alten Kohlekraftwerke bis Ende Tag ${deadline} abschalten`, `Coal Phase-out gold: shut down all old coal plants by the end of day ${deadline}`), pos: null });
+      }
+    }
     this.solve(0.0);
     return true;
   }
@@ -2331,6 +2365,7 @@ export class Sim {
     for (const key in e.tokens) this.inventory[key] = get(this.inventory, key) - e.tokens[key];
     switch (e.type) {
       case "build_line":
+        this._revokeAchievements(e.achieved ?? []);
         this.lines.delete(e.line!.id);
         break;
       case "remove_line":

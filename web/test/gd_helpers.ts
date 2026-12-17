@@ -42,3 +42,15 @@ export function add(s: Sim, kind: number, x: number, demand = 0.0, factor = 1.0)
   n.siteFactor = factor;
   return n;
 }
+
+/** Test fixture (2026-12-17: badges count only parks on the grid): a built
+ * Umspannwerk 30 px north of p, wired straight to the nearest town, so a park
+ * placed at p links to it for free and is on the grid from the start. */
+export function gridHere(s: Sim, p: Vec2): void {
+  const hub = s._newNode(K.HUB, p.add(new Vec2(0, -30)), "Umspannwerk");
+  hub.built = true;
+  let towns = [...s.nodes.values()].filter((n) => n.isConsumer());
+  if (towns.length === 0) towns = [s._newNode(K.INDUSTRY, hub.pos.add(new Vec2(0, 60)), "Werk")]; // emptySim
+  const town = towns.reduce((a, b) => (a.pos.distanceTo(hub.pos) <= b.pos.distanceTo(hub.pos) ? a : b));
+  s._createLine(hub.id, town.id, BIG, { path: [hub.pos, town.pos], length: hub.pos.distanceTo(town.pos) });
+}
