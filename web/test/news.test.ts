@@ -82,9 +82,10 @@ describe("the big release of 2026-12-16", () => {
     const st = new FakeStorage();
     st.setItem(HIGHSCORE_KEY, "[]");
     st.setItem(NEWS_KEY, "2026-12-15");
-    expect(unseenNews(st).map((e) => e.id)).toEqual(["2026-12-16c"]);
+    // Later updates come on top of it (2026-12-17); the covered ones never show.
+    expect(unseenNews(st).map((e) => e.id)).toEqual(["2026-12-17", "2026-12-16c"]);
     // Every item of the covered entries is in the big one (the drag hint only once).
-    const big = NEWS[0];
+    const big = NEWS.find((e) => e.id === "2026-12-16c")!;
     expect(big.headline).toBeTruthy();
     const titles = new Set(big.items.map((i) => i.title));
     for (const id of big.covers ?? []) {
@@ -100,17 +101,17 @@ describe("the big release of 2026-12-16", () => {
     const st = new FakeStorage();
     st.setItem(HIGHSCORE_KEY, "[]");
     st.setItem(NEWS_KEY, "2026-12-16b");
-    expect(unseenNews(st).map((e) => e.id)).toEqual(["2026-12-16c"]);
+    expect(unseenNews(st).map((e) => e.id)).toEqual(["2026-12-17", "2026-12-16c"]);
   });
 
   it("every line exists in English too", async () => {
     const { vi } = await import("vitest");
-    const de = NEWS[0];
+    const de = NEWS.find((e) => e.id === "2026-12-16c")!;
     vi.resetModules();
     const i18n = await import("../src/i18n");
     i18n.setLangForTest("en");
     try {
-      const en = (await import("../src/game/news")).NEWS[0];
+      const en = (await import("../src/game/news")).NEWS.find((e) => e.id === "2026-12-16c")!;
       expect(en.items).toHaveLength(de.items.length);
       expect(en.headline).toBe("Big update");
       expect(en.date).toBe("December 16, 2026");

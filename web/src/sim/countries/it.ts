@@ -88,14 +88,22 @@ export const IT: Country = {
     { name: "Sila", ellipse: [16.5, 39.3, 0.22, 0.22] },
     { name: "Ätna", ellipse: [15.0, 37.75, 0.15, 0.1] },
   ],
+  // Play-test 4: no city sits inside a zone (test/it_layout.test.ts), so a
+  // city, a wind area and a solar area do not pile up in one spot.
   zones: [
     { name: "Daunia", kind: Kind.WIND, lon: 15.35, lat: 41.4, radius: 40.0, factor: 1.5 },
-    { name: "Westsizilien", kind: Kind.WIND, lon: 12.85, lat: 37.8, radius: 40.0, factor: 1.45 },
+    // Off Trapani and Marsala (where Italy's first floating wind farms are
+    // planned), clear of Palermo. Italy's only sea zone: wind and storage at sea.
+    { name: "Westsizilien offshore", kind: Kind.WIND, lon: 11.9, lat: 37.75, radius: 36.0, factor: 1.5, offshore: true },
     { name: "Sardinien Nord", kind: Kind.WIND, lon: 8.9, lat: 40.65, radius: 30.0, factor: 1.3 },
-    { name: "Apulien", kind: Kind.SOLAR, lon: 16.2, lat: 41.3, radius: 42.0, factor: 1.6 },
-    { name: "Salento", kind: Kind.SOLAR, lon: 18.0, lat: 40.3, radius: 30.0, factor: 1.6 },
-    { name: "Sizilien", kind: Kind.SOLAR, lon: 14.2, lat: 37.45, radius: 55.0, factor: 1.65 },
-    { name: "Sardinien Süd", kind: Kind.SOLAR, lon: 8.9, lat: 39.6, radius: 32.0, factor: 1.4 },
+    // The Tavoliere north of Foggia, clear of Bari.
+    { name: "Apulien", kind: Kind.SOLAR, lon: 15.5, lat: 41.7, radius: 42.0, factor: 1.6 },
+    // Down the heel towards Lecce, clear of Tarent.
+    { name: "Salento", kind: Kind.SOLAR, lon: 18.25, lat: 40.1, radius: 30.0, factor: 1.6 },
+    // Inland Sicily (Caltanissetta to Licata), between Palermo and Catania.
+    { name: "Sizilien", kind: Kind.SOLAR, lon: 13.9, lat: 37.27, radius: 38.0, factor: 1.65 },
+    // The Campidano towards Oristano, clear of Cagliari.
+    { name: "Sardinien Süd", kind: Kind.SOLAR, lon: 8.8, lat: 39.97, radius: 28.0, factor: 1.4 },
   ],
   /* Places. tier 0 = start, higher tiers appear later. demand in GW.
    * Coal and demand in the north and around Rom; the south comes later.
@@ -147,7 +155,7 @@ addPlaceNames({
   "Abruzzen": "Abruzzo",
   "Lukanischer Apennin": "Lucanian Apennines",
   "Ätna": "Etna",
-  "Westsizilien": "West Sicily",
+  "Westsizilien offshore": "West Sicily offshore",
   "Sardinien Nord": "North Sardinia",
   "Apulien": "Apulia",
   "Sizilien": "Sicily",

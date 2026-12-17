@@ -1357,7 +1357,8 @@ export class Sim {
     this.supplyChoices = [];
     this.state = "running";
     const price = u.catchText === undefined ? "" : ` · ${L("Haken", "Catch")}: ${u.catchText}`;
-    this.events.push({ text: L(`${sup.title} und ${u.title}${price}`, `${sup.title} and ${u.title}${price}`), pos: null });
+    const uTitle = Rules.upgradeTitle(u.id, u.title);
+    this.events.push({ text: L(`${sup.title} und ${uTitle}${price}`, `${sup.title} and ${uTitle}${price}`), pos: null });
     this.solve(0.0);
   }
 

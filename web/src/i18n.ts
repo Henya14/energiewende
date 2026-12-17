@@ -83,12 +83,14 @@ export function switchLang(to: Lang, beforeReload?: () => void): void {
 const PLACE_EN: Readonly<Record<string, string>> = {};
 
 export function placeName(name: string): string {
+  // Border points are named "Import Frankreich" in the data (saves and tests
+  // find them by it). Since they also export, play-test 4 asked for
+  // "Import/Export" on the map and in the texts.
+  const m = /^Import (.+)$/.exec(name);
+  if (m !== null) return current === "en" ? `Import/export ${COUNTRY_EN[m[1]] ?? m[1]}` : `Import/Export ${m[1]}`;
   if (current !== "en") return name;
   const direct = PLACE_EN[name];
   if (direct !== undefined) return direct;
-  // "Import Frankreich" and the like: the word "Import" stays, the country changes.
-  const m = /^Import (.+)$/.exec(name);
-  if (m !== null) return `Import ${COUNTRY_EN[m[1]] ?? m[1]}`;
   return name;
 }
 

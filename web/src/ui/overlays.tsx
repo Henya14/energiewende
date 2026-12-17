@@ -12,7 +12,7 @@ import type { HighscoreEntry } from "../game/highscores";
 import { CREDITS } from "../game/credits";
 import { NEWS, type NewsEntry } from "../game/news";
 import * as FB from "../game/feedback";
-import { CARD_ICONS, ecoSummary, ecoSummaryColor, fitFontSize, upgradeHeads } from "../game/hud_text";
+import { CARD_ICONS, cardText, cardTitle, ecoSummary, ecoSummaryColor, fitFontSize, upgradeHeads } from "../game/hud_text";
 import { BadgeIcon, CardIcon } from "./card_icon";
 import { measureText } from "./measure";
 import { badgeFamilies } from "../game/achievements";
@@ -332,7 +332,7 @@ function UpgradeSheet({ game, finishedDay }: { game: GameApi; finishedDay: numbe
           <div class="section-head">{heads[section]}</div>
           <div class={items.length > 4 ? "ov-row picks many" : "ov-row picks"}>
             {items.map((it, i) => (
-              <Pick key={it.id} title={it.title} text={it.text} catchText={"catchText" in it ? it.catchText : undefined} icon={CARD_ICONS[it.id]} on={picked[section] === i} minHeight={section === 0 ? 96 : 132}
+              <Pick key={it.id} title={cardTitle(it.id, it.title)} text={cardText(it.id, it.text)} catchText={"catchText" in it ? it.catchText : undefined} icon={CARD_ICONS[it.id]} on={picked[section] === i} minHeight={section === 0 ? 96 : 132}
                 textWidth={cardTextWidth(w, items.length)}
                 onClick={() => setPicked(section === 0 ? [i, picked[1]] : [picked[0], i])} />
             ))}

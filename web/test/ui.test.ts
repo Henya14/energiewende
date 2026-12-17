@@ -127,6 +127,19 @@ describe("balance bar layout (balance_bar.gd geometry)", () => {
     expect(lay.legend[first].tone).toBe("soft");
   });
 
+  // Play-test 4: "Reserve and curtailed green power jump with the distribution in the bar".
+  it("reserve and curtailed stay put when the demand wedge moves", () => {
+    const a = layoutBalance(values({ wind: 2, coal: 3, demand: 5, coalReserve: 3, curtailed: 1 }), 700, measure);
+    const b = layoutBalance(values({ wind: 2, coal: 5, demand: 7, coalReserve: 3, curtailed: 1 }), 700, measure);
+    expect(b.dx).not.toBeCloseTo(a.dx, 0);
+    const soft = (l: typeof a) => l.legend.filter((e) => e.tone === "soft").map((e) => e.x);
+    expect(soft(a).length).toBe(2);
+    expect(soft(b)).toEqual(soft(a));
+    // Right-aligned with the bar's end.
+    const last = a.legend[a.legend.length - 1];
+    expect(last.x + last.w).toBeCloseTo(700, 6);
+  });
+
   it("an empty grid (before the first game) still lays out", () => {
     const lay = layoutBalance(values({}), 500, measure);
     expect(lay.dx).toBe(0);

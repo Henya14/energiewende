@@ -442,6 +442,19 @@ export class Game implements GameApi {
 
   // --- Time -------------------------------------------------------------------------
 
+  /** Whether game time runs this frame (not paused, no coal choice, no menu). */
+  private _advancing(sim: Sim): boolean {
+    return this.speed > 0 && sim.state === "running" && this.pendingCoal === -1 && !this._isMenuOpen();
+  }
+
+  /** How fast the power beads travel, as a factor of normal speed (play-test 4:
+   * "at higher speed the power does not flow faster, that confuses"). They
+   * stand still while game time stands still. */
+  get flowRate(): number {
+    const sim = this.sim;
+    return sim !== null && this._advancing(sim) ? Config.SPEEDS[this.speed] : 0.0;
+  }
+
   tick(dtSeconds: number): void {
     const dt = Math.max(0, dtSeconds);
     this._ageToasts(dt);
@@ -451,7 +464,7 @@ export class Game implements GameApi {
       this._changed();
       return;
     }
-    if (this.speed > 0 && sim.state === "running" && this.pendingCoal === -1 && !this._isMenuOpen()) {
+    if (this._advancing(sim)) {
       // A long frame (slow machine, or a tab in the background) must not turn
       // into hours of game time in one frame: the game just runs slower then.
       sim.advance(simHoursForFrame(dt, Config.SPEEDS[this.speed]));
@@ -1242,8 +1255,8 @@ export class Game implements GameApi {
       case K.ELECTROLYSER:
         // Roadmap r3: Wasserstoff aus Überschuss.
         body = L(
-          `Macht aus Ökostrom, der sonst abgeregelt würde, Wasserstoff. Nimmt erst, was Städte, Speicher und Export übrig lassen.\n\nNimmt gerade: ${f1(n.h2In)} von ${f1(Config.RATED[K.ELECTROLYSER])} GW\nWasserstoff im Land: ${formatFixed(sim.h2Stored, 0)} / ${formatFixed(Config.H2_CAP_GWH, 0)} GWh\n\nGaskraftwerke verbrennen ihn zuerst: ohne CO₂ und als Ökostrom. Aus 10 GWh Überschuss werden ${formatFixed(10 * Config.H2_EFFICIENCY, 0)} GWh.`,
-          `Turns green power that would be curtailed into hydrogen. Takes only what towns, storage and export leave over.\n\nTaking now: ${f1(n.h2In)} of ${f1(Config.RATED[K.ELECTROLYSER])} GW\nHydrogen in the country: ${formatFixed(sim.h2Stored, 0)} / ${formatFixed(Config.H2_CAP_GWH, 0)} GWh\n\nGas plants burn it first: CO₂-free and counted as green power. 10 GWh of surplus make ${formatFixed(10 * Config.H2_EFFICIENCY, 0)} GWh.`,
+          `Macht aus Ökostrom, der sonst abgeregelt würde, Wasserstoff. Nimmt erst, was Städte, Speicher und Export übrig lassen.\n\nNimmt gerade: ${f1(n.h2In)} von ${f1(Config.RATED[K.ELECTROLYSER])} GW\nWasserstoff im Land: ${formatFixed(sim.h2Stored, 0)} / ${formatFixed(Config.H2_CAP_GWH, 0)} GWh (ein Speicher für alle Elektrolyseure: mehr Elektrolyseure füllen ihn schneller, er wird nicht größer)\n\nGaskraftwerke verbrennen ihn zuerst: ohne CO₂ und als Ökostrom. Aus 10 GWh Überschuss werden ${formatFixed(10 * Config.H2_EFFICIENCY, 0)} GWh.`,
+          `Turns green power that would be curtailed into hydrogen. Takes only what towns, storage and export leave over.\n\nTaking now: ${f1(n.h2In)} of ${f1(Config.RATED[K.ELECTROLYSER])} GW\nHydrogen in the country: ${formatFixed(sim.h2Stored, 0)} / ${formatFixed(Config.H2_CAP_GWH, 0)} GWh (one store for all electrolysers: more of them fill it faster, it does not grow)\n\nGas plants burn it first: CO₂-free and counted as green power. 10 GWh of surplus make ${formatFixed(10 * Config.H2_EFFICIENCY, 0)} GWh.`,
         );
         if (n.h2In < 0.05 && sim.h2Stored >= Config.H2_CAP_GWH - 0.05) body += L("\nDer Speicher ist voll.", "\nThe store is full.");
         else if (n.h2In < 0.05) body += L("\nGerade kein Überschuss hier: neben Parks bauen oder mit einer Trasse anschließen.", "\nNo surplus here right now: build it next to farms or connect it with a line.");

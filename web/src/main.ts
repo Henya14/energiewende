@@ -17,6 +17,7 @@ import { Camera } from "./map/camera";
 import { parseArgs } from "./map/demo";
 import { MapView, canvasMeasure } from "./map/map_view";
 import { Scenery, createSceneryCanvas } from "./scenery/scenery";
+import * as Config from "./sim/config";
 import type { Sim } from "./sim/sim";
 import { App } from "./ui/app";
 import { setupCanvasInput, setupKeys } from "./ui/canvas_input";
@@ -207,6 +208,7 @@ async function main(): Promise<void> {
     sceneryTotal += sceneryMs;
     sceneryStats.avgMs = sceneryTotal / sceneryStats.count;
     sceneryStats.worst = Math.max(sceneryStats.worst, sceneryMs);
+    view.flowRate = demo ? Config.SPEEDS[game.speed] : game.flowRate;
     view.update(dt);
     ctx.setTransform(1, 0, 0, 1, 0, 0);
     ctx.clearRect(0, 0, canvas.width, canvas.height);

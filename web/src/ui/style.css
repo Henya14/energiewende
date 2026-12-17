@@ -595,12 +595,16 @@ h4 {
   font: inherit;
   font-size: 12px;
   font-weight: 700;
+  /* Play-test 4: "the Zeigen button sits inside the frame of the top panel".
+   * As tall as the title line it touched the frame line above; a fixed line
+   * height keeps it inside the title line, clear of the frame. */
+  line-height: 14px;
   color: var(--danger);
   background: transparent;
   border: 1px solid var(--danger);
   border-radius: 6px;
   cursor: pointer;
-  vertical-align: 1px;
+  vertical-align: 0;
 }
 .bb-show:hover {
   background: rgba(200, 60, 50, 0.08);

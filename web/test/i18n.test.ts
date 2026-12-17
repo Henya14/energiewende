@@ -24,9 +24,9 @@ describe("language", () => {
   it("English texts and place names only for display", () => {
     setLangForTest("en");
     expect(L("Weiterspielen", "Continue")).toBe("Continue");
-    expect(placeName("Import Frankreich")).toBe("Import France");
+    expect(placeName("Import Frankreich")).toBe("Import/export France");
     expect(placeName("Berlin")).toBe("Berlin");
     setLangForTest("de");
-    expect(placeName("Import Frankreich")).toBe("Import Frankreich");
+    expect(placeName("Import Frankreich")).toBe("Import/Export Frankreich");
   });
 });

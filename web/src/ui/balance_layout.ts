@@ -97,8 +97,12 @@ export function layoutBalance(v: BalanceValues, width: number, measure: Measure)
       unusedStarted = true;
       let rest = 0;
       for (let j = i; j < items.length; j++) rest += widths[j] + LEGEND_GAP;
-      // Under its zone if it fits there, else right after the others.
-      lx = clampG(Math.max(lx, dx + 6), lx, width - (rest - LEGEND_GAP));
+      // Play-test 4: "Reserve and curtailed green power jump with the
+      // distribution in the bar". They used to start right after the demand
+      // wedge, which moves with every change of demand. Now they end at the
+      // bar's right end (still under the unused zone, which reaches there), so
+      // only their own numbers move them; right after the others if the row is full.
+      lx = Math.max(lx, width - (rest - LEGEND_GAP));
     }
     const hatch = it.color === C_DANGER;
     placed.push({ x: lx, w: widths[i], text: legendText(it, level), color: it.color, tip: it.tip, hatch, tone: hatch ? "danger" : it.unused ? "soft" : "" });

@@ -170,3 +170,12 @@ export function startEvent(sim: RuleSim): string {
       return "";
   }
 }
+
+/** The title of an evening card in the active country. Play-test 4: "rewards
+ * depending on the country: in Austria no offshore can be built". The package
+ * stays (its wind farms work on land, and the balance per country counts on
+ * it); only its name fits a country without sea. */
+export function upgradeTitle(id: string, title: string): string {
+  if (id !== "deal_offshore" || Geo.zones().some((z) => z.offshore ?? false)) return title;
+  return L("Wind-Paket", "Wind package");
+}

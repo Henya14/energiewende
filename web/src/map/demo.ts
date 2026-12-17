@@ -114,7 +114,7 @@ export function runScenario(args: Args, view: MapView): Sim | null {
   const scenario = args.scenario ?? "play";
   if (scenario === "start" || scenario === "menu" || scenario === "credits") return null;
   const sim = new Sim();
-  sim.start(parseInt(args.mode ?? "0", 10) || 0, 5);
+  sim.start(parseInt(args.mode ?? "0", 10) || 0, 5, args.country ?? "de");
   view.sim = sim;
   selectTool(view, "select");
   if (scenario === "play" || scenario === "upgrade" || scenario === "build") demoBuild(sim);

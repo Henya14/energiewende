@@ -311,7 +311,7 @@ export class MapView implements LayoutState {
 
   update(delta: number): void {
     this.time += delta;
-    this._beadDt += delta;
+    this._beadDt += delta * this.flowRate;
     this.labels.layoutAge += delta;
     this._updateWeather(delta);
     this.labels.layoutFrames += 1;
@@ -719,6 +719,9 @@ export class MapView implements LayoutState {
   /** One smooth bead track per line (src/map/beads.ts explains why). */
   private _beadTracks = new Map<number, BeadTrack>();
   private _beadDt = 0.0;
+  /** Game speed factor for the beads (1 = normal, 2 = fast, 0 = paused); set
+   * by the frame loop from Game.flowRate. */
+  flowRate = 1.0;
 
   private _drawFlowBeads(c: Ctx, l: PowerLine, path: Vec2[]): void {
     const f = l.flow;
@@ -737,7 +740,14 @@ export class MapView implements LayoutState {
       this._beadTracks.set(l.id, track);
     }
     const beads = stepBeads(track, this._beadDt, load, dir, total, mix);
-    const r = l.size === LineSize.BIG ? 4.0 : 3.4;
+    // Play-test 4: "whether a line is full no longer shows, the bright light
+    // of the power outshines the red". On a full line (the ones with a red rim,
+    // _drawFullRims) the beads get smaller and see-through and lose their comet
+    // tails, so the red rim and the red cable stay readable under them.
+    const full = !l.auto && l.loadRatio() >= FULL_LOAD;
+    const r = (l.size === LineSize.BIG ? 4.0 : 3.4) * (full ? 0.75 : 1.0);
+    const alphaBefore = c.globalAlpha;
+    if (full) c.globalAlpha = alphaBefore * 0.5;
     const half = (BEAD_R + BEAD_PAD) * (r / BEAD_R);
     const sprites = [this._beadSprites.get(Config.C_GREEN)!, this._beadSprites.get(Config.C_STORAGE)!, this._beadSprites.get(Config.C_COAL)!];
     const trail = [C_GLOW_GREEN, C_GLOW_BLUE, C_GLOW_EMBER];
@@ -758,7 +768,7 @@ export class MapView implements LayoutState {
       const [x, y] = at(b.d);
       // Play-test 4 "Energy Vibe" for every bead: a short comet tail and a
       // little pulse. Coal power glows as an orange ember, not green.
-      {
+      if (!full) {
         for (let k = 1; k <= 5; k++) {
           const back = b.d - k * r * 0.85;
           if (back < 0) break;
@@ -770,6 +780,7 @@ export class MapView implements LayoutState {
       const h = half * pulse;
       c.drawImage(sprites[b.color], x - h, y - h, h * 2, h * 2);
     }
+    c.globalAlpha = alphaBefore;
   }
 
   /** The bead pictures, one per colour, at the current resolution (Godot's

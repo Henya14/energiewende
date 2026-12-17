@@ -5,6 +5,7 @@ import * as Config from "../sim/config";
 import { formatFixed, roundi } from "../sim/gdmath";
 import type { Tool } from "./api";
 import * as Geo from "../sim/geo";
+import { upgradeTitle } from "../sim/rules";
 import { L } from "../i18n";
 
 export interface ToolDef {
@@ -162,18 +163,21 @@ export function toolHelp(tool: string): ToolHelp {
       return {
         title: L("Große Trasse (HGÜ)", "Big line (HVDC)"),
         text: L(
-          "Viel Kapazität und halber Verlust: gut für den langen Weg von Nord nach Süd.\n\nAuf eine kleine Trasse klicken: zur großen aufwerten. Die kleine kommt zurück in den Vorrat.",
-          "High capacity and half the loss: good for the long way from north to south.\n\nClick a small line to upgrade it to a big one. The small one goes back to your stock.",
+          "Viel Kapazität und halber Verlust: gut für lange Wege von den Kraftwerken zu den Städten.\n\nAuf eine kleine Trasse klicken: zur großen aufwerten. Die kleine kommt zurück in den Vorrat.",
+          "High capacity and half the loss: good for long ways from the plants to the cities.\n\nClick a small line to upgrade it to a big one. The small one goes back to your stock.",
         ),
       };
     case "wind":
-      return {
-        title: L("Windpark", "Wind farm"),
-        text: L(
-          "Auf die Karte klicken. Türkise Zonen: viel Wind, je 4 Plätze. Parks nah beieinander verbinden sich selbst. Auf See nur in den Offshore-Zonen.",
-          "Click the map. Turquoise zones: lots of wind, 4 spots each. Farms close together connect by themselves. At sea only in the offshore zones.",
-        ),
-      };
+    {
+      // Play-test 4: "the wind explanation only refers to Germany": the sea
+      // sentence only where the country has offshore zones (not in Austria).
+      let text = L(
+        "Auf die Karte klicken. Türkise Zonen: viel Wind, je 4 Plätze. Parks nah beieinander verbinden sich selbst.",
+        "Click the map. Turquoise zones: lots of wind, 4 spots each. Farms close together connect by themselves.",
+      );
+      if (hasSea()) text += L(" Auf See nur in den Offshore-Zonen.", " At sea only in the offshore zones.");
+      return { title: L("Windpark", "Wind farm"), text };
+    }
     case "solar":
       return {
         title: L("Solarpark", "Solar farm"),
@@ -186,7 +190,7 @@ export function toolHelp(tool: string): ToolHelp {
     {
       // Only what this country allows: offshore zones, or the Pumpspeicher rule (Österreich).
       let text = L("Lädt mit Ökostrom, der sonst abgeregelt würde, und hilft abends und nachts.", "Charges with green power that would otherwise be curtailed, and helps in the evening and at night.");
-      if (Geo.zones().some((z) => z.offshore ?? false)) text += L(" Geht auch auf See in den Offshore-Zonen, direkt neben den Windparks.", " Also works at sea in the offshore zones, right next to the wind farms.");
+      if (hasSea()) text += L(" Geht auch auf See in den Offshore-Zonen, direkt neben den Windparks.", " Also works at sea in the offshore zones, right next to the wind farms.");
       if (Geo.country().rule === "pumped") text += L(" Im Gebirge wird er zum Pumpspeicher und fasst dreimal so viel.", " In the mountains it becomes pumped storage and holds three times as much.");
       return { title: L("Speicher", "Storage"), text };
     }
@@ -234,8 +238,8 @@ export function toolHelp(tool: string): ToolHelp {
       return {
         title: L("Elektrolyseur", "Electrolyser"),
         text: L(
-          `Auf die Karte klicken, am besten neben Wind- oder Solarparks. Nimmt bis ${gw} GW Ökostrom, der sonst abgeregelt würde, und macht daraus Wasserstoff (${eff} % kommen zurück).\n\nGaskraftwerke verbrennen den Wasserstoff zuerst: ohne CO₂ und als Ökostrom. Der Speicher fasst ${cap} GWh für das ganze Land.`,
-          `Click the map, best next to wind or solar farms. Takes up to ${gw} GW of green power that would be curtailed and turns it into hydrogen (${eff} % comes back).\n\nGas plants burn the hydrogen first: CO₂-free and counted as green power. The store holds ${cap} GWh for the whole country.`,
+          `Auf die Karte klicken, am besten neben Wind- oder Solarparks. Nimmt bis ${gw} GW Ökostrom, der sonst abgeregelt würde, und macht daraus Wasserstoff (${eff} % kommen zurück).\n\nGaskraftwerke verbrennen den Wasserstoff zuerst: ohne CO₂ und als Ökostrom. Ein gemeinsamer Speicher für das ganze Land fasst ${cap} GWh: jeder weitere Elektrolyseur füllt ihn schneller, macht ihn aber nicht größer.`,
+          `Click the map, best next to wind or solar farms. Takes up to ${gw} GW of green power that would be curtailed and turns it into hydrogen (${eff} % comes back).\n\nGas plants burn the hydrogen first: CO₂-free and counted as green power. One shared store for the whole country holds ${cap} GWh: each extra electrolyser fills it faster but does not make it bigger.`,
         ),
       };
     }
@@ -285,4 +289,40 @@ export function wrap(text: string, width: number): string {
 /** String.length() in Godot counts characters, not UTF-16 units. */
 function chars(s: string): number {
   return [...s].length;
+}
+
+/** The country has offshore zones (Austria has none). */
+function hasSea(): boolean {
+  return Geo.zones().some((z) => z.offshore ?? false);
+}
+
+/** Where wind is strong in the active country, from its climate and its sea
+ * zones: "Stark im Norden und auf See." in Germany, "Stark im Süden und auf
+ * See." in Italy, "Stark im Norden." in Austria. */
+export function windWhere(): string {
+  const c = Geo.country().climate;
+  const north = c.windNorth >= c.windSouth + 0.15;
+  const south = c.windSouth >= c.windNorth + 0.15;
+  if (hasSea()) {
+    if (north) return L("Stark im Norden und auf See.", "Strong in the north and at sea.");
+    if (south) return L("Stark im Süden und auf See.", "Strong in the south and at sea.");
+    return L("Am stärksten auf See.", "Strongest at sea.");
+  }
+  if (north) return L("Stark im Norden.", "Strong in the north.");
+  if (south) return L("Stark im Süden.", "Strong in the south.");
+  return L("Stark in den türkisen Zonen.", "Strong in the turquoise zones.");
+}
+
+/** The title of an evening card for the active country. Play-test 4: "rewards
+ * depending on the country: in Austria no offshore can be built". The package
+ * stays (its wind farms work on land; the balance per country counts on it),
+ * only the name fits a country without sea. */
+export function cardTitle(id: string, title: string): string {
+  return upgradeTitle(id, title);
+}
+
+/** The text of an evening card for the active country. Play-test 4: the wind
+ * cards said "strong in the north and at sea" in every country. */
+export function cardText(id: string, text: string): string {
+  return id === "wind" || id === "s_wind" ? windWhere() : text;
 }

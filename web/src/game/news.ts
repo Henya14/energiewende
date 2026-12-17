@@ -34,6 +34,18 @@ export interface NewsEntry {
 /** Newest first. Add a new entry on top for the next update. */
 export const NEWS: readonly NewsEntry[] = [
   {
+    // Play-test 4 (evening of 16 Dec): the fixes that needed no design decision.
+    id: "2026-12-17",
+    date: L("17. Dezember 2026", "December 17, 2026"),
+    items: [
+      { title: L("Volle Trassen sieht man wieder", "Full lines show again"), text: L("Auf einer vollen Trasse werden die Strom-Kugeln kleiner und durchsichtig, das Rot bleibt gut sichtbar.", "On a full line the power beads get smaller and see-through, so the red stays easy to see.") },
+      { title: L("Strom fließt mit dem Tempo", "Power flows with the speed"), text: L("Bei 2× fließen die Kugeln doppelt so schnell, bei Pause stehen sie still.", "At 2× the beads flow twice as fast, at pause they stand still.") },
+      { title: L("Italien aufgeräumt", "Italy tidied up"), text: L("Palermo, Bari, Tarent, Catania und Cagliari liegen nicht mehr mitten in Wind- und Solarzonen. Neu: eine Offshore-Zone vor Trapani für Windparks und Speicher auf See.", "Palermo, Bari, Taranto, Catania and Cagliari no longer sit inside wind and solar zones. New: an offshore zone off Trapani for wind farms and storage at sea.") },
+      { title: L("Grenzpunkte heißen Import/Export", "Border points say import/export"), text: L("Sie liefern bei Mangel und nehmen Überschuss ab.", "They deliver when power is short and take surplus.") },
+      { title: L("Kleinigkeiten", "Small fixes"), text: L("Die Legende „Reserve“ und „abgeregelt“ springt nicht mehr, der Knopf „Zeigen“ sitzt sauber im Rahmen, Windtexte passen zum Land, in Österreich heißt das Offshore-Paket Wind-Paket, und der Elektrolyseur erklärt den gemeinsamen Wasserstoff-Speicher.", "The “Reserve” and “curtailed” legend no longer jumps, the “Show” button sits cleanly in its frame, wind texts fit the country, in Austria the offshore package is a wind package, and the electrolyser explains the shared hydrogen store.") },
+    ],
+  },
+  {
     // Henrik, 2026-12-16: one big release note with everything from today,
     // German and English, scrollable when it is long. It covers the two
     // earlier entries of today, so a player who missed them sees each change
