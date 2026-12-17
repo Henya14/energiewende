@@ -220,6 +220,11 @@ export interface GameApi {
   dailyBest?(date: string): DailyEntry[];
   /** Kampagne mit Sternen: stars per country, the next country, the start bonus (game/campaign.ts). */
   campaign?(): CampaignState;
+  /** Play statistics (telemetry.ts): "ask" until the player answered. */
+  statsConsent?(): "yes" | "no" | "ask";
+  setStatsConsent?(yes: boolean): void;
+  /** The tab hides or closes: waiting statistics go out by beacon. */
+  leave?(): void;
   /** Closes the BroadcastChannel and drops the subscribers (page unload, tests). */
   dispose?(): void;
 }
@@ -236,6 +241,10 @@ export interface GameDeps {
   random: () => number;
   /** Milliseconds clock for the save ownership between tabs (default Date.now). */
   now?: () => number;
+  /** navigator.sendBeacon for the play statistics on leaving, or null. */
+  beacon?: ((url: string, body: Blob) => boolean) | null;
+  /** Touch screen or not, for the play statistics. */
+  device?: "phone" | "desktop";
 }
 
 // src/game/game.ts exports: class Game implements GameApi,

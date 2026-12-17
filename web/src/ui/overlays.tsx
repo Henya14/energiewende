@@ -12,6 +12,7 @@ import type { HighscoreEntry } from "../game/highscores";
 import { CREDITS } from "../game/credits";
 import { NEWS, type NewsEntry } from "../game/news";
 import * as FB from "../game/feedback";
+import * as Stats from "../game/telemetry";
 import { CARD_ICONS, cardText, cardTitle, ecoSummary, ecoSummaryColor, fitFontSize, upgradeHeads } from "../game/hud_text";
 import { BadgeIcon, CardIcon } from "./card_icon";
 import { measureText } from "./measure";
@@ -103,6 +104,32 @@ function LangButton({ game }: { game: GameApi }) {
   );
 }
 
+/** Play statistics on/off (telemetry.ts); hidden where the game has none. */
+function StatsButton({ game }: { game: GameApi }) {
+  if (game.statsConsent === undefined || game.setStatsConsent === undefined) return null;
+  const on = game.statsConsent() === "yes";
+  return (
+    <button class="btn big" data-tip={Stats.TOGGLE_TIP} onClick={() => game.setStatsConsent!(!on)}>
+      {on ? Stats.TOGGLE_ON : Stats.TOGGLE_OFF}
+    </button>
+  );
+}
+
+/** The one-time question on the start screen, until the player answered. */
+function StatsAsk({ game }: { game: GameApi }) {
+  if (game.statsConsent?.() !== "ask" || game.setStatsConsent === undefined) return null;
+  return (
+    <div class="stats-ask" role="group" aria-label={Stats.ASK_TITLE}>
+      <strong>{Stats.ASK_TITLE}</strong>
+      <p>{Stats.ASK_TEXT}</p>
+      <div class="stats-ask-row">
+        <button class="btn" onClick={() => game.setStatsConsent!(true)}>{Stats.ASK_YES}</button>
+        <button class="btn" onClick={() => game.setStatsConsent!(false)}>{Stats.ASK_NO}</button>
+      </div>
+    </div>
+  );
+}
+
 function SoundButton({ game }: { game: GameApi }) {
   return (
     <button class="btn big" onClick={() => game.setSound(!game.settings.sound)}>
@@ -130,6 +157,7 @@ function StartSheet({ game, o, phone }: { game: GameApi; o: Extract<Overlay, { k
           "lines have limited capacity, coal eats into the CO₂ budget. Every country has its own rule.\n\n" +
           "Pick a country:",
       )}>
+      <StatsAsk game={game} />
       {o.canContinue && <Pick title={L("Weiterspielen", "Continue")} text={o.saveText} onClick={() => game.continueGame()} minHeight={62} />}
       <DailyBlock game={game} />
       <div class="country-grid">
@@ -186,6 +214,7 @@ function StartSheet({ game, o, phone }: { game: GameApi; o: Extract<Overlay, { k
         </button>
         <SoundButton game={game} />
         <LangButton game={game} />
+        <StatsButton game={game} />
       </div>
       {!game.ownsSave && <p class="ov-small danger">{L("Das Spiel ist in einem anderen Tab offen: dieser Tab speichert nicht.", "The game is open in another tab: this tab doesn't save.")}</p>}
     </Sheet>
@@ -309,6 +338,9 @@ function MenuSheet({ game, phone, fullscreen }: { game: GameApi; phone: boolean;
           <LangButton game={game} />
         </div>
       )}
+      <div class="ov-row">
+        <StatsButton game={game} />
+      </div>
       {!game.ownsSave && <p class="ov-small danger">{L("Das Spiel ist in einem anderen Tab offen: dieser Tab speichert nicht.", "The game is open in another tab: this tab doesn't save.")}</p>}
       {storageBlocked(game) && <p class="ov-small danger">{L("Hinweis: Der Browser erlaubt hier kein dauerhaftes Speichern (privates Fenster?).", "Note: this browser won't save anything permanently here (private window?).")}</p>}
     </Sheet>

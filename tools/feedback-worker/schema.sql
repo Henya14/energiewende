@@ -17,3 +17,32 @@ CREATE TABLE IF NOT EXISTS feedback (
   source TEXT NOT NULL DEFAULT 'energiewende'
 );
 CREATE INDEX IF NOT EXISTS feedback_sender_time ON feedback (sender, created_at);
+
+-- Play statistics (2026-12-17), only from players who said yes in the game.
+-- Pseudonymous: `player` is a random id the browser made after the yes (no
+-- name, no IP); a "no" later deletes it in the browser. Read with:
+--   SELECT created_at, player, city, kind, data FROM plays ORDER BY created_at DESC LIMIT 100;
+-- An existing database gets this table with migrations/0002_plays.sql.
+CREATE TABLE IF NOT EXISTS plays (
+  -- Chosen by the game, one per event: a retry sends the same id and is ignored.
+  id TEXT PRIMARY KEY,
+  created_at TEXT NOT NULL,
+  -- When it happened in the game (the browser's clock), ISO text.
+  client_at TEXT NOT NULL,
+  player TEXT NOT NULL,
+  -- One game from start to end (a loaded save goes on in a new session).
+  session TEXT NOT NULL,
+  kind TEXT NOT NULL CHECK (kind IN ('start', 'day', 'pick', 'end', 'beat')),
+  -- Small JSON object with the game facts of the event.
+  data TEXT NOT NULL,
+  -- Where: what Cloudflare reads from the connection, never the IP itself.
+  geo_country TEXT,
+  city TEXT,
+  device TEXT,
+  lang TEXT,
+  version TEXT,
+  -- SHA-256 of the IP with the secret salt: only for the spam limit.
+  sender TEXT NOT NULL
+);
+CREATE INDEX IF NOT EXISTS plays_player_time ON plays (player, created_at);
+CREATE INDEX IF NOT EXISTS plays_sender_time ON plays (sender, created_at);

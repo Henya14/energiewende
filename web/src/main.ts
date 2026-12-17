@@ -193,10 +193,16 @@ async function main(): Promise<void> {
   if (!demo) {
     // A closing or hidden tab gets no later chance to write the save.
     document.addEventListener("visibilitychange", () => {
-      if (document.visibilityState === "hidden") game.saveNow();
+      if (document.visibilityState === "hidden") {
+        game.saveNow();
+        game.leave(); // play statistics: what waits goes out now
+      }
     });
   }
-  window.addEventListener("pagehide", () => game.dispose());
+  window.addEventListener("pagehide", () => {
+    if (!demo) game.leave();
+    game.dispose();
+  });
 
   const endless = "endless" in args;
   let last = performance.now();

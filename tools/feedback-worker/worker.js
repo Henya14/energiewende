@@ -1,8 +1,9 @@
 // Takes feedback from the game and stores it in D1. Nothing else.
 // POST JSON { id, category, text, day, mode, version, source } -> 200 { ok: true }
 // `source` says which game sent it; Energiewende sends none and gets "energiewende".
+// POST /events: play statistics of players who said yes (see storeEvents).
 
-import { LIMIT, WINDOW_SECONDS, check } from "./rules.js";
+import { EVENT_LIMIT, LIMIT, WINDOW_SECONDS, check, checkEvents } from "./rules.js";
 
 // The default export is the only export: `wrangler dev` refuses a worker
 // module that also exports plain values (LIMIT, check, ...), so the rules
@@ -23,10 +24,13 @@ export default {
 
     let data;
     try {
-      data = await request.json();
+      // Text, not request.json(): the game sends events as text/plain, so the
+      // browser needs no preflight and navigator.sendBeacon works on leaving.
+      data = JSON.parse(await request.text());
     } catch {
       return reply(400, { error: "Kein gültiges JSON" });
     }
+    if (new URL(request.url).pathname === "/events") return storeEvents(request, env, data, reply);
     const problem = check(data);
     if (problem) return reply(400, { error: problem });
 
@@ -55,4 +59,40 @@ export default {
 async function sha256(s) {
   const buf = await crypto.subtle.digest("SHA-256", new TextEncoder().encode(s));
   return [...new Uint8Array(buf)].map((b) => b.toString(16).padStart(2, "0")).join("");
+}
+
+/** Play statistics: one batch of events, stored all or nothing (D1 batch is
+ * one transaction). Each row carries what Cloudflare knows about the
+ * connection (country, city), never the IP.
+ *
+ * Failure paths & concurrency:
+ * - A retry (timeout, the beacon on leaving after a normal send) sends the
+ *   same event ids: INSERT OR IGNORE stores each event once.
+ * - The spam limit is counted inside each INSERT, so parallel batches from
+ *   one sender cannot slip past a separate check; a refused event uses up
+ *   nothing. If the limit stops part of a batch, the rest is simply lost:
+ *   statistics, not data anyone needs back.
+ * - A failed batch writes nothing; the game keeps the events and tries again. */
+async function storeEvents(request, env, data, reply) {
+  const problem = checkEvents(data);
+  if (problem) return reply(400, { error: problem });
+  const sender = await sha256(env.SALT + (request.headers.get("CF-Connecting-IP") || "unknown"));
+  const now = new Date();
+  const since = new Date(now.getTime() - WINDOW_SECONDS * 1000).toISOString();
+  const cf = request.cf || {};
+  const geo = typeof cf.country === "string" ? cf.country.slice(0, 2) : null;
+  const city = typeof cf.city === "string" ? cf.city.slice(0, 80) : null;
+  const sql = `INSERT OR IGNORE INTO plays (id, created_at, client_at, player, session, kind, data, geo_country, city, device, lang, version, sender)
+    SELECT ?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11, ?12, ?13
+    WHERE (SELECT COUNT(*) FROM plays WHERE sender = ?13 AND created_at > ?14) < ?15`;
+  const statements = data.events.map((e) =>
+    env.DB.prepare(sql).bind(e.id, now.toISOString(), new Date(e.at).toISOString(), data.player, data.session, e.kind, JSON.stringify(e.data), geo, city, data.device ?? null, data.lang ?? null, data.version ?? null, sender, since, EVENT_LIMIT),
+  );
+  const results = await env.DB.batch(statements);
+  const stored = results.reduce((n, r) => n + (r.meta.changes ?? 0), 0);
+  if (stored > 0) return reply(200, { ok: true, stored });
+  // Nothing new: all known already (a retry, fine) or the limit is reached.
+  const known = await env.DB.prepare("SELECT COUNT(*) AS n FROM plays WHERE id IN (" + data.events.map(() => "?").join(",") + ")").bind(...data.events.map((e) => e.id)).first();
+  if (known && known.n === data.events.length) return reply(200, { ok: true, stored: 0, duplicate: true });
+  return reply(429, { error: "Zu viele Ereignisse, bitte kurz warten" });
 }

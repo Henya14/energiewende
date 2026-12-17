@@ -254,6 +254,9 @@ export class Sim {
   eveningRewards: string[] = [];
   /** Old coal plants shut down this game (coal_off_2). */
   coalShutdowns = 0;
+  /** Play statistics (game/telemetry.ts): told of every player action, e.g.
+   * "place:wind", "build_line:line_big", "gas_on". Not saved (save.ts SKIP). */
+  onAction: ((what: string) => void) | null = null;
   /** France (Sven, 2026-12-17): AKWs shut down for the Atomausstieg badge. */
   nuclearShutdowns = 0;
   /** Only the three original achievements (Godot rules): the golden traces use it. */
@@ -1021,6 +1024,7 @@ export class Sim {
     const n = this.nodes.get(id);
     if (this.classicRules || n === undefined || n.kind !== K.GAS) return { ok: false, reason: L("Nur Gaskraftwerke", "Gas plants only") };
     n.gasOn = !n.gasOn;
+    this.onAction?.(n.gasOn ? "gas_on" : "gas_standby");
     this.solve(0.0);
     return {
       ok: true,
@@ -1033,7 +1037,9 @@ export class Sim {
 
   /** Lastabwurf on an industry (new rules, blackout.ts). */
   shedLoad(id: number): Blackout.ShedResult {
-    return Blackout.shedLoad(this, id);
+    const r = Blackout.shedLoad(this, id);
+    if (r.ok) this.onAction?.("shed");
+    return r;
   }
 
   _lose(reason: string): void {
@@ -2376,6 +2382,7 @@ export class Sim {
     }
     this.events.push({ text: L(`${n.name} abgeschaltet: Strukturhilfe erhalten`, `${placeName(n.name)} shut down: transition aid received`), pos: n.pos });
     const atom = n.kind === K.NUCLEAR;
+    this.onAction?.(atom ? "shutdown:nuclear" : "shutdown:coal");
     if (atom) this.nuclearShutdowns += 1;
     else this.coalShutdowns += 1;
     this._unlock("coal_off");
@@ -2462,6 +2469,8 @@ export class Sim {
       if (d !== 0) tokens[key] = d;
     }
     const entry: JournalEntry = { type, label, at: this.hourTotal, tokens, ...data };
+    const what = data.node !== undefined ? Sim.BUILD_KEYS[data.node.kind] : data.line !== undefined ? Sim.lineKey(data.line.size) : undefined;
+    this.onAction?.(what !== undefined ? `${type}:${what}` : type);
     this.journal.push(entry);
     if (this.journal.length > Config.UNDO_MAX) this.journal.shift();
   }
@@ -2485,6 +2494,7 @@ export class Sim {
     const reason = this._undoBlocker(e);
     if (reason !== "") return { ok: false, reason };
     // All checks passed: from here on nothing can fail half-way.
+    this.onAction?.("undo");
     for (const key in e.tokens) this.inventory[key] = get(this.inventory, key) - e.tokens[key];
     switch (e.type) {
       case "build_line":

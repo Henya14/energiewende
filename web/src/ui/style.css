@@ -2530,4 +2530,23 @@ h4 {
 }
 .portrait .shared-buttons .btn {
   flex: 1;
+/* Play statistics: the one-time question on the start screen. */
+.stats-ask {
+  width: 100%;
+  margin-bottom: 10px;
+  text-align: left;
+  color: var(--ink);
+  background: var(--card-in);
+  border: 2px solid var(--amber);
+  border-radius: 12px;
+  padding: 10px 14px;
+}
+.stats-ask p {
+  margin: 4px 0 8px;
+  font-size: 0.9em;
+  line-height: 1.35;
+}
+.stats-ask-row {
+  display: flex;
+  gap: 8px;
 }

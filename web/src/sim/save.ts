@@ -23,7 +23,7 @@ import * as Geo from "./geo";
 export const VERSION = 1;
 /** Not saved: the undo journal points at objects by identity (cleared on
  * load), events are UI messages already shown. */
-export const SKIP: readonly string[] = ["journal", "events", "_spawnPosCache"];
+export const SKIP: readonly string[] = ["journal", "events", "_spawnPosCache", "onAction"];
 /** Only these may be created from a file. */
 export const CLASSES = ["Sim", "PowerNode", "PowerLine", "RandomNumberGenerator", "FastNoiseLite"] as const;
 export const STATES: readonly string[] = ["running", "upgrade", "lost", "won"];

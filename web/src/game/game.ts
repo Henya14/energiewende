@@ -38,6 +38,8 @@ import { activeOn, incidentNote } from "../sim/incidents";
 import * as Blackout from "../sim/blackout";
 import { COUNTRY_EN, L, placeName } from "../i18n";
 import { kindName, shownNodeName } from "./stats";
+import { Telemetry } from "./telemetry";
+import { lang } from "../i18n";
 
 /** Real seconds between autosaves while a game is open (menu.gd). Play-test 2:
  * after a hang the reload lost too much. An unchanged game is not written again. */
@@ -150,7 +152,10 @@ function defaultDeps(): GameDeps {
     typeof BroadcastChannel !== "undefined" ? (name) => new BroadcastChannel(name) as unknown as Channel : null;
   const f: typeof fetch =
     typeof globalThis.fetch === "function" ? globalThis.fetch.bind(globalThis) : () => Promise.reject(new Error("no fetch"));
-  return { storage, channel, fetch: f, feedbackUrl: Config.FEEDBACK_URL, random: Math.random, now: () => Date.now() };
+  const nav = (globalThis as { navigator?: Navigator }).navigator;
+  const beacon = nav !== undefined && typeof nav.sendBeacon === "function" ? (url: string, body: Blob) => nav.sendBeacon(url, body) : null;
+  const coarse = typeof globalThis.matchMedia === "function" && globalThis.matchMedia("(pointer: coarse)").matches;
+  return { storage, channel, fetch: f, feedbackUrl: Config.FEEDBACK_URL, random: Math.random, now: () => Date.now(), beacon, device: coarse ? "phone" : "desktop" };
 }
 
 export class Game implements GameApi {
@@ -216,8 +221,18 @@ export class Game implements GameApi {
   constructor(view: MapView, deps?: Partial<GameDeps>) {
     this.view = view;
     const d = { ...defaultDeps(), ...deps };
-    this.deps = { ...d, now: d.now ?? (() => Date.now()) };
+    this.deps = { ...d, now: d.now ?? (() => Date.now()), beacon: d.beacon ?? null, device: d.device ?? "desktop" };
     this.fb = new FeedbackSender(this.deps, () => this._changed());
+    this.stats = new Telemetry({
+      storage: this.deps.storage,
+      fetch: this.deps.fetch,
+      serverUrl: this.deps.feedbackUrl,
+      random: this.deps.random,
+      now: this.deps.now,
+      beacon: this.deps.beacon,
+      device: this.deps.device,
+      lang: lang(),
+    });
     this._tab = Array.from({ length: 4 }, () => Math.floor(this.deps.random() * 0x10000).toString(16).padStart(4, "0")).join("");
     if (this.deps.channel !== null) {
       try {
@@ -232,6 +247,64 @@ export class Game implements GameApi {
     // After an update, players who played before see what is new, once.
     const news = takeUnseenNews(this.deps.storage);
     if (news.length > 0) this.overlay = { kind: "news", back: "start", entries: news };
+  }
+
+  // --- Play statistics (telemetry.ts) ----------------------------------------------
+
+  readonly stats: Telemetry;
+  /** Player actions of the running day, e.g. { "place:wind": 3, undo: 1 }. */
+  private _actions: Record<string, number> = {};
+
+  statsConsent(): "yes" | "no" | "ask" {
+    return this.stats.consent;
+  }
+
+  setStatsConsent(yes: boolean): void {
+    this.stats.setConsent(yes);
+    // Said yes in the middle of a game: it counts from here on.
+    if (yes && this.sim !== null && (this.sim.state === "running" || this.sim.state === "upgrade")) this._statsStart(true);
+    this._changed();
+  }
+
+  leave(): void {
+    this.stats.leave();
+  }
+
+  private _statsStart(resumed: boolean): void {
+    const sim = this.sim!;
+    this._actions = {};
+    this.stats.startSession({
+      country: sim.country,
+      mode: sim.mode === Config.Mode.TOKENS ? "A" : "B",
+      daily: isDailyDate(sim.dailyDate),
+      stars: sim.campaignStars,
+      resumed,
+      day: sim.day(),
+    });
+  }
+
+  /** The finished day: what is on the map, how it went, what the player did. */
+  private _statsDay(sim: Sim, finishedDay: number): void {
+    const c = sim.builtCounts();
+    let gas = 0;
+    let gasOn = 0;
+    const lines: Record<string, number> = {};
+    for (const n of sim.nodes.values()) {
+      if (n.kind === K.GAS) {
+        gas += 1;
+        if (n.gasOn) gasOn += 1;
+      }
+    }
+    for (const l of sim.lines.values()) if (!l.auto) lines[Sim.lineKey(l.size)] = (lines[Sim.lineKey(l.size)] ?? 0) + 1;
+    this.stats.track("day", {
+      day: finishedDay,
+      green: Math.round(sim.ecoShare * 100),
+      co2: Math.round((sim.co2Used / Math.max(sim.co2Budget, 0.001)) * 100),
+      built: { wind: c.wind, wind_sea: c.windSea, solar: c.solar, battery: c.battery, gas, gas_on: gasOn },
+      lines,
+      actions: this._actions,
+    });
+    this._actions = {};
   }
 
   get feedback(): FeedbackStatus {
@@ -278,6 +351,7 @@ export class Game implements GameApi {
     s.campaignStars = campaignState(this.deps.storage).total;
     s.start(mode, seed ?? Math.floor(this.deps.random() * 2147483647), c);
     this._useSim(s, START_MESSAGE);
+    this._statsStart(false);
     this._claimSave();
     this._changed();
   }
@@ -292,6 +366,7 @@ export class Game implements GameApi {
     s.start(Config.Mode.TOKENS, ch.seed, ch.country);
     s.dailyDate = ch.date;
     this._useSim(s, START_MESSAGE);
+    this._statsStart(false);
     this.toast(
       L(
         `Herausforderung des Tages ${dateText(ch.date)}: heute für alle dasselbe Land, dieselbe Karte, dasselbe Wetter. Dein bestes Ergebnis von heute zählt.`,
@@ -316,6 +391,7 @@ export class Game implements GameApi {
       return false;
     }
     this._useSim(s, LOADED_MESSAGE);
+    this._statsStart(true);
     this._claimSave();
     this._changed();
     return true;
@@ -380,6 +456,10 @@ export class Game implements GameApi {
   private _useSim(s: Sim, message: string): void {
     // The map, camera and rules read the active country: the game's own, before anything draws.
     Geo.setCountry(s.country);
+    if (this.sim !== null && this.sim !== s) this.sim.onAction = null;
+    s.onAction = (what) => {
+      this._actions[what] = (this._actions[what] ?? 0) + 1;
+    };
     this.sim = s;
     this.view.sim = s;
     this.medals = [];
@@ -570,6 +650,7 @@ export class Game implements GameApi {
     }
     sim.events.length = 0;
     if (sim.state !== this._lastState && !this._isMenuOpen()) this._onStateChanged();
+    this.stats.tick(dt, this._advancing(sim) && sim.state === "running", sim.day());
     // After the step (menu.gd ticks before it): a day end is saved in the
     // frame it happens, builds and deletes since the last frame as well.
     this._autosaveTick(dt);
@@ -585,6 +666,7 @@ export class Game implements GameApi {
       case "upgrade":
         this.pendingCoal = -1;
         this.overlay = { kind: "upgrade", finishedDay: sim.day() - 1 };
+        this._statsDay(sim, sim.day() - 1);
         break;
       case "running":
         this.overlay = { kind: "none" };
@@ -593,6 +675,9 @@ export class Game implements GameApi {
       case "won":
         this.pendingCoal = -1;
         this.overlay = this._withFinale(sim, { kind: "end", won: sim.state === "won", reason: sim.endReason, stats: statsText(sim), ...this._recordEnd(sim) });
+        this._statsDay(sim, sim.day());
+        this.stats.track("end", { won: sim.state === "won", day: sim.day(), reason: sim.endReason.slice(0, 120), score: this._recordEnd(sim).score.total, country: sim.country });
+        void this.stats.flush();
         break;
     }
   }
@@ -898,7 +983,10 @@ export class Game implements GameApi {
   chooseUpgrade(index: number, supplyIndex: number): void {
     const sim = this.sim;
     if (sim === null || this.overlay.kind !== "upgrade" || sim.state !== "upgrade") return;
+    const card = sim.upgradeChoices[index];
+    const supply = sim.supplyChoices[supplyIndex];
     sim.chooseUpgrade(index, supplyIndex);
+    if (card !== undefined) this.stats.track("pick", { day: sim.day() - 1, card: card.id, supply: supply?.id ?? "" });
     this._peek = false; // the next evening card opens unfolded
     // At once, not next frame: a second click finds the card gone.
     if (sim.state !== this._lastState) this._onStateChanged();

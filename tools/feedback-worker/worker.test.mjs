@@ -4,7 +4,7 @@ import { DatabaseSync } from "node:sqlite";
 import { readFileSync } from "node:fs";
 import assert from "node:assert/strict";
 import worker from "./worker.js";
-import { LIMIT } from "./rules.js";
+import { EVENT_LIMIT, LIMIT, MAX_BATCH } from "./rules.js";
 
 function fakeEnv() {
   const db = new DatabaseSync(":memory:");
@@ -18,6 +18,19 @@ function fakeEnv() {
         async run() { const r = db.prepare(sql).run(...args); return { meta: { changes: Number(r.changes) } }; },
       };
       return st;
+    },
+    // D1's batch: one transaction, all statements or none.
+    async batch(statements) {
+      db.exec("BEGIN");
+      try {
+        const out = [];
+        for (const st of statements) out.push(await st.run());
+        db.exec("COMMIT");
+        return out;
+      } catch (e) {
+        db.exec("ROLLBACK");
+        throw e;
+      }
     },
   };
   return { db, env: { DB, SALT: "test-salt", ALLOWED_ORIGINS: "https://henya14.github.io" } };
@@ -105,6 +118,79 @@ await test("preflight answers with CORS for the game", async () => {
   const r = await worker.fetch(req(null, { method: "OPTIONS" }), env);
   assert.equal(r.status, 204);
   assert.equal(r.headers.get("Access-Control-Allow-Methods"), "POST");
+});
+
+// --- Play statistics (POST /events) ---------------------------------------
+const P = "a".repeat(32);
+const S = "b".repeat(32);
+const ev = (k, kind = "day", data = { day: 2 }) => ({ id: id(k), kind, at: 1.8e12 + k, data });
+const batch = (events, extra = {}) => ({ player: P, session: S, device: "phone", lang: "de", version: "0.6", source: "energiewende", events, ...extra });
+function evReq(body, { ip = "1.2.3.4", origin = "https://henya14.github.io", cf = { country: "DE", city: "Hamburg" } } = {}) {
+  const r = new Request("https://w.example/events", { method: "POST", headers: { Origin: origin, "CF-Connecting-IP": ip, "Content-Type": "text/plain" }, body: JSON.stringify(body) });
+  Object.defineProperty(r, "cf", { value: cf });
+  return r;
+}
+const plays = (db) => db.prepare("SELECT * FROM plays ORDER BY id").all();
+
+await test("events: a batch is stored with player, city and country, never the IP", async () => {
+  const { db, env } = fakeEnv();
+  const r = await worker.fetch(evReq(batch([ev(1, "start", { country: "dk" }), ev(2)])), env);
+  assert.equal(r.status, 200);
+  const all = plays(db);
+  assert.equal(all.length, 2);
+  assert.equal(all[0].player, P);
+  assert.equal(all[0].city, "Hamburg");
+  assert.equal(all[0].geo_country, "DE");
+  assert.equal(all[0].kind, "start");
+  assert.deepEqual(JSON.parse(all[0].data), { country: "dk" });
+  assert.ok(!JSON.stringify(all).includes("1.2.3.4"));
+  assert.equal(rows(db).length, 0, "nothing lands in the feedback table");
+});
+
+await test("events: a retry and a parallel double send store every event once", async () => {
+  const { db, env } = fakeEnv();
+  const b = batch([ev(1), ev(2), ev(3)]);
+  await worker.fetch(evReq(b), env);
+  const again = await worker.fetch(evReq(b), env);
+  assert.equal(again.status, 200);
+  await Promise.all([worker.fetch(evReq(batch([ev(4)])), env), worker.fetch(evReq(batch([ev(4)])), env)]);
+  assert.equal(plays(db).length, 4);
+});
+
+await test("events: bad input is refused and stores nothing", async () => {
+  const { db, env } = fakeEnv();
+  const bad = [
+    batch([ev(1, "hack")]),
+    batch([ev(1)], { player: "me" }),
+    batch([]),
+    batch(Array.from({ length: MAX_BATCH + 1 }, (_, i) => ev(i + 1))),
+    batch([{ ...ev(1), data: { x: "y".repeat(1001) } }]),
+    batch([{ ...ev(1), at: "today" }]),
+    batch([ev(1)], { source: "tetris" }),
+  ];
+  for (const b of bad) assert.equal((await worker.fetch(evReq(b), env)).status, 400, JSON.stringify(b).slice(0, 80));
+  assert.equal((await worker.fetch(evReq(batch([ev(1)]), { origin: "https://evil.example" }), env)).status, 403);
+  assert.equal(plays(db).length, 0);
+});
+
+await test("events: the limit stops a flood; a refused batch uses up nothing; others still send", async () => {
+  const { db, env } = fakeEnv();
+  let k = 0;
+  while (k < EVENT_LIMIT) {
+    const n = Math.min(MAX_BATCH, EVENT_LIMIT - k);
+    assert.equal((await worker.fetch(evReq(batch(Array.from({ length: n }, () => ev(++k)))), env)).status, 200);
+  }
+  assert.equal((await worker.fetch(evReq(batch([ev(++k)])), env)).status, 429);
+  assert.equal(plays(db).length, EVENT_LIMIT);
+  assert.equal((await worker.fetch(evReq(batch([ev(++k)]), { ip: "5.6.7.8" }), env)).status, 200);
+});
+
+await test("events: parallel batches from one sender never pass the limit", async () => {
+  const { db, env } = fakeEnv();
+  let k = 0;
+  const batches = Array.from({ length: EVENT_LIMIT / MAX_BATCH + 3 }, () => batch(Array.from({ length: MAX_BATCH }, () => ev(++k))));
+  await Promise.all(batches.map((b) => worker.fetch(evReq(b), env)));
+  assert.equal(plays(db).length, EVENT_LIMIT);
 });
 
 console.log(`${n} tests passed`);
