@@ -3,12 +3,23 @@
 // `source` says which game sent it; Energiewende sends none and gets "energiewende".
 // POST /events: play statistics of players who said yes (see storeEvents).
 
-import { EVENT_LIMIT, LIMIT, WINDOW_SECONDS, check, checkEvents } from "./rules.js";
+import { EVENT_LIMIT, KEEP_DAYS, LIMIT, WINDOW_SECONDS, check, checkEvents } from "./rules.js";
 
 // The default export is the only export: `wrangler dev` refuses a worker
 // module that also exports plain values (LIMIT, check, ...), so the rules
 // the tests need live in rules.js.
 export default {
+  /** Every night (wrangler.toml crons): what is older than KEEP_DAYS goes.
+   * One DELETE per table, run alone: a failure leaves everything as it was
+   * and the next night tries again. */
+  async scheduled(_event, env) {
+    const cutoff = new Date(Date.now() - KEEP_DAYS * 86400 * 1000).toISOString();
+    await env.DB.batch([
+      env.DB.prepare("DELETE FROM plays WHERE created_at < ?").bind(cutoff),
+      env.DB.prepare("DELETE FROM feedback WHERE created_at < ?").bind(cutoff),
+    ]);
+  },
+
   async fetch(request, env) {
     const origin = request.headers.get("Origin") || "";
     const allowed = (env.ALLOWED_ORIGINS || "").split(",").map((s) => s.trim());

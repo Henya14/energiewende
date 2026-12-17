@@ -75,6 +75,7 @@ export type Overlay =
   | { kind: "achievements"; back: "start" | "menu" | "game" }
   | { kind: "highscores"; back: "start" | "menu" }
   | { kind: "credits"; back: "start" | "menu" | "game" }
+  | { kind: "privacy"; back: "start" | "menu" }
   /** "Was ist neu" after an update (news.ts). */
   | { kind: "news"; back: "start" | "menu"; entries: readonly NewsEntry[] }
   | { kind: "feedback"; back: "start" | "menu" | "game" | "end" }
@@ -223,6 +224,8 @@ export interface GameApi {
   /** Play statistics (telemetry.ts): "ask" until the player answered. */
   statsConsent?(): "yes" | "no" | "ask";
   setStatsConsent?(yes: boolean): void;
+  /** This browser's random player number (privacy page), "" if none. */
+  statsPlayer?(): string;
   /** The tab hides or closes: waiting statistics go out by beacon. */
   leave?(): void;
   /** Closes the BroadcastChannel and drops the subscribers (page unload, tests). */

@@ -57,19 +57,70 @@ export const BEAT_SECONDS = 300;
 
 // --- Texts (Henrik revises these before release) -----------------------------
 
-export const ASK_TITLE = L("Darf das Spiel mitzählen?", "May the game keep count?");
+export const ASK_TITLE = L("Hilf mit, das Spiel besser zu machen", "Help make the game better");
 export const ASK_TEXT = L(
-  "Damit das Spiel besser wird, möchten wir sehen, wie gespielt wird: wie lange, welches Land, was gebaut wird und wo es schwer wird. Ohne Namen und ohne IP-Adresse, nur mit einer zufälligen Nummer für diesen Browser und der ungefähren Stadt. Du kannst es im Menü jederzeit ausschalten.",
-  "To make the game better we would like to see how it is played: how long, which country, what gets built and where it gets hard. No name and no IP address, only a random number for this browser and the rough city. You can switch it off in the menu at any time.",
+  "Spielstatistik ohne Namen senden: wie lange, welches Land, was gebaut wird. Jederzeit im Menü ausschaltbar.",
+  "Send play statistics without your name: how long, which country, what gets built. Switch it off in the menu any time.",
 );
-export const ASK_YES = L("Ja, gern", "Yes, sure");
-export const ASK_NO = L("Nein", "No");
+export const ASK_YES = L("Statistik senden", "Send statistics");
+export const ASK_NO = L("Nicht senden", "Don't send");
 export const TOGGLE_ON = L("Statistik: an", "Statistics: on");
 export const TOGGLE_OFF = L("Statistik: aus", "Statistics: off");
 export const TOGGLE_TIP = L(
-  "Anonyme Spielstatistik: wie lange, welches Land, was gebaut wird. Ohne Namen, ohne IP-Adresse. Ausschalten löscht die Nummer dieses Browsers.",
-  "Anonymous play statistics: how long, which country, what gets built. No name, no IP address. Switching off deletes this browser's number.",
+  "Spielstatistik ohne Namen: wie lange, welches Land, was gebaut wird. Keine IP-Adresse. Ausschalten löscht die Nummer dieses Browsers.",
+  "Play statistics without names: how long, which country, what gets built. No IP address. Switching off deletes this browser's number.",
 );
+
+export const ASK_MORE = L("Datenschutz", "Privacy");
+
+// --- Privacy page (Datenschutz) ---------------------------------------------------
+
+/** Henrik, 2026-12-17: the contact for questions and deletion requests. */
+export const CONTACT_EMAIL = "henrikeloe@gmail.com";
+/** Statistics and feedback older than this are deleted on the server. */
+export const KEEP_MONTHS = 12;
+
+export const PRIVACY_TITLE = L("Datenschutz", "Privacy");
+export const PRIVACY_INTRO = L("Energiewende ist ein kostenloses Hobbyspiel. Hier steht, was es speichert und schickt.", "Energiewende is a free hobby game. This is what it stores and sends.");
+export const PRIVACY_SECTIONS: readonly { heading: string; text: string }[] = [
+  {
+    heading: L("Auf deinem Gerät", "On your device"),
+    text: L(
+      "Spielstand, Bestenliste, Sterne und Einstellungen liegen nur in deinem Browser. Sie verlassen ihn nie.",
+      "Your saved game, leaderboard, stars and settings stay in your browser. They never leave it.",
+    ),
+  },
+  {
+    heading: L("Spielstatistik (nur mit deinem Ja)", "Play statistics (only with your yes)"),
+    text: L(
+      "Wie lange du spielst, welches Land, was du baust, welche Abendkarten du wählst und wie das Spiel endet. Dazu: Telefon oder Computer, Sprache und die ungefähre Stadt. Erkannt wirst du nur an einer zufälligen Nummer in diesem Browser. Kein Name, keine IP-Adresse.",
+      "How long you play, which country, what you build, which evening cards you pick and how the game ends. Also: phone or computer, language and the rough city. You are recognised only by a random number in this browser. No name, no IP address.",
+    ),
+  },
+  {
+    heading: "Feedback",
+    text: L(
+      "Was du ins Feedback schreibst, mit Spieltag und Version. Gegen Spam wird eine verschlüsselte Form deiner IP-Adresse gespeichert, nie die Adresse selbst.",
+      "What you write in the feedback, with the game day and version. Against spam an encrypted form of your IP address is stored, never the address itself.",
+    ),
+  },
+  {
+    heading: L("Wo und wie lange", "Where and how long"),
+    text: L(
+      `Bei Cloudflare (Datenbank) und GitHub (Webseite). Statistik und Feedback werden nach ${KEEP_MONTHS} Monaten gelöscht.`,
+      `At Cloudflare (database) and GitHub (website). Statistics and feedback are deleted after ${KEEP_MONTHS} months.`,
+    ),
+  },
+  {
+    heading: L("Deine Rechte", "Your rights"),
+    text: L(
+      `Die Statistik kannst du jederzeit im Menü ausschalten, das löscht die Nummer in deinem Browser. Für Auskunft oder Löschung schreib an ${CONTACT_EMAIL} und nenn deine Nummer von unten.`,
+      `You can switch the statistics off in the menu at any time; that deletes the number in your browser. For access or deletion write to ${CONTACT_EMAIL} and give your number from below.`,
+    ),
+  },
+];
+export const PRIVACY_NUMBER = L("Deine Nummer", "Your number");
+export const PRIVACY_NO_NUMBER = L("keine (Statistik aus oder noch nichts gesendet)", "none (statistics off or nothing sent yet)");
 
 // --- The sender -----------------------------------------------------------------
 
@@ -98,6 +149,11 @@ export class Telemetry {
   /** Whether events are collected right now. */
   get on(): boolean {
     return this._consent === "yes" && this.deps.serverUrl !== "";
+  }
+
+  /** This browser's random number, "" before the first event after a yes. */
+  get player(): string {
+    return this._player;
   }
 
   /** Seconds of play in the running session (only while the game runs). */

@@ -23,6 +23,10 @@ export function check(d) {
   return "";
 }
 
+/** Feedback and statistics older than this are deleted every night (the
+ * game's privacy page promises 12 months). */
+export const KEEP_DAYS = 365;
+
 // --- Play statistics (POST /events) ------------------------------------------
 export const EVENT_KINDS = ["start", "day", "pick", "end", "beat"];
 /** Events per request: the game sends a small batch at most once a minute. */

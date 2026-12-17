@@ -88,7 +88,7 @@ export const C_FREE = "#e2d3b0";
 
 /** Overlays that belong to the menu (menu.gd is_open): they pause the game and
  * take only Esc from the keyboard. */
-const MENU_KINDS: ReadonlySet<Overlay["kind"]> = new Set(["start", "menu", "achievements", "credits", "feedback", "highscores", "news"]);
+const MENU_KINDS: ReadonlySet<Overlay["kind"]> = new Set(["start", "menu", "achievements", "credits", "privacy", "feedback", "highscores", "news"]);
 
 type Back = "start" | "menu" | "game" | "end";
 
@@ -268,6 +268,11 @@ export class Game implements GameApi {
 
   leave(): void {
     this.stats.leave();
+  }
+
+  /** The player's random number for the privacy page, "" before the first event. */
+  statsPlayer(): string {
+    return this.stats.player;
   }
 
   private _statsStart(resumed: boolean): void {
@@ -573,6 +578,7 @@ export class Game implements GameApi {
     switch (o.kind) {
       case "feedback":
       case "credits":
+      case "privacy":
       case "achievements":
       case "highscores":
       case "news":

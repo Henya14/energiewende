@@ -13,3 +13,8 @@ database_id = "ffee576c-f943-455e-96fc-3720c82688ff"
 # and the local Felgen-Trader dev server (8731).
 ALLOWED_ORIGINS = "https://henya14.github.io,http://localhost:8060,http://127.0.0.1:8731,http://localhost:8731"
 # SALT is a secret: npx wrangler secret put SALT
+
+# Nightly clean-up: feedback and play statistics older than 12 months
+# (worker.js scheduled, rules.js KEEP_DAYS). Cron triggers are free.
+[triggers]
+crons = ["17 3 * * *"]

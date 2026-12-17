@@ -193,4 +193,17 @@ await test("events: parallel batches from one sender never pass the limit", asyn
   assert.equal(plays(db).length, EVENT_LIMIT);
 });
 
+await test("nightly clean-up: only rows older than 12 months go, in both tables", async () => {
+  const { db, env } = fakeEnv();
+  const old = new Date(Date.now() - 400 * 86400 * 1000).toISOString();
+  const fresh = new Date(Date.now() - 300 * 86400 * 1000).toISOString();
+  for (const [i, at] of [[1, old], [2, fresh]]) {
+    db.prepare("INSERT INTO plays (id, created_at, client_at, player, session, kind, data, sender) VALUES (?, ?, ?, ?, ?, 'day', '{}', 's')").run(id(i), at, at, P, S);
+    db.prepare("INSERT INTO feedback (id, created_at, category, text, sender) VALUES (?, ?, 'bug', 'Text', 's')").run(id(i), at);
+  }
+  await worker.scheduled({}, env);
+  assert.deepEqual(plays(db).map((r) => r.id), [id(2)]);
+  assert.deepEqual(rows(db).map((r) => r.id), [id(2)]);
+});
+
 console.log(`${n} tests passed`);

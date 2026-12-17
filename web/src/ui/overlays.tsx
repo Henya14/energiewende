@@ -125,6 +125,7 @@ function StatsAsk({ game }: { game: GameApi }) {
       <div class="stats-ask-row">
         <button class="btn" onClick={() => game.setStatsConsent!(true)}>{Stats.ASK_YES}</button>
         <button class="btn" onClick={() => game.setStatsConsent!(false)}>{Stats.ASK_NO}</button>
+        <button class="btn link" onClick={() => game.showOverlay({ kind: "privacy", back: "start" })}>{Stats.ASK_MORE}</button>
       </div>
     </div>
   );
@@ -208,6 +209,9 @@ function StartSheet({ game, o, phone }: { game: GameApi; o: Extract<Overlay, { k
         </button>
         <button class="btn big" onClick={() => game.showOverlay({ kind: "credits", back: "start" })}>
           Credits
+        </button>
+        <button class="btn big" onClick={() => game.showOverlay({ kind: "privacy", back: "start" })}>
+          {Stats.PRIVACY_TITLE}
         </button>
         <button class="btn big" onClick={() => game.showOverlay({ kind: "feedback", back: "start" })}>
           Feedback
@@ -323,6 +327,7 @@ function MenuSheet({ game, phone, fullscreen }: { game: GameApi; phone: boolean;
       <Pick title={L("Neues Spiel", "New game")} text={L("Land wählen und neu anfangen", "Pick a country and start over")} onClick={() => game.showOverlay({ kind: "start", canContinue: false, saveText: "" })} minHeight={62} />
       <Pick title={L("Was ist neu", "What's new")} text={L(`Das letzte Update: ${NEWS[0].date}`, `Latest update: ${NEWS[0].date}`)} onClick={() => game.showOverlay({ kind: "news", back: "menu", entries: NEWS.slice(0, 1) })} minHeight={62} />
       <Pick title="Credits" text={L("Schriften, Klänge, Bibliotheken", "Fonts, sounds, libraries")} onClick={() => game.showOverlay({ kind: "credits", back: "menu" })} minHeight={62} />
+      <Pick title={Stats.PRIVACY_TITLE} text={L("Was das Spiel speichert und schickt", "What the game stores and sends")} onClick={() => game.showOverlay({ kind: "privacy", back: "menu" })} minHeight={62} />
       {phone && <Pick title="Feedback" text={L("Fehler, Ideen, Balancing an das Team schicken", "Send bugs, ideas, balancing to the team")} onClick={() => game.showOverlay({ kind: "feedback", back: "menu" })} minHeight={62} />}
       {phone && fullscreen ? (
         <div class="ov-row">
@@ -681,6 +686,28 @@ function NewsSheet({ game, entries }: { game: GameApi; entries: readonly NewsEnt
   );
 }
 
+function PrivacySheet({ game }: { game: GameApi }) {
+  const number = game.statsPlayer?.() ?? "";
+  return (
+    <Sheet title={Stats.PRIVACY_TITLE} body={Stats.PRIVACY_INTRO} width={560}>
+      {Stats.PRIVACY_SECTIONS.map((s) => (
+        <div key={s.heading} class="credits-sec">
+          <div class="section-head">{s.heading.toUpperCase()}</div>
+          <div>{s.text}</div>
+        </div>
+      ))}
+      <div class="credits-sec">
+        <div class="section-head">{Stats.PRIVACY_NUMBER.toUpperCase()}</div>
+        <div class={number === "" ? "" : "privacy-number"}>{number === "" ? Stats.PRIVACY_NO_NUMBER : number}</div>
+      </div>
+      <div class="ov-row">
+        <StatsButton game={game} />
+        <BackButton onClick={() => game.escape()} />
+      </div>
+    </Sheet>
+  );
+}
+
 function CreditsSheet({ game }: { game: GameApi }) {
   return (
     <Sheet title="Credits" width={560}>
@@ -789,6 +816,8 @@ export function Overlays({ game, phone = false, fullscreen = false }: { game: Ga
       return <AchievementsSheet game={game} />;
     case "credits":
       return <CreditsSheet game={game} />;
+    case "privacy":
+      return <PrivacySheet game={game} />;
     case "news":
       return <NewsSheet game={game} entries={o.entries} />;
     case "highscores":

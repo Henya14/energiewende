@@ -180,3 +180,20 @@ describe("failure paths", () => {
     expect(srv.sent[0].body.player).toMatch(/^[0-9a-f]{32}$/);
   });
 });
+
+describe("privacy page", () => {
+  it("opens from start and menu, goes back, and shows the player's number once there is one", async () => {
+    const { PRIVACY_SECTIONS, CONTACT_EMAIL } = await import("../src/game/telemetry");
+    const { g } = game();
+    g.showOverlay({ kind: "privacy", back: "start" });
+    expect(g.overlay.kind).toBe("privacy");
+    g.escape();
+    expect(g.overlay.kind).toBe("start");
+    expect(g.statsPlayer()).toBe("");
+    g.setStatsConsent(true);
+    g.startGame(Config.Mode.TOKENS, 5, "de");
+    expect(g.statsPlayer()).toMatch(/^[0-9a-f]{32}$/);
+    expect(JSON.stringify(PRIVACY_SECTIONS)).toContain(CONTACT_EMAIL);
+    expect(JSON.stringify(PRIVACY_SECTIONS)).toContain("12 Monaten");
+  });
+});

@@ -2550,3 +2550,14 @@ h4 {
   display: flex;
   gap: 8px;
 }
+.privacy-number {
+  font-family: ui-monospace, Menlo, monospace;
+  font-size: 0.85em;
+  user-select: all;
+  word-break: break-all;
+}
+.btn.link {
+  border-color: transparent;
+  background: none;
+  text-decoration: underline;
+}
