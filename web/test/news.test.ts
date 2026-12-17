@@ -82,8 +82,8 @@ describe("the big release of 2026-12-16", () => {
     const st = new FakeStorage();
     st.setItem(HIGHSCORE_KEY, "[]");
     st.setItem(NEWS_KEY, "2026-12-15");
-    // Later updates come on top of it (2026-12-17, 2026-12-17b, 2026-12-17c, 2026-12-17d); the covered ones never show.
-    expect(unseenNews(st).map((e) => e.id)).toEqual(["2026-12-17d", "2026-12-17c", "2026-12-17b", "2026-12-17", "2026-12-16c"]);
+    // The big release of 2026-12-17 comes on top of it; the covered ones never show.
+    expect(unseenNews(st).map((e) => e.id)).toEqual(["2026-12-17e", "2026-12-16c"]);
     // Every item of the covered entries is in the big one (the drag hint only once).
     const big = NEWS.find((e) => e.id === "2026-12-16c")!;
     expect(big.headline).toBeTruthy();
@@ -101,7 +101,7 @@ describe("the big release of 2026-12-16", () => {
     const st = new FakeStorage();
     st.setItem(HIGHSCORE_KEY, "[]");
     st.setItem(NEWS_KEY, "2026-12-16b");
-    expect(unseenNews(st).map((e) => e.id)).toEqual(["2026-12-17d", "2026-12-17c", "2026-12-17b", "2026-12-17", "2026-12-16c"]);
+    expect(unseenNews(st).map((e) => e.id)).toEqual(["2026-12-17e", "2026-12-16c"]);
   });
 
   it("every line exists in English too", async () => {
@@ -119,6 +119,51 @@ describe("the big release of 2026-12-16", () => {
         expect(it.text, it.title).not.toBe(de.items[k].text);
         expect(it.text).not.toMatch(/[äöüß]| und | der | die | das /);
         expect(it.group).toBe(k < 10 ? "New tonight" : "Earlier today");
+      });
+    } finally {
+      i18n.setLangForTest("de");
+      vi.resetModules();
+    }
+  });
+});
+
+describe("the big release of 2026-12-17", () => {
+  it("covers today's four entries: whoever saw any of them, or none, gets this one card", () => {
+    for (const seen of ["2026-12-16c", "2026-12-17", "2026-12-17b", "2026-12-17c", "2026-12-17d"]) {
+      const st = new FakeStorage();
+      st.setItem(HIGHSCORE_KEY, "[]");
+      st.setItem(NEWS_KEY, seen);
+      expect(unseenNews(st).map((e) => e.id), seen).toEqual(["2026-12-17e"]);
+    }
+  });
+
+  it("repeats every item of today (Poland went into the balance item), tonight first", () => {
+    const big = NEWS.find((e) => e.id === "2026-12-17e")!;
+    expect(big.headline).toBe("Großes Update");
+    expect(big.covers).toEqual(["2026-12-17d", "2026-12-17c", "2026-12-17b", "2026-12-17"]);
+    const titles = new Set(big.items.map((i) => i.title));
+    const renamed: Record<string, string> = { Polen: "Feinschliff Balance", "Alte Kohlekraftwerke laufen weiter": "Kohlekraftwerke laufen weiter" };
+    for (const id of big.covers ?? []) {
+      for (const it of NEWS.find((e) => e.id === id)!.items) expect(titles.has(renamed[it.title] ?? it.title), it.title).toBe(true);
+    }
+    expect(big.items.find((i) => i.title === "Feinschliff Balance")!.text).toContain("Polen");
+    expect([...new Set(big.items.map((i) => i.group))]).toEqual(["Neu heute Abend", "Heute schon gekommen"]);
+  });
+
+  it("every line exists in English too", async () => {
+    const { vi } = await import("vitest");
+    const de = NEWS.find((e) => e.id === "2026-12-17e")!;
+    vi.resetModules();
+    const i18n = await import("../src/i18n");
+    i18n.setLangForTest("en");
+    try {
+      const en = (await import("../src/game/news")).NEWS.find((e) => e.id === "2026-12-17e")!;
+      expect(en.items).toHaveLength(de.items.length);
+      expect(en.headline).toBe("Big update");
+      en.items.forEach((it, k) => {
+        expect(it.text, it.title).not.toBe(de.items[k].text);
+        expect(it.text).not.toMatch(/[äöüß]| und | der | die | das /);
+        expect(["New tonight", "Earlier today"]).toContain(it.group);
       });
     } finally {
       i18n.setLangForTest("de");

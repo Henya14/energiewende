@@ -91,7 +91,9 @@ export function nextCountry(countries: readonly CountryStars[]): string | null {
 /** The campaign as the local highscores say now (read fresh every time). */
 export function campaignState(storage: StorageLike | null): CampaignState {
   const best: Record<string, number | null> = {};
-  for (const c of COUNTRIES) best[c.id] = loadHighscores(storage, c.id)[0]?.score ?? null;
+  // Play-test 6: a lost game with 84 points gave three stars; only a won
+  // game counts for the campaign.
+  for (const c of COUNTRIES) best[c.id] = loadHighscores(storage, c.id).find((e) => e.won)?.score ?? null;
   return campaignFromBest(best);
 }
 

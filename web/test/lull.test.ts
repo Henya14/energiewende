@@ -43,7 +43,7 @@ describe("Dunkelflaute", () => {
     // Lose no game here: only the messages matter.
     s._lose = () => {};
     s.advance(1.5);
-    expect(s.events.map((e) => e.text).some((t) => t.startsWith("Morgen ab 6 Uhr Dunkelflaute"))).toBe(true);
+    expect(s.events.map((e) => e.text).some((t) => t.startsWith("Heute ab 6 Uhr Dunkelflaute"))).toBe(true);
     expect(s.lullText()).toMatch(/^Dunkelflaute in \d+ h$/);
     if (s.state === "upgrade") s.chooseUpgrade(0, 0); // the evening card at midnight
     s.events.length = 0;

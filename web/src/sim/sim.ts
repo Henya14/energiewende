@@ -245,6 +245,8 @@ export class Sim {
   /** Achievements whose reward still waits for an evening, oldest first
    * (play-test 5, new rules). */
   pendingRewards: string[] = [];
+  /** Day of the last coal shutdown (play-test 6: one per day, new rules). */
+  lastShutdownDay = 0;
   /** The rewards this evening delivered, for the evening card. */
   eveningRewards: string[] = [];
   /** Old coal plants shut down this game (coal_off_2). */
@@ -645,6 +647,18 @@ export class Sim {
       const hrs = Config.WIND_DIPS[dipNow].hours;
       this.events.push({ text: L(`Windflaute: ${hrs} Stunden wenig Wind`, `Wind dip: ${hrs} hours of little wind`), pos: null });
     }
+    // Play-test 6: a warning at midnight came when storage could no longer be
+    // filled; the first one comes at noon the day before.
+    const warnAt = this.lullFrom - Config.LULL_WARN_HOURS;
+    if (this.lullFrom >= 0.0 && this.hourTotal - dt < warnAt && this.hourTotal >= warnAt) {
+      this.events.push({
+        text: L(
+          `Morgen ab ${Config.LULL_FROM_HOUR} Uhr Dunkelflaute: Speicher heute Nachmittag voll machen, Reserven bereithalten`,
+          `Dark lull tomorrow from ${Config.LULL_FROM_HOUR}:00: fill your storage this afternoon, keep reserves ready`,
+        ),
+        pos: null,
+      });
+    }
     if (!lullNow && lullBefore) this.events.push({ text: L("Die Dunkelflaute ist vorbei: Wind und Sonne kommen zurück", "The dark lull is over: wind and sun are back"), pos: null });
     Incidents.incidentTick(this); // Roadmap r1 (new rules only)
     this.solve(dt);
@@ -911,7 +925,11 @@ export class Sim {
     this.totalShed += Blackout.shedNow(this) * dt;
     this.co2Used += co2;
     this.dayCo2 += co2;
-    for (const n of this.nodes.values()) if (n.kind === K.COAL) n.dayProduced += n.produced * dt;
+    for (const n of this.nodes.values()) {
+      if (n.kind !== K.COAL) continue;
+      n.dayProduced += n.produced * dt;
+      if (n.produced > n.dayPeak) n.dayPeak = n.produced;
+    }
     // The hour this step ran in: hourTotal has already moved on, and the step
     // across midnight belongs to the day that just ended.
     const slot = intMod(toInt(Math.floor(fmod(this.hourTotal - dt * 0.5, 24.0))), 24);
@@ -1213,14 +1231,19 @@ export class Sim {
       const hours = !this.classicRules && finishedDay === 1 ? 24.0 - Config.START_HOUR : 24.0;
       n.lastDayShare = clampf(n.dayProduced / ((n.rated > 0.0 ? n.rated : Config.RATED[K.COAL]) * hours), 0.0, 1.0);
       n.dayProduced = 0.0;
+      n.lastDayPeak = n.dayPeak;
+      n.dayPeak = 0.0;
       if (!n.built && n.lastDayShare < Rules.coalIdleShare(this) && (idle === null || n.lastDayShare < idle.lastDayShare)) idle = n;
     }
     if (!this.classicRules && idle !== null && finishedDay < Config.DAYS_TO_WIN) {
       const pct = roundi(idle.lastDayShare * 100);
+      // Play-test 6: say how much reserve it gave at its busiest, so the
+      // nudge does not hide what the grid would lose.
+      const peak = (Math.round(idle.lastDayPeak * 10) / 10).toFixed(1);
       this.events.push({
         text: L(
-          `${idle.name} lief heute nur zu ${pct} %: Abschalten bringt Strukturhilfe und Punkte für den Kohleausstieg`,
-          `${placeName(idle.name)} ran at only ${pct} % today: shutting it down pays transition aid and coal phase-out points`,
+          `${idle.name} lief heute nur zu ${pct} %, am meisten ${peak} GW. Abschalten bringt Strukturhilfe, aber diese Reserve fehlt dann.`,
+          `${placeName(idle.name)} ran at only ${pct} % today, at most ${peak} GW. Shutting it down pays transition aid, but that reserve is gone then.`,
         ),
         pos: idle.pos,
       });
@@ -1249,8 +1272,8 @@ export class Sim {
     if (this.lullFrom >= 0.0 && finishedDay + 1 === Config.LULL_DAY) {
       this.events.push({
         text: L(
-          `Morgen ab ${Config.LULL_FROM_HOUR} Uhr Dunkelflaute: Speicher voll machen, Reserven bereithalten`,
-          `Dark lull tomorrow from ${Config.LULL_FROM_HOUR}:00: fill your storage, keep reserves ready`,
+          `Heute ab ${Config.LULL_FROM_HOUR} Uhr Dunkelflaute: Reserven bereithalten`,
+          `Dark lull today from ${Config.LULL_FROM_HOUR}:00: keep reserves ready`,
         ),
         pos: null,
       });
@@ -1322,6 +1345,13 @@ export class Sim {
   }
 
   /** Share of today's delivered power that came from wind, sun and storage. */
+  /** The Öko meter: today's share, or the last day's once it ended (the end
+   * screen and the evening card showed "Öko 0 %", play-test 6). */
+  greenShareShown(): number {
+    if (this.state !== "running" && this.dayDelivered <= 0.01) return this.ecoShare;
+    return this.dayGreenShare();
+  }
+
   dayGreenShare(): number {
     if (this.dayDelivered <= 0.01) return 0.0;
     return clampf(this.dayGreen / this.dayDelivered, 0.0, 1.0);
@@ -1348,10 +1378,17 @@ export class Sim {
       this.events.push({ text: L(`Erfolg: ${a.title} · ${a.reward}`, `Achievement: ${a.title} · ${a.reward}`), pos: null, achievement: id });
       return true;
     }
-    // Play-test 5: the reward waits for the evening (Config.REWARDS_PER_EVENING).
-    this.pendingRewards.push(id);
     const shown = Rules.achievementFor(a); // a country without sea names some differently
     const tier = ` ${Config.TIER_NAMES[a.tier]}`;
+    // Play-test 6: CO₂ budget and "Ruhm und Ehre" hand out no stock and
+    // clogged the queue; they and anything reached after the end come at once.
+    if (this.state !== "running" || Object.keys(a.give ?? {}).length === 0) {
+      this._payReward(a);
+      this.events.push({ text: L(`Erfolg: ${shown.title}${tier} · ${shown.reward}`, `Achievement: ${shown.title}${tier} · ${shown.reward}`), pos: null, achievement: id });
+      return true;
+    }
+    // Play-test 5: the reward waits for the evening (Config.REWARDS_PER_EVENING).
+    this.pendingRewards.push(id);
     this.events.push({ text: L(`Erfolg: ${shown.title}${tier} · ${shown.reward} kommt am Abend`, `Achievement: ${shown.title}${tier} · ${shown.reward} arrives in the evening`), pos: null, achievement: id });
     return true;
   }
@@ -2077,10 +2114,18 @@ export class Sim {
     // Only the old plants on the map pay Strukturhilfe; a self-built one is
     // demolished like a park (remove_node), else build+shutdown would be free loot.
     if (!this.nodes.has(id) || this.nodes.get(id)!.kind !== K.COAL || this.nodes.get(id)!.built) return false;
+    if (this.shutdownBlocked() !== "") return false;
     const n = this.nodes.get(id)!;
     // Shutting down pays Strukturhilfe and cannot be taken back. Older entries
     // could refer to its lines, so the journal starts fresh.
     this.journal.length = 0;
+    // Play-test 6: the map's own lines to the plant used to come back as
+    // tokens (an HGÜ each), which made shutting down on day 1 free loot. They
+    // go with the plant now; lines the player laid still come back.
+    if (!this.classicRules) {
+      for (const line of this.lines.values()) if ((line.a === id || line.b === id) && line.prebuilt) line.refundToken = false;
+      this.lastShutdownDay = this.day();
+    }
     this._removeLinesOf(id);
     this.nodes.delete(id);
     for (const key in Config.COAL_SHUTDOWN_REWARD) {
@@ -2093,6 +2138,13 @@ export class Sim {
     if (this.oldCoalLeft() === 0) this._unlock("coal_off_all");
     this.solve(0.0);
     return true;
+  }
+
+  /** "" or why no old coal plant can be shut down now: one per day (new
+   * rules, play-test 6), so a day-1 sweep of every plant is not possible. */
+  shutdownBlocked(): string {
+    if (this.classicRules || this.lastShutdownDay !== this.day()) return "";
+    return L("Heute wurde schon ein Kohlekraftwerk abgeschaltet. Das nächste geht ab morgen.", "A coal plant was already shut down today. The next one can go tomorrow.");
   }
 
   applyBuergerPv(id: number): ActionResult {

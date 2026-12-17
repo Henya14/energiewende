@@ -195,7 +195,8 @@ export function incidentMessage(sim: Sim, inc: Incident, what: "soon" | "on" | "
       return L(`${p} läuft wieder`, `${pEn} is running again`);
     case "spike":
       if (what === "soon")
-        return football(inc)
+        // Play-test 6: a "Hitzetag" in the cold, grey Dunkelflaute read wrong.
+        return football(inc) || sim.inLull(inc.startAt) || sim.inLull(inc.endAt)
           ? L(
               `Fußballspiel in ${p}: In ${lead} h für ${dur} h ${pctOf(inc)} % mehr Strombedarf. Sorge für genug Leitung dorthin.`,
               `Football match in ${pEn}: in ${lead} h, ${pctOf(inc)} % more power for ${dur} h. Make sure enough line capacity gets there.`,

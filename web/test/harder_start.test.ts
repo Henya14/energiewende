@@ -65,12 +65,12 @@ describe("A · old coal keeps a base load", () => {
     expect(s.co2Used).toBe(0.0);
   });
 
-  it("a self-built plant and the classic rules have none", () => {
+  it("a self-built plant has one too (play-test 6); the classic rules have none", () => {
     const own = grid(6.0);
     own.coal.built = true;
     own.s.solve(0.0);
-    expect(own.coal.produced).toBeCloseTo(0.0, 6);
-    expect(Rules.coalBase(own.s, own.coal)).toBe(0.0);
+    expect(own.coal.produced).toBeGreaterThan(Config.COAL_BASE_SHARE * Config.RATED[K.COAL] - 0.3); // minus line loss
+    expect(Rules.coalBase(own.s, own.coal)).toBeCloseTo(Config.COAL_BASE_SHARE * own.coal.available, 9);
     const classic = grid(6.0, true);
     expect(classic.coal.produced).toBeCloseTo(0.0, 6);
   });

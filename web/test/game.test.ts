@@ -396,7 +396,7 @@ describe("game flow (main.gd, menu.gd)", () => {
     expect(g.overlay).toEqual({
       kind: "confirm",
       title: "Lausitz abschalten?",
-      body: "Das Kraftwerk geht für immer vom Netz, seine Trassen kommen zurück in den Vorrat. Als Strukturhilfe bekommst du +2 kleine Trassen und +1 Windpark.\n\nReicht die Versorgung ohne die Kohle?",
+      body: "Das Kraftwerk geht für immer vom Netz, die Trassen von der Karte gehen mit ihm, deine eigenen kommen zurück in den Vorrat. Als Strukturhilfe bekommst du +2 kleine Trassen und +1 Windpark. Pro Tag geht nur ein Kraftwerk vom Netz.\n\nReicht die Versorgung ohne die Kohle?",
     });
     // Time stands still while the question is open, and the map takes no input.
     g.tick(0.1);

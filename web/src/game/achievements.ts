@@ -141,6 +141,17 @@ export function badgeFamilies(sim: Sim | null): BadgeFamily[] {
   });
 }
 
+/** The achievements sheet: which rewards still wait for an evening (play-test
+ * 6: "the panel does not show what is waiting"). "" when none. */
+export function waitingRewardText(sim: Sim): string {
+  if (sim.pendingRewards.length === 0) return "";
+  const name = (id: string): string => {
+    const a = Rules.achievementFor(Config.ACHIEVEMENTS.find((x) => x.id === id)!);
+    return `${a.reward} (${a.title})`;
+  };
+  return L("Wartet auf den Abend: ", "Waiting for the evening: ") + sim.pendingRewards.map(name).join(", ") + ".";
+}
+
 /** The evening card's line about rewards (play-test 5): what this evening
  * brought, and how many still wait. "" when there is nothing to say. */
 export function eveningRewardText(sim: Sim): string {

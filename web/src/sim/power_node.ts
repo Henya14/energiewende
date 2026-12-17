@@ -36,6 +36,10 @@ export class PowerNode {
    * the player when shutting a plant down is safe. */
   dayProduced = 0.0;
   lastDayShare = -1.0;
+  /** Coal: the most it delivered so far today and yesterday (GW). Play-test 6:
+   * "ran at only 25 %" hid that its evening reserve was what kept the grid up. */
+  dayPeak = 0.0;
+  lastDayPeak = -1.0;
   /** Power in GW; 0 means the default for the kind (Config.RATED). */
   rated = 0.0;
 

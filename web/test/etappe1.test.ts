@@ -62,12 +62,13 @@ describe("6 · coal phase-out you can see", () => {
     const s = g.sim!;
     const coal = oldCoal(s)[0];
     coal.lastDayShare = 0.12;
+    coal.lastDayPeak = 6.8;
     const lines = s.inventory.line_small ?? 0;
     g.pointerDown(coal.pos, 0);
     g.pointerUp(coal.pos, 0);
     expect(g.info.action?.label).toBe("Abschalten");
     expect(g.info.body).toContain("Gestern lief es zu 12 %");
-    expect(g.info.body).toContain("Wird kaum gebraucht");
+    expect(g.info.body).toContain("Am meisten: 6.8 GW"); // play-test 6: the peak, not "Wird kaum gebraucht"
     g.infoAction();
     expect(g.overlay.kind).toBe("confirm");
     expect(s.nodes.has(coal.id)).toBe(true); // nothing happens before the yes

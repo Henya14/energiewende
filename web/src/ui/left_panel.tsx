@@ -232,7 +232,7 @@ export function LeftPanel({ game }: { game: GameApi }) {
       </div>
       <div style={{ height: 2 }} />
       <Meter name="CO₂" share={sim !== null ? sim.co2Share() : 0} color={Config.C_COAL} tip={T.TIP_CO2} />
-      <Meter name={L("Öko", "Green")} share={sim !== null ? sim.dayGreenShare() : 0} color={Config.C_GREEN} tip={T.TIP_ECO} corridor />
+      <Meter name={L("Öko", "Green")} share={sim !== null ? sim.greenShareShown() : 0} color={Config.C_GREEN} tip={T.TIP_ECO} corridor />
       {sim !== null && showH2(sim) && <Meter name="H₂" share={sim.h2Stored / Config.H2_CAP_GWH} color={Config.C_H2} tip={h2Tip(sim.h2Stored)} />}
       <div class="lp-build">
         <span class="section-head">{L("BAUEN", "BUILD")}</span>

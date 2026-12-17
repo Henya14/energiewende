@@ -15,7 +15,7 @@ import * as FB from "../game/feedback";
 import { CARD_ICONS, cardText, cardTitle, ecoSummary, ecoSummaryColor, fitFontSize, upgradeHeads } from "../game/hud_text";
 import { BadgeIcon, CardIcon } from "./card_icon";
 import { measureText } from "./measure";
-import { badgeFamilies, eveningRewardText } from "../game/achievements";
+import { badgeFamilies, eveningRewardText, waitingRewardText } from "../game/achievements";
 import { COUNTRIES, countryById } from "../sim/countries";
 import { DAILY_PER_DATE, copyText, countryName, dailyChallenge, dateText, localDateKey } from "../game/daily";
 import { countryCode, starText, thresholdText, type CampaignState } from "../game/campaign";
@@ -238,7 +238,7 @@ function CampaignBlock({ camp }: { camp: CampaignState }) {
             {L("Spiel die Länder in der Reihenfolge oben. Fett ist das nächste.", "Play the countries in the order above. The bold one is next.")}
           </li>
           <li>
-            {L("Dein Bestwert in einem Land bringt bis zu 3 Sterne", "Your best score in a country earns up to 3 stars")}
+            {L("Dein Bestwert aus einem gewonnenen Spiel bringt bis zu 3 Sterne", "Your best score from a won game earns up to 3 stars")}
             {camp.next !== null ? ` (${countryCode(camp.next)}: ${thresholdText(camp.next)})` : ""}
             {L(". Ab 1 Stern ist das nächste Land dran.", ". At 1 star the next country is up.")}
           </li>
@@ -527,8 +527,8 @@ function AchievementsSheet({ game }: { game: GameApi }) {
       body={
         game.sim !== null && !game.sim.classicRules
           ? L(
-              `${done} von ${all} geschafft. Jede Reihe hat Bronze, Silber und Gold; jede Stufe zählt einmal pro Spiel. Ihre Belohnung kommt am Abend, höchstens ${Config.REWARDS_PER_EVENING} pro Abend.`,
-              `${done} of ${all} done. Every row has bronze, silver and gold; each tier counts once per game. Its reward arrives in the evening, at most ${Config.REWARDS_PER_EVENING} per evening.`,
+              `${done} von ${all} geschafft. Jede Reihe hat Bronze, Silber und Gold; jede Stufe zählt einmal pro Spiel. Neues im Vorrat kommt am Abend, höchstens ${Config.REWARDS_PER_EVENING} pro Abend; CO₂-Budget sofort. ${waitingRewardText(game.sim!)}`.trim(),
+              `${done} of ${all} done. Every row has bronze, silver and gold; each tier counts once per game. New stock arrives in the evening, at most ${Config.REWARDS_PER_EVENING} per evening; CO₂ budget at once. ${waitingRewardText(game.sim!)}`.trim(),
             )
           : L(
               `${done} von ${all} geschafft. Jede Reihe hat Bronze, Silber und Gold; jede Stufe zählt einmal pro Spiel und bringt sofort eine Belohnung.`,

@@ -86,10 +86,11 @@ export function demandFactor(sim: RuleSim, kind: number, hour: number): number {
 
 // --- Old coal: base load (play-test 5) ---------------------------------------------
 
-/** GW an old coal plant must run this step (Config.COAL_BASE_SHARE of what it
- * can give); 0 for a self-built one and under classic rules. */
+/** GW a coal plant must run this step (Config.COAL_BASE_SHARE of what it can
+ * give); 0 under classic rules. Play-test 6: a self-built one too, else
+ * "shut the old ones down on day 1, run your own as free backup" always won. */
 export function coalBase(sim: RuleSim, n: PowerNode): number {
-  if (sim.classicRules || n.built || n.kind !== K.COAL) return 0.0;
+  if (sim.classicRules || n.kind !== K.COAL) return 0.0;
   return Config.COAL_BASE_SHARE * n.available;
 }
 

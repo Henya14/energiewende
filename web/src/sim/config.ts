@@ -255,6 +255,9 @@ export const COAL_BASE_SHARE = 0.25;
  * still lights up at once, but its reward waits in a queue; each evening
  * delivers this many, oldest first. New rules only. */
 export const REWARDS_PER_EVENING = 2;
+/** Play-test 6: the Dunkelflaute is announced this many hours ahead (noon the
+ * day before), while the sun can still fill storage. */
+export const LULL_WARN_HOURS = 18;
 export const COAL_SHUTDOWN_REWARD: Readonly<Inventory> = { line_small: 2, wind: 1 };
 
 /** Play-test 4: "Kleine Trassen in größere Trassen umtauschen können". This

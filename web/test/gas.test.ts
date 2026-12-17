@@ -9,15 +9,18 @@ import { Vec2 } from "../src/sim/vec2";
 import { add, BIG, emptySim, K } from "./gd_helpers";
 import { FakeStorage, seeded } from "./fakes";
 
-/** A town of `demand` GW fed by a gas plant and a coal plant, nothing green. */
+/** Every coal plant's base load (play-test 6: self-built ones too). */
+const BASE = Config.COAL_BASE_SHARE * Config.RATED[K.COAL];
+
+/** A town fed by a gas plant and a coal plant, nothing green: `demand` GW on
+ * top of the coal plant's base load, which always runs first. */
 function grid(demand: number) {
   const s = emptySim();
   s.classicRules = false;
   s.inventory.line_big = 4;
-  const town = add(s, K.INDUSTRY, 500, demand);
+  const town = add(s, K.INDUSTRY, 500, demand + BASE);
   const gas = add(s, K.GAS, 300);
   const coal = add(s, K.COAL, 700);
-  // Self-built: an old one keeps a base load before gas (play-test 5).
   coal.built = true;
   expect(s.buildLine(gas.id, town.id, BIG).ok).toBe(true);
   expect(s.buildLine(coal.id, town.id, BIG).ok).toBe(true);
@@ -29,9 +32,9 @@ describe("gas plant", () => {
     const { s, gas, coal } = grid(2.0);
     s.solve(1.0);
     expect(gas.produced).toBeCloseTo(2.0, 6);
-    expect(coal.produced).toBeCloseTo(0.0, 6);
+    expect(coal.produced).toBeCloseTo(BASE, 6); // only its base load
     expect(s.nowGas).toBeCloseTo(2.0, 6);
-    expect(s.co2Used).toBeCloseTo(2.0 * Config.GAS_CO2_PER_GWH, 6);
+    expect(s.co2Used).toBeCloseTo(2.0 * Config.GAS_CO2_PER_GWH + BASE, 6); // coal: 1 per GWh
     expect(s.totalGas).toBeCloseTo(2.0, 6);
   });
 
@@ -39,7 +42,7 @@ describe("gas plant", () => {
     const big = grid(5.0);
     big.s.solve(1.0);
     expect(big.gas.produced).toBeCloseTo(Config.RATED[K.GAS], 6);
-    expect(big.coal.produced).toBeCloseTo(5.0 - Config.RATED[K.GAS], 6);
+    expect(big.coal.produced).toBeCloseTo(BASE + 5.0 - Config.RATED[K.GAS], 6);
     const small = grid(1.0);
     small.s.solve(0.0);
     expect(small.s.nowGasReserve).toBeCloseTo(Config.RATED[K.GAS] - 1.0, 6);

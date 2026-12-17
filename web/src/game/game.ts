@@ -58,6 +58,21 @@ export const OTHER_TAB_MESSAGE = L("Spiel ist in einem anderen Tab offen: hier w
 /** Names of the power sources, in the order of PowerLine.Source. */
 export const MIX_NAMES: readonly string[] = [L("Ökostrom (Wind, Sonne, Import)", "Green power (wind, sun, import)"), L("Speicher", "Storage"), L("Kohle", "Coal")];
 export const MIX_COLORS: readonly string[] = [Config.C_GREEN, Config.C_STORAGE, Config.C_COAL];
+
+/** A mix part's name. The third part is every plant that is not green: it was
+ * called "Kohle" even for gas and nuclear (play-test 6), so it names the kinds
+ * on this map. */
+export function mixName(sim: Sim, i: number): string {
+  if (i !== 2) return MIX_NAMES[i];
+  const kinds: string[] = [];
+  const has = (k: number) => [...sim.nodes.values()].some((n) => n.kind === k);
+  if (has(K.COAL)) kinds.push(L("Kohle", "coal"));
+  if (has(K.GAS)) kinds.push("Gas");
+  if (has(K.NUCLEAR)) kinds.push(L("Atom", "nuclear"));
+  if (kinds.length === 0 || kinds.length === 1 && has(K.COAL)) return MIX_NAMES[2];
+  if (kinds.length === 1) return has(K.GAS) ? "Gas" : L("Atomkraft", "Nuclear");
+  return L(`Kraftwerke (${kinds.join(", ")})`, `Power plants (${kinds.join(", ")})`);
+}
 /** "noch frei" in the line card: Color("e2d3b0"). */
 export const C_FREE = "#e2d3b0";
 
@@ -1158,15 +1173,23 @@ export class Game implements GameApi {
 
   /** Asks before an old coal plant goes off the grid (right-click or the card's button). */
   private _askShutdown(id: number): void {
+    const blocked = this.sim!.shutdownBlocked();
+    if (blocked !== "") {
+      this.toast(blocked);
+      return;
+    }
     const node = this.sim!.nodes.get(id)!;
+    const lines = this.sim!.classicRules
+      ? L("seine Trassen kommen zurück in den Vorrat", "its lines come back to your stock")
+      : L("die Trassen von der Karte gehen mit ihm, deine eigenen kommen zurück in den Vorrat", "the map's lines go with it, your own come back to your stock");
     this.pendingCoal = id;
     this._cancelDrag();
     this.overlay = {
       kind: "confirm",
       title: L(`${node.name} abschalten?`, `Shut down ${placeName(node.name)}?`),
       body: L(
-        `Das Kraftwerk geht für immer vom Netz, seine Trassen kommen zurück in den Vorrat. Als Strukturhilfe bekommst du ${this._shutdownReward()}.\n\nReicht die Versorgung ohne die Kohle?`,
-        `The plant goes off the grid for good, its lines come back to your stock. As transition aid you get ${this._shutdownReward()}.\n\nIs the supply enough without the coal?`,
+        `Das Kraftwerk geht für immer vom Netz, ${lines}. Als Strukturhilfe bekommst du ${this._shutdownReward()}.${this.sim!.classicRules ? "" : " Pro Tag geht nur ein Kraftwerk vom Netz."}\n\nReicht die Versorgung ohne die Kohle?`,
+        `The plant goes off the grid for good, ${lines}. As transition aid you get ${this._shutdownReward()}.${this.sim!.classicRules ? "" : " Only one plant per day can go."}\n\nIs the supply enough without the coal?`,
       ),
     };
   }
@@ -1265,7 +1288,12 @@ export class Game implements GameApi {
         // Play-test 5: an old plant keeps a base load until it is shut down.
         const base = Rules.coalBase(sim, n);
         const share = Rules.coalBaseText();
-        body = base > 0.0
+        body = base > 0.0 && n.built
+          ? L(
+              `Eigenes Kohlekraftwerk: Es liefert zuerst ${share} seiner Leistung (${f1(base)} GW), erst danach kommen Wind und Sonne zum Zug. Der Rest ist Reserve. Jede GWh verbraucht CO₂-Budget.\n\nLiefert ${f1(n.produced)} von ${f1(n.available)} GW`,
+              `Your own coal plant: it supplies ${share} of its power first (${f1(base)} GW); only then do wind and sun get their turn. The rest is reserve. Every GWh uses CO₂ budget.\n\nDelivers ${f1(n.produced)} of ${f1(n.available)} GW`,
+            )
+          : base > 0.0
           ? L(
               `Altes Kraftwerk: Es liefert zuerst ${share} seiner Leistung (${f1(base)} GW), erst danach kommen Wind und Sonne zum Zug. Das endet erst, wenn du es abschaltest. Jede GWh verbraucht CO₂-Budget.\n\nLiefert ${f1(n.produced)} von ${f1(n.available)} GW`,
               `Old plant: it supplies ${share} of its power first (${f1(base)} GW); only then do wind and sun get their turn. That only ends when you shut it down. Every GWh uses CO₂ budget.\n\nDelivers ${f1(n.produced)} of ${f1(n.available)} GW`,
@@ -1277,11 +1305,13 @@ export class Game implements GameApi {
         if (n.lastDayShare >= 0.0) {
           const pct = roundi(n.lastDayShare * 100);
           body += L(`\nGestern lief es zu ${pct} % seiner Leistung.`, `\nYesterday it ran at ${pct} % of its power.`);
-          if (!n.built && n.lastDayShare < Rules.coalIdleShare(sim)) body += L(" Wird kaum gebraucht.", " Hardly needed.");
+          // Play-test 6: "Wird kaum gebraucht" hid its evening reserve.
+          if (n.lastDayPeak >= 0.0) body += L(` Am meisten: ${f1(n.lastDayPeak)} GW.`, ` At most: ${f1(n.lastDayPeak)} GW.`);
         }
         body += n.built
           ? L("\n\nSelbst gebaut. Rechtsklick: abreißen (ohne Strukturhilfe)", "\n\nBuilt by you. Right-click: demolish (no transition aid)")
           : L(`\n\nAbschalten bringt Strukturhilfe (${this._shutdownReward()}) und Punkte für den Kohleausstieg.`, `\n\nShutting it down pays transition aid (${this._shutdownReward()}) and coal phase-out points.`);
+        if (!n.built && sim.shutdownBlocked() !== "") body += `\n${sim.shutdownBlocked()}`;
         break;
       }
       case K.GAS:
@@ -1465,7 +1495,7 @@ export class Game implements GameApi {
       total = n.demand + roof;
       parts.push(part(L("Bürger-PV (eigenes Dach)", "Rooftop solar (own roof)"), roof, total, Config.C_SOLAR));
     }
-    for (let i = 0; i < 3; i++) parts.push(part(MIX_NAMES[i], n.deliveredBy[i], total, MIX_COLORS[i]));
+    for (let i = 0; i < 3; i++) parts.push(part(mixName(sim, i), n.deliveredBy[i], total, MIX_COLORS[i]));
     const missing = Math.max(0.0, n.demand - n.delivered);
     if (missing > 0.05) parts.push(part(L("fehlt", "missing"), missing, total, Config.C_DANGER));
     return { parts, total };
@@ -1530,7 +1560,7 @@ export class Game implements GameApi {
       const by = lineMix(l);
       const parts: MixPart[] = [];
       for (let i = 0; i < 3; i++) {
-        if (by[i] > 0.05) parts.push({ name: MIX_NAMES[i], value: `${f1(by[i])} GW · ${roundi((by[i] / flow) * 100)} %`, amount: by[i], color: MIX_COLORS[i] });
+        if (by[i] > 0.05) parts.push({ name: mixName(sim, i), value: `${f1(by[i])} GW · ${roundi((by[i] / flow) * 100)} %`, amount: by[i], color: MIX_COLORS[i] });
       }
       const free = Math.max(0.0, l.capacity - flow);
       if (free > 0.05) parts.push({ name: L("noch frei", "still free"), value: `${f1(free)} GW`, amount: free, color: C_FREE });

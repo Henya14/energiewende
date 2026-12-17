@@ -51,8 +51,8 @@ export const TIP_H2 = L(
   "Hydrogen: gas plants burn it first. It comes from surplus green power (electrolyser), so it is green and CO₂-free.",
 );
 export const TIP_NUCLEAR = L(
-  "Atomkraft: CO₂-frei, aber kein Ökostrom. Ein AKW ändert seine Leistung nur langsam (15 % pro Stunde) und läuft auch, wenn Wind und Sonne reichen.",
-  "Nuclear: CO₂-free, but not green power. A nuclear plant changes its output only slowly (15 % per hour) and keeps running even when wind and sun are enough.",
+  "Atomkraft: CO₂-frei, aber kein Ökostrom. Ein AKW ändert seine Leistung nur langsam (15 % pro Stunde): Nach einem sonnigen Mittag ist es heruntergefahren und braucht Stunden bis zur vollen Leistung am Abend.",
+  "Nuclear: CO₂-free, but not green power. A nuclear plant changes its output only slowly (15 % per hour): after a sunny noon it has ramped down and needs hours to reach full power in the evening.",
 );
 export const TIP_GREEN = L("Ökostrom: Strom aus Wind und Sonne, der gerade\nbei Städten und Industrie ankommt.", "Green power: power from wind and sun that is\nreaching cities and industry right now.");
 export const TIP_WIND = L("Wind: Ökostrom aus Windparks, der gerade\nbei Städten und Industrie ankommt.", "Wind: green power from wind farms that is\nreaching cities and industry right now.");
