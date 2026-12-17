@@ -137,17 +137,17 @@ describe("the big release of 2026-12-17", () => {
     }
   });
 
-  it("repeats every item of today (Poland went into the balance item), tonight first", () => {
+  it("groups today's changes by topic, not by the hour they came (Henrik)", () => {
     const big = NEWS.find((e) => e.id === "2026-12-17e")!;
     expect(big.headline).toBe("Großes Update");
     expect(big.covers).toEqual(["2026-12-17d", "2026-12-17c", "2026-12-17b", "2026-12-17"]);
-    const titles = new Set(big.items.map((i) => i.title));
-    const renamed: Record<string, string> = { Polen: "Feinschliff Balance", "Alte Kohlekraftwerke laufen weiter": "Kohlekraftwerke laufen weiter" };
-    for (const id of big.covers ?? []) {
-      for (const it of NEWS.find((e) => e.id === id)!.items) expect(titles.has(renamed[it.title] ?? it.title), it.title).toBe(true);
+    expect([...new Set(big.items.map((i) => i.group))]).toEqual(["Ein härterer Start", "Bauen", "Wetter", "Länder und Karten", "Besser zu sehen"]);
+    const all = big.items.map((i) => `${i.title} ${i.text}`).join(" ");
+    expect(all).not.toMatch(/heute Abend|Heute schon/);
+    // The covered entries' main points are still in it.
+    for (const fact of ["ein Viertel", "ein altes Kraftwerk pro Tag", "am Abend", "gewonnene Spiele", "mittlere Trasse", "Taste M", "F drücken", "Umspannwerk", "Offshore-Paket", "24 statt 36", "mittags am Tag davor", "Trapani", "Kärnten", "Polen", "Import/Export", "Speicher", "„Kohle“"]) {
+      expect(all, fact).toContain(fact);
     }
-    expect(big.items.find((i) => i.title === "Feinschliff Balance")!.text).toContain("Polen");
-    expect([...new Set(big.items.map((i) => i.group))]).toEqual(["Neu heute Abend", "Heute schon gekommen"]);
   });
 
   it("every line exists in English too", async () => {
@@ -163,7 +163,7 @@ describe("the big release of 2026-12-17", () => {
       en.items.forEach((it, k) => {
         expect(it.text, it.title).not.toBe(de.items[k].text);
         expect(it.text).not.toMatch(/[äöüß]| und | der | die | das /);
-        expect(["New tonight", "Earlier today"]).toContain(it.group);
+        expect(["A harder start", "Building", "Weather", "Countries and maps", "Easier to see"]).toContain(it.group);
       });
     } finally {
       i18n.setLangForTest("de");
