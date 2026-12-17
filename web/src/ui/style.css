@@ -2370,3 +2370,81 @@ h4 {
   right: 14px;
   bottom: 12px;
 }
+
+/* The campaign's jury ceremony (finale.tsx). Over the whole screen, panels too. */
+.ov.finale {
+  z-index: 40;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  background: rgba(26, 28, 36, 0.72);
+}
+.finale-confetti {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  pointer-events: none;
+  z-index: 1;
+}
+.finale-card {
+  position: relative;
+  width: min(560px, calc(100vw - 24px));
+  background: var(--card);
+  border-bottom: 3px solid var(--card-edge);
+  border-radius: 18px;
+  box-shadow: var(--card-shadow);
+  padding: 30px 28px 26px;
+  text-align: center;
+}
+.finale-lead {
+  margin: 0;
+  font-size: 16px;
+  color: var(--ink-soft);
+}
+.finale-rank {
+  font-family: var(--head);
+  font-size: clamp(30px, 7vw, 46px);
+  line-height: 1.15;
+  color: var(--ink);
+  min-height: 2.4em;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  margin: 14px 0 6px;
+}
+.finale-rank.landed {
+  color: var(--danger);
+  animation: finale-pop 0.45s cubic-bezier(0.2, 1.7, 0.4, 1) both;
+}
+@keyframes finale-pop {
+  from { transform: scale(0.5); }
+  to { transform: scale(1.12); }
+}
+.finale-sub,
+.finale-buttons {
+  opacity: 0;
+  transition: opacity 0.4s 0.5s;
+}
+.finale-sub.shown,
+.finale-buttons.shown {
+  opacity: 1;
+}
+.finale-sub {
+  margin: 4px 0 18px;
+  font-size: 15px;
+  color: var(--ink);
+}
+.finale-buttons {
+  display: flex;
+  gap: 12px;
+  justify-content: center;
+}
+@media (prefers-reduced-motion: reduce) {
+  .finale-rank.landed { animation: none; }
+  .finale-sub, .finale-buttons { transition: none; }
+}
+.camp-finale {
+  display: block;
+  margin-top: 8px;
+}

@@ -76,7 +76,10 @@ export type Overlay =
   | { kind: "credits"; back: "start" | "menu" | "game" }
   /** "Was ist neu" after an update (news.ts). */
   | { kind: "news"; back: "start" | "menu"; entries: readonly NewsEntry[] }
-  | { kind: "feedback"; back: "start" | "menu" | "game" | "end" };
+  | { kind: "feedback"; back: "start" | "menu" | "game" | "end" }
+  /** The campaign's jury ceremony (campaign.ts FINALE_RANK). `then`: what comes
+   * back when it closes (the game's end card, or the start screen). */
+  | { kind: "finale"; then: Overlay };
 
 /** Roadmap r7: the end of a Herausforderung des Tages. It goes only into the
  * daily list (`record` is then empty), and `share` is the text to copy. */
@@ -149,6 +152,9 @@ export interface GameApi {
   escape(): void;
   resume(): void;
   showOverlay(o: Overlay): void;
+  /** The campaign's jury ceremony: replay from the campaign box, and close. */
+  showFinale?(): void;
+  closeFinale?(): void;
 
   // Controls
   selectTool(t: Tool): void;

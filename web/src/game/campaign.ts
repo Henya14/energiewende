@@ -15,7 +15,7 @@ import { COUNTRIES, countryById } from "../sim/countries";
 import type { Inventory } from "../sim/config";
 import { startBonus } from "../sim/start_bonus";
 import { loadHighscores } from "./highscores";
-import type { StorageLike } from "./storage";
+import { readText, writeText, type StorageLike } from "./storage";
 
 /** The recommended order. Germany first (the home map), the hardest last. */
 export const CAMPAIGN_ORDER: readonly string[] = ["de", "at", "dk", "fr", "it", "pl", "gb"];
@@ -112,4 +112,53 @@ export function thresholdText(country: string): string {
 /** Short country code for the path line ("DE"). */
 export function countryCode(id: string): string {
   return countryById(id) !== null ? id.toUpperCase() : id;
+}
+
+// --- The finale (Henrik, 2026-12-17) --------------------------------------------------
+// Once every country of the campaign has its first star, a jury ceremony spins
+// through grand titles and stops on the joke rank. It comes up once, at the end
+// of the won game that completes the campaign; the campaign box can replay it.
+//
+// Storage: one key, written in one setItem before the ceremony shows (state
+// first, then what makes it visible). If the write fails the ceremony shows
+// anyway and comes again after the next won game: harmless. Two tabs finishing
+// at once both show it and both write "1": also harmless.
+
+export const FINALE_KEY = "energiewende.finale.v1";
+
+/** The rank, in every language: Henrik wants it untranslated. */
+export const FINALE_RANK = "Du bist doof";
+
+/** Grand titles the roulette spins through before it stops on FINALE_RANK. */
+export function finaleTitles(): string[] {
+  return [
+    L("Netzmeisterin", "Grid master"),
+    L("Kilowatt-Kaiser", "Kilowatt emperor"),
+    L("Großmeister der Energiewende", "Grandmaster of the energy transition"),
+    L("Sonnenkönigin", "Sun queen"),
+    L("Kanzler der Kabel", "Chancellor of cables"),
+    L("Windflüsterer", "Wind whisperer"),
+    L("Herrin der Hochspannung", "Lady of high voltage"),
+    L("Baron von Batterie", "Baron of batteries"),
+  ];
+}
+
+/** Every country of the path has at least one star. */
+export function campaignComplete(c: CampaignState): boolean {
+  return c.countries.length > 0 && c.countries.every((x) => x.stars >= 1);
+}
+
+export function finaleSeen(storage: StorageLike | null): boolean {
+  return readText(storage, FINALE_KEY) === "1";
+}
+
+/** False when the storage refuses (then the ceremony may come again). */
+export function markFinaleSeen(storage: StorageLike | null): boolean {
+  return writeText(storage, FINALE_KEY, "1");
+}
+
+/** Delays (ms) between the roulette's steps: fast at first, then slower, like
+ * a wheel running out. The last step lands on FINALE_RANK. */
+export function rouletteDelays(steps = 22): number[] {
+  return Array.from({ length: steps }, (_, k) => Math.round(55 + k * k));
 }

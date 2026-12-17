@@ -18,7 +18,8 @@ import { measureText } from "./measure";
 import { badgeFamilies, eveningRewardText, waitingRewardText } from "../game/achievements";
 import { COUNTRIES, countryById } from "../sim/countries";
 import { DAILY_PER_DATE, copyText, countryName, dailyChallenge, dateText, localDateKey } from "../game/daily";
-import { countryCode, starText, thresholdText, type CampaignState } from "../game/campaign";
+import { campaignComplete, countryCode, starText, thresholdText, type CampaignState } from "../game/campaign";
+import { FinaleSheet } from "./finale";
 import { startBonusRule, startBonusText } from "../sim/start_bonus";
 
 /** Overlay card: dim layer, centred card with heading and body (hud.gd _open_overlay). */
@@ -156,7 +157,7 @@ function StartSheet({ game, o, phone }: { game: GameApi; o: Extract<Overlay, { k
           );
         })}
       </div>
-      {camp !== null && <CampaignBlock camp={camp} />}
+      {camp !== null && <CampaignBlock camp={camp} onFinale={campaignComplete(camp) ? () => game.showFinale?.() : undefined} />}
       <p class="ov-small">
         {phone
           ? L(
@@ -217,7 +218,7 @@ function DailyBlock({ game }: { game: GameApi }) {
 
 /** Kampagne mit Sternen (roadmap r8): the path over the countries, the stars
  * so far and the start bonus they bring. A recommendation, never a lock. */
-function CampaignBlock({ camp }: { camp: CampaignState }) {
+function CampaignBlock({ camp, onFinale }: { camp: CampaignState; onFinale?: () => void }) {
   const bonus = startBonusText(camp.bonus);
   return (
     <div class="camp-block">
@@ -250,6 +251,11 @@ function CampaignBlock({ camp }: { camp: CampaignState }) {
           </li>
         </ol>
         <span class="ov-small">{L("Nur ein Vorschlag: alle Länder bleiben frei wählbar.", "Just a suggestion: every country stays open.")}</span>
+        {onFinale !== undefined && (
+          <button class="btn camp-finale" onClick={onFinale}>
+            {L("Alle Länder geschafft: Ehrung nochmal ansehen", "Every country done: watch the ceremony again")}
+          </button>
+        )}
       </div>
     </div>
   );
@@ -754,5 +760,8 @@ export function Overlays({ game, phone = false, fullscreen = false }: { game: Ga
       return <HighscoresSheet game={game} />;
     case "feedback":
       return <FeedbackSheet game={game} />;
+    case "finale":
+      // Over the end card or start screen it came from (closeFinale brings it back).
+      return <FinaleSheet game={game} />;
   }
 }

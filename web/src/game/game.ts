@@ -25,7 +25,7 @@ import { Selection } from "./selection";
 import { shortPlaces } from "../map/shortage";
 import { SAVE_KEY, loadContinuable, loadSettings, saveSettings, writeText } from "./storage";
 import { takeUnseenNews } from "./news";
-import { campaignState, type CampaignState } from "./campaign";
+import { campaignComplete, campaignState, finaleSeen, markFinaleSeen, type CampaignState } from "./campaign";
 import { entryFor, loadHighscores, recordHighscore, type HighscoreEntry, type RecordResult } from "./highscores";
 import { countryName, dailyChallenge, dateText, isDailyDate, loadDaily, recordDaily, shareText, type DailyEntry } from "./daily";
 import { score, type Score } from "./score";
@@ -383,6 +383,7 @@ export class Game implements GameApi {
       case "upgrade":
       case "end":
       case "confirm":
+      case "finale":
         return;
       case "start":
         if (this.sim !== null) this._pauseForMenu();
@@ -437,6 +438,9 @@ export class Game implements GameApi {
         return;
       case "confirm":
         this.confirm(false);
+        return;
+      case "finale":
+        this.closeFinale();
         return;
       case "upgrade":
         if (this.peeking) this.peek(false); // Esc brings the card back
@@ -518,7 +522,7 @@ export class Game implements GameApi {
       case "lost":
       case "won":
         this.pendingCoal = -1;
-        this.overlay = { kind: "end", won: sim.state === "won", reason: sim.endReason, stats: statsText(sim), ...this._recordEnd(sim) };
+        this.overlay = this._withFinale(sim, { kind: "end", won: sim.state === "won", reason: sim.endReason, stats: statsText(sim), ...this._recordEnd(sim) });
         break;
     }
   }
@@ -544,6 +548,32 @@ export class Game implements GameApi {
     }
     this._recorded.set(sim, out);
     return out;
+  }
+
+  /** The won game that completes the campaign gets the jury ceremony first,
+   * once (campaign.ts). Runs after _recordEnd, so this game's star counts.
+   * The seen-flag is written before the ceremony shows; a failed write only
+   * lets it come again after the next won game. */
+  private _withFinale(sim: Sim, end: Overlay): Overlay {
+    if (sim.state !== "won" || isDailyDate(sim.dailyDate)) return end;
+    const storage = this.deps.storage;
+    if (finaleSeen(storage) || !campaignComplete(campaignState(storage))) return end;
+    markFinaleSeen(storage);
+    return { kind: "finale", then: end };
+  }
+
+  /** "Ehrung nochmal ansehen" in the campaign box, and closing the ceremony. */
+  showFinale(): void {
+    if (this.overlay.kind === "finale") return;
+    this.overlay = { kind: "finale", then: this.overlay };
+    this._changed();
+  }
+
+  closeFinale(): void {
+    const o = this.overlay;
+    if (o.kind !== "finale") return;
+    this.overlay = o.then;
+    this._changed();
   }
 
   /** Kampagne mit Sternen (roadmap r8): stars per country, next country, start bonus. */
