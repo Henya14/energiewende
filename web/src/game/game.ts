@@ -614,10 +614,11 @@ export class Game implements GameApi {
     const a = Sim.achievement(id);
     if (a === null) return;
     const family = Config.ACHIEVEMENT_FAMILIES.find((f) => f.id === a.family);
+    const shown = Rules.achievementFor(a);
     // Play-test 5: a reward that waits for the evening says so on the medal.
     const waits = this.sim !== null && this.sim.pendingRewards.includes(id);
     const reward = waits ? a.reward + L(" · kommt am Abend", " · arrives in the evening") : a.reward;
-    this.medals.push({ key: this._nextMedalKey++, id, title: a.title, tier: a.tier, reward, icon: family?.icon ?? "eco", age: 0 });
+    this.medals.push({ key: this._nextMedalKey++, id, title: shown.title, tier: a.tier, reward, icon: family?.icon ?? "eco", age: 0 });
     if (!this._unseen.includes(id)) this._unseen.push(id);
     this._changed();
   }
@@ -716,8 +717,12 @@ export class Game implements GameApi {
     const picked = sim.nodes.get(this.selection.node);
     if (this.moving !== -1) {
       this._endMove();
-    } else if (picked !== undefined && picked.kind === K.COAL && !picked.built) {
+    } else if (picked !== undefined && sim.canShutDown(picked.id)) {
       this._askShutdown(picked.id);
+    } else if (picked !== undefined && picked.kind === K.GAS && !sim.classicRules) {
+      // Sven, 2026-12-17: gas on (before the storage) or standby.
+      const r = sim.toggleGas(picked.id);
+      this.toast(r.ok ? r.label! : r.reason, !r.ok);
     } else if (picked !== undefined && picked.kind === K.INDUSTRY && !sim.classicRules) {
       // Roadmap r4: Lastabwurf, no question first (it is the emergency brake).
       const r = sim.shedLoad(picked.id);
@@ -998,13 +1003,37 @@ export class Game implements GameApi {
     return !this._blocked() && this.sim !== null && this.sim.state === "running" && this.pendingCoal === -1;
   }
 
+  /** Sven, 2026-12-17: back on the map from the evening card, hovering and
+   * clicking did nothing (the game is not running then). Looking works now:
+   * hover and the info cards; building still waits for the card. */
+  private _lookOnly(): boolean {
+    return this.peeking && this.sim !== null && this.pendingCoal === -1;
+  }
+
   pointerMove(p: Vec2): void {
+    if (this._lookOnly()) {
+      const n = this.view.nodeAt(p);
+      this.view.hoverNode = n;
+      this.hoverLine = n === -1 ? this.view.lineAt(p) : -1;
+      this._updateInfo();
+      this._changed();
+      return;
+    }
     if (!this._mapInputOpen()) return;
     this._onMove(p);
     this._changed();
   }
 
   pointerDown(p: Vec2, button: number): void {
+    if (this._lookOnly()) {
+      if (button === 0) {
+        const n = this.view.nodeAt(p);
+        this.selection.click(n, n === -1 ? this.view.lineAt(p) : -1);
+        this._updateInfo();
+        this._changed();
+      }
+      return;
+    }
     if (!this._mapInputOpen()) return;
     if (button === 0) {
       this._onLeftDown(p);
@@ -1219,8 +1248,8 @@ export class Game implements GameApi {
       kind: "confirm",
       title: L(`${node.name} abschalten?`, `Shut down ${placeName(node.name)}?`),
       body: L(
-        `Das Kraftwerk geht für immer vom Netz, ${lines}. Als Strukturhilfe bekommst du ${this._shutdownReward()}.${this.sim!.classicRules ? "" : " Pro Tag geht nur ein Kraftwerk vom Netz."}\n\nReicht die Versorgung ohne die Kohle?`,
-        `The plant goes off the grid for good, ${lines}. As transition aid you get ${this._shutdownReward()}.${this.sim!.classicRules ? "" : " Only one plant per day can go."}\n\nIs the supply enough without the coal?`,
+        `Das Kraftwerk geht für immer vom Netz, ${lines}. Als Strukturhilfe bekommst du ${this._shutdownReward()}.${this.sim!.classicRules ? "" : " Pro Tag geht nur ein Kraftwerk vom Netz."}\n\nReicht die Versorgung ohne ${node.kind === K.NUCLEAR ? "den Atomstrom" : "die Kohle"}?`,
+        `The plant goes off the grid for good, ${lines}. As transition aid you get ${this._shutdownReward()}.${this.sim!.classicRules ? "" : " Only one plant per day can go."}\n\nIs the supply enough without the ${node.kind === K.NUCLEAR ? "nuclear power" : "coal"}?`,
       ),
     };
   }
@@ -1230,10 +1259,10 @@ export class Game implements GameApi {
     const n = this.view.nodeAt(pos);
     if (n !== -1) {
       const node = sim.nodes.get(n)!;
-      if (node.kind === K.COAL && !node.built) {
+      if (sim.canShutDown(n)) {
         this._askShutdown(n);
-      } else if (sim.canRemoveNode(n) && sim.cutsOffCoal(-1, n) !== "") {
-        this.toast(sim.cutsOffCoal(-1, n), true);
+      } else if (sim.canRemoveNode(n) && sim.demolishBlocked(-1, n) !== "") {
+        this.toast(sim.demolishBlocked(-1, n), true);
       } else if (sim.canRemoveNode(n)) {
         sim.removeNode(n);
       } else if (node.kind === K.HOUSING && node.rooftopPv > 0.001) {
@@ -1246,7 +1275,7 @@ export class Game implements GameApi {
     const l = this.view.lineAt(pos);
     if (l !== -1) {
       if (sim.lines.get(l)!.auto) this.toast(L("Parkverbindung: verschwindet mit dem Park", "Park connection: goes away with the park"), true);
-      else if (sim.cutsOffCoal(l, -1) !== "") this.toast(sim.cutsOffCoal(l, -1), true);
+      else if (sim.demolishBlocked(l, -1) !== "") this.toast(sim.demolishBlocked(l, -1), true);
       sim.removeLine(l);
     }
   }
@@ -1353,6 +1382,11 @@ export class Game implements GameApi {
           `Flüssiggas (LNG): springt an, sobald Wind, Sonne, Speicher und Import nicht reichen, vor der Kohle. Halb so viel CO₂ wie Kohle, aber kein Ökostrom.\n\nLiefert ${f1(n.produced)} von ${f1(n.available)} GW`,
           `Liquefied gas (LNG): starts as soon as wind, sun, storage and import are not enough, before coal. Half the CO₂ of coal, but not green power.\n\nDelivers ${f1(n.produced)} of ${f1(n.available)} GW`,
         );
+        if (!sim.classicRules) {
+          body += n.gasOn
+            ? L("\nEingeschaltet: läuft vor dem Speicher, der bleibt für später voll.", "\nSwitched on: runs before the storage, which stays full for later.")
+            : L("\nBereitschaft: läuft erst, wenn der Speicher leer ist.", "\nStandby: runs only when the storage is empty.");
+        }
         // Roadmap r3: hydrogen from the Elektrolyseure burns first.
         if (!sim.classicRules && sim.h2Stored > 0.05) {
           body += sim.nowH2Out > 0.05
@@ -1436,13 +1470,23 @@ export class Game implements GameApi {
         action: { label: L("Abbrechen", "Cancel"), tip: L("Bleibt, wo es ist", "Stays where it is") },
       };
     }
-    const action = n.kind === K.COAL && !n.built
+    const action = sim.canShutDown(n.id)
       ? {
           label: L("Abschalten", "Shut down"),
           tip: L("Für immer vom Netz, gegen Strukturhilfe. Fragt vorher nach.", "Off the grid for good, for transition aid. Asks first."),
         }
       : n.kind === K.INDUSTRY && !sim.classicRules
       ? this._shedAction(n)
+      : n.kind === K.GAS && !sim.classicRules
+      ? n.gasOn
+        ? {
+            label: L("Auf Bereitschaft", "Standby"),
+            tip: L("Läuft dann erst, wenn der Speicher leer ist. Spart CO₂. Verschieben: auf der Karte ziehen.", "Then runs only when the storage is empty. Saves CO₂. To move it: drag it on the map."),
+          }
+        : {
+            label: L("Einschalten", "Switch on"),
+            tip: L("Läuft dann vor dem Speicher, damit der für den Abend voll bleibt. Kostet CO₂. Verschieben: auf der Karte ziehen.", "Then runs before the storage, so that stays full for the evening. Costs CO₂. To move it: drag it on the map."),
+          }
       : sim.canMoveNode(n.id)
       ? {
           label: L("Verschieben", "Move"),

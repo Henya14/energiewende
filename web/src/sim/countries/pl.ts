@@ -116,7 +116,7 @@ export const PL: Country = {
   // edge (69 against 80.5); CO₂ budget 2200 -> 2500. Harder start: five old
   // coal plants with a base load burn through 2500 (bot 45 against 57.5,
   // half the games lost on CO₂); 3000.
-  balance: { co2NewRules: 0.65, lullCold: 1.6, newRulesInventory: { battery: -1, line_small: -1 }, startInventory: { coal: 1, wind: -1, line_small: -1, battery: 1 }, co2Budget: 3000 },
+  balance: { co2NewRules: 0.65, lullCold: 1.85, newRulesInventory: { battery: -1, line_small: -1 }, startInventory: { coal: 1, wind: -1, line_small: -1, battery: 1 }, co2Budget: 3000 },
 };
 
 // English names for the German zone, region and place names on the map.

@@ -254,6 +254,8 @@ export class Sim {
   eveningRewards: string[] = [];
   /** Old coal plants shut down this game (coal_off_2). */
   coalShutdowns = 0;
+  /** France (Sven, 2026-12-17): AKWs shut down for the Atomausstieg badge. */
+  nuclearShutdowns = 0;
   /** Only the three original achievements (Godot rules): the golden traces use it. */
   classicRules = false;
 
@@ -774,6 +776,7 @@ export class Sim {
     const coal = new Map<number, number>();
     const gas = new Map<number, number>();
     const imports = new Map<number, number>();
+    const gasOn = new Map<number, number>();
     const h2Room = new Map<number, number>();
     const need = new Map<number, number>();
     const room = new Map<number, number>();
@@ -807,7 +810,8 @@ export class Sim {
           break;
         }
         case K.GAS:
-          gas.set(n.id, n.available);
+          if (n.gasOn && !this.classicRules) gasOn.set(n.id, n.available);
+          else gas.set(n.id, n.available);
           break;
         case K.IMPORT:
           if (n.available > 0.0) imports.set(n.id, n.available);
@@ -830,13 +834,19 @@ export class Sim {
     const coalBaseBefore = new Map(coalBase);
     const baseCoal = coalBase.size > 0 ? FlowSolver.push(this.nodes, this.lines, coalBase, need, Source.COAL) : 0.0;
     this.nowGreen = FlowSolver.push(this.nodes, this.lines, green, need, Source.GREEN);
-    this.nowStorage = FlowSolver.push(this.nodes, this.lines, storage, need, Source.STORAGE);
-    if (flex.size > 0) this.nowNuclear += FlowSolver.push(this.nodes, this.lines, flex, need, Source.COAL);
     // Imported power is green (wind and water); it never charges the storage.
     const importsBefore = new Map(imports);
-    this.nowImport = FlowSolver.push(this.nodes, this.lines, imports, need, Source.GREEN);
+    // Sven, 2026-12-17: import before the storage, and gas plants switched on
+    // before it too, so the storage is spared for the evening (new rules).
+    // Classic games keep the Godot order (golden traces).
+    if (!this.classicRules) this.nowImport = FlowSolver.push(this.nodes, this.lines, imports, need, Source.GREEN);
+    const gasOnBefore = new Map(gasOn);
+    this.nowGas = gasOn.size > 0 ? FlowSolver.push(this.nodes, this.lines, gasOn, need, Source.COAL) : 0.0;
+    this.nowStorage = FlowSolver.push(this.nodes, this.lines, storage, need, Source.STORAGE);
+    if (flex.size > 0) this.nowNuclear += FlowSolver.push(this.nodes, this.lines, flex, need, Source.COAL);
+    if (this.classicRules) this.nowImport = FlowSolver.push(this.nodes, this.lines, imports, need, Source.GREEN);
     // Gas before coal: it burns less CO₂ (play-test 4). Fossil, so it flows as coal does.
-    this.nowGas = gas.size > 0 ? FlowSolver.push(this.nodes, this.lines, gas, need, Source.COAL) : 0.0;
+    this.nowGas += gas.size > 0 ? FlowSolver.push(this.nodes, this.lines, gas, need, Source.COAL) : 0.0;
     this.nowCoal = baseCoal + FlowSolver.push(this.nodes, this.lines, coal, need, Source.COAL);
     FlowSolver.push(this.nodes, this.lines, green, room, Source.GREEN);
     // Must-run AKW power nobody needs charges the storage too (it cannot stop).
@@ -898,6 +908,10 @@ export class Sim {
         const base = coalBaseBefore.get(n.id) ?? 0.0;
         n.produced = n.available - base - coal.get(n.id)! + (base - (coalBase.get(n.id) ?? 0.0));
         this.nowCoalReserve += coal.get(n.id)!;
+      } else if (gasOnBefore.has(n.id)) {
+        n.produced = n.available - gasOn.get(n.id)!;
+        this.nowCoalReserve += gasOn.get(n.id)!;
+        this.nowGasReserve += gasOn.get(n.id)!;
       } else if (gas.has(n.id)) {
         n.produced = n.available - gas.get(n.id)!;
         this.nowCoalReserve += gas.get(n.id)!;
@@ -999,6 +1013,22 @@ export class Sim {
   /** A new area in its first game hour (play-test 4): not counted short yet. */
   inGrace(n: PowerNode): boolean {
     return n.graceUntil > this.hourTotal;
+  }
+
+  /** Sven, 2026-12-17: switch a gas plant on (runs before the storage) or
+   * back to standby (only when the storage is empty). New rules only. */
+  toggleGas(id: number): ActionResult {
+    const n = this.nodes.get(id);
+    if (this.classicRules || n === undefined || n.kind !== K.GAS) return { ok: false, reason: L("Nur Gaskraftwerke", "Gas plants only") };
+    n.gasOn = !n.gasOn;
+    this.solve(0.0);
+    return {
+      ok: true,
+      reason: "",
+      label: n.gasOn
+        ? L(`${n.name} läuft: vor dem Speicher`, `${placeName(n.name)} is on: runs before the storage`)
+        : L(`${n.name} in Bereitschaft: erst wenn der Speicher leer ist`, `${placeName(n.name)} on standby: only when the storage is empty`),
+    };
   }
 
   /** Lastabwurf on an industry (new rules, blackout.ts). */
@@ -1270,8 +1300,13 @@ export class Sim {
   _endOfDay(finishedDay: number): void {
     // The coal gold's deadline passed (achievements.ts shows it as missed);
     // a player who started the phase-out hears it once.
-    if (!this.classicRules && finishedDay === Rules.coalGoldDay(this) && this.coalShutdowns > 0 && this.oldCoalLeft() > 0) {
-      this.events.push({ text: L("Kohleausstieg Gold verpasst: nicht alle alten Kohlekraftwerke rechtzeitig abgeschaltet", "Coal Phase-out gold missed: not all old coal plants were shut down in time"), pos: null });
+    if (!this.classicRules && finishedDay === Rules.coalGoldDay(this) && this.phaseOutDone() > 0 && this.oldPlantsLeft() > 0) {
+      this.events.push({
+        text: this.phaseOutKind() === K.NUCLEAR
+          ? L("Atomausstieg Gold verpasst: nicht alle AKW rechtzeitig abgeschaltet", "Nuclear Phase-out gold missed: not all nuclear plants were shut down in time")
+          : L("Kohleausstieg Gold verpasst: nicht alle alten Kohlekraftwerke rechtzeitig abgeschaltet", "Coal Phase-out gold missed: not all old coal plants were shut down in time"),
+        pos: null,
+      });
     }
     // Roadmap 6: how busy each coal plant was today; the idlest old one gets a hint.
     let idle: PowerNode | null = null;
@@ -1364,6 +1399,20 @@ export class Sim {
       const deal = pool.find((u) => u.deal === true && this.canPayDeal(u));
       if (deal !== undefined) offer[offer.length - 1] = deal;
     }
+    // Sven, 2026-12-17: "if you are not offered storage or gas you have no
+    // chance in the dark lull". Until the lull every evening has one of the
+    // two (which one comes from the shuffle); it takes the first place, so the
+    // deal at the end stays. No extra rng call: the shuffle stays the same.
+    const lullHelp = (u: Upgrade): boolean => u.id === "battery" || u.id === "gas";
+    if (!this.classicRules && finishedDay < Config.LULL_DAY && offer.length > 0 && !offer.some(lullHelp)) {
+      const help = pool.find(lullHelp);
+      if (help !== undefined) {
+        // The first card that is not the evening's deal (roadmap 2 keeps one).
+        const slot = offer.findIndex((u) => u.deal !== true);
+        if (slot === -1) offer.unshift(help);
+        else offer[slot] = help;
+      }
+    }
     this.upgradeChoices = offer;
     this.supplyChoices = [];
     for (const item of Config.DAILY_SUPPLY) {
@@ -1431,16 +1480,13 @@ export class Sim {
     }
     const shown = Rules.achievementFor(a); // a country without sea names some differently
     const tier = ` ${Config.TIER_NAMES[a.tier]}`;
-    // Play-test 6: CO₂ budget and "Ruhm und Ehre" hand out no stock and
-    // clogged the queue; they and anything reached after the end come at once.
-    if (this.state !== "running" || Object.keys(a.give ?? {}).length === 0) {
-      this._payReward(a);
-      this.events.push({ text: L(`Erfolg: ${shown.title}${tier} · ${shown.reward}`, `Achievement: ${shown.title}${tier} · ${shown.reward}`), pos: null, achievement: id });
-      return true;
-    }
-    // Play-test 5: the reward waits for the evening (Config.REWARDS_PER_EVENING).
-    this.pendingRewards.push(id);
-    this.events.push({ text: L(`Erfolg: ${shown.title}${tier} · ${shown.reward} kommt am Abend`, `Achievement: ${shown.title}${tier} · ${shown.reward} arrives in the evening`), pos: null, achievement: id });
+    // Sven, 2026-12-17: rewards held back for the evening felt "artificially
+    // hard"; better at once, with harder badges (gold builds on silver, only
+    // parks on the grid count). Paid inside the action, so undo takes the
+    // reward back with it (and is refused if it was already spent).
+    // pendingRewards only still empties queues from older saves (_payEvening).
+    this._payReward(a);
+    this.events.push({ text: L(`Erfolg: ${shown.title}${tier} · ${shown.reward}`, `Achievement: ${shown.title}${tier} · ${shown.reward}`), pos: null, achievement: id });
     return true;
   }
 
@@ -1525,6 +1571,30 @@ export class Sim {
     return c;
   }
 
+  /** The kind the phase-out badge is about: old coal, in France the AKWs. */
+  phaseOutKind(): number {
+    return Rules.nuclearPhaseOut(this) ? K.NUCLEAR : K.COAL;
+  }
+
+  /** Old plants of phaseOutKind still on the map (not self-built). */
+  oldPlantsLeft(): number {
+    const kind = this.phaseOutKind();
+    let left = 0;
+    for (const n of this.nodes.values()) if (n.kind === kind && !n.built) left += 1;
+    return left;
+  }
+
+  /** Shut down for the phase-out badge so far. */
+  phaseOutDone(): number {
+    return this.phaseOutKind() === K.NUCLEAR ? this.nuclearShutdowns : this.coalShutdowns;
+  }
+
+  /** An old plant the player may shut down (coal, in France an AKW). */
+  canShutDown(id: number): boolean {
+    const n = this.nodes.get(id);
+    return n !== undefined && !n.built && (n.kind === K.COAL || n.kind === this.phaseOutKind());
+  }
+
   /** Old coal plants still on the map (not self-built). */
   oldCoalLeft(): number {
     let left = 0;
@@ -1582,17 +1652,22 @@ export class Sim {
     if (!offered.includes(k)) return { ok: false, reason: L("Dieser Tausch geht hier nicht", "This trade is not available here") };
     const t = Config.LINE_TRADES[k];
     const n = t.n;
-    const fromDe = t.from === "line_small" ? "kleine" : "mittlere";
-    const fromEn = t.from === "line_small" ? "small" : "middle";
+    const m = t.get ?? 1;
+    const name = (key: string, count: number): [string, string] =>
+      key === "line_big"
+        ? [`${count} HGÜ`, `${count} HVDC`]
+        : key === "line_medium"
+          ? [`${count} ${count === 1 ? "mittlere" : "mittlere Trassen"}`, `${count} middle${count === 1 ? "" : " lines"}`]
+          : [`${count} ${count === 1 ? "kleine" : "kleine Trassen"}`, `${count} small${count === 1 ? "" : " lines"}`];
+    const [fromDe, fromEn] = name(t.from, n);
     if (get(this.inventory, t.from) < n) {
-      return { ok: false, reason: L(`Zum Tauschen braucht es ${n} ${fromDe} Trassen im Vorrat`, `Trading needs ${n} ${fromEn} lines in stock`) };
+      return { ok: false, reason: L(`Zum Tauschen braucht es ${fromDe} im Vorrat`, `Trading needs ${fromEn} in stock`) };
     }
     const before = this._wallet();
     this.inventory[t.from] = get(this.inventory, t.from) - n;
-    this.inventory[t.to] = get(this.inventory, t.to) + 1;
-    const toDe = t.to === "line_big" ? "1 HGÜ" : "1 mittlere";
-    const toEn = t.to === "line_big" ? "1 HVDC" : "1 middle";
-    const label = L(`${n} ${fromDe} Trassen gegen ${toDe} getauscht`, `Traded ${n} ${fromEn} lines for ${toEn}`);
+    this.inventory[t.to] = get(this.inventory, t.to) + m;
+    const [toDe, toEn] = name(t.to, m);
+    const label = L(`${fromDe} gegen ${toDe} getauscht`, `Traded ${fromEn} for ${toEn}`);
     this._record("trade_lines", label, before, {});
     return { ok: true, reason: "", label };
   }
@@ -1815,7 +1890,7 @@ export class Sim {
     if (!this.lines.has(id)) return;
     const line = this.lines.get(id)!;
     if (line.auto) return;
-    if (this.cutsOffCoal(id, -1) !== "") return; // the screen says why (Game._demolishAt)
+    if (this.demolishBlocked(id, -1) !== "") return; // the screen says why (Game._demolishAt)
     const before = this._wallet();
     this._dropLine(line);
     this._record("remove_line", L(`${Config.LINE_NAMES[line.size]} abreißen`, `Remove ${Config.LINE_NAMES_EN[line.size]}`), before, { line });
@@ -2043,6 +2118,21 @@ export class Sim {
     return this.nodes.has(id) && this.nodes.get(id)!.kind in Sim.BUILD_KEYS;
   }
 
+  /** Why this line (or this node with its lines) cannot be demolished now, or
+   * "". Sven, 2026-12-17: a line the storm has cut stays until the storm is
+   * over; tearing it down (or its park) and building anew would dodge the storm. */
+  demolishBlocked(lineId: number, nodeId: number): string {
+    if (!this.classicRules) {
+      for (const l of this.lines.values()) {
+        if (l.id !== lineId && (nodeId === -1 || (l.a !== nodeId && l.b !== nodeId))) continue;
+        if (Incidents.activeOn(this, "storm", l.id) !== null) {
+          return L("Sturm: an der gekappten Leitung wird erst nach dem Sturm gearbeitet", "Storm: the cut line can only be worked on after the storm");
+        }
+      }
+    }
+    return this.cutsOffCoal(lineId, nodeId);
+  }
+
   /** "" or why removing line `lineId` / node `nodeId` is refused: it would cut
    * an old coal plant off from every city and industry (new rules). Henrik,
    * play-test 6: tearing down its lines, also as a chain over an
@@ -2248,7 +2338,7 @@ export class Sim {
 
   removeNode(id: number): void {
     if (!this.canRemoveNode(id)) return;
-    if (this.cutsOffCoal(-1, id) !== "") return; // the screen says why (Game._demolishAt)
+    if (this.demolishBlocked(-1, id) !== "") return; // the screen says why (Game._demolishAt)
     const n = this.nodes.get(id)!;
     const before = this._wallet();
     const itsLines: PowerLine[] = [];
@@ -2266,7 +2356,7 @@ export class Sim {
   shutdownCoal(id: number): boolean {
     // Only the old plants on the map pay Strukturhilfe; a self-built one is
     // demolished like a park (remove_node), else build+shutdown would be free loot.
-    if (!this.nodes.has(id) || this.nodes.get(id)!.kind !== K.COAL || this.nodes.get(id)!.built) return false;
+    if (!this.canShutDown(id)) return false;
     if (this.shutdownBlocked() !== "") return false;
     const n = this.nodes.get(id)!;
     // Shutting down pays Strukturhilfe and cannot be taken back. Older entries
@@ -2285,7 +2375,9 @@ export class Sim {
       this.inventory[key] = get(this.inventory, key) + Config.COAL_SHUTDOWN_REWARD[key] * Rules.shutdownRewardFactor(this);
     }
     this.events.push({ text: L(`${n.name} abgeschaltet: Strukturhilfe erhalten`, `${placeName(n.name)} shut down: transition aid received`), pos: n.pos });
-    this.coalShutdowns += 1;
+    const atom = n.kind === K.NUCLEAR;
+    if (atom) this.nuclearShutdowns += 1;
+    else this.coalShutdowns += 1;
     this._unlock("coal_off");
     if (this.classicRules) {
       if (this.coalShutdowns >= 2) this._unlock("coal_off_2");
@@ -2294,12 +2386,17 @@ export class Sim {
       // Henrik, 2026-12-17: most maps have only two old plants, so "two" and
       // "all" came at once. Silver: all of them; gold: all by a deadline.
       const deadline = Rules.coalGoldDay(this);
-      if (this.oldCoalLeft() === 0) {
+      if (this.oldPlantsLeft() === 0) {
         this._unlock("coal_off_2");
         if (this.day() <= deadline) this._unlock("coal_off_all");
-      } else if (this.coalShutdowns === 1 && this.day() <= deadline) {
+      } else if (this.phaseOutDone() === 1 && this.day() <= deadline) {
         // Say the deadline when it matters: right after the first shutdown.
-        this.events.push({ text: L(`Kohleausstieg Gold: alle alten Kohlekraftwerke bis Ende Tag ${deadline} abschalten`, `Coal Phase-out gold: shut down all old coal plants by the end of day ${deadline}`), pos: null });
+        this.events.push({
+          text: atom
+            ? L(`Atomausstieg Gold: alle AKW bis Ende Tag ${deadline} abschalten`, `Nuclear Phase-out gold: shut down all nuclear plants by the end of day ${deadline}`)
+            : L(`Kohleausstieg Gold: alle alten Kohlekraftwerke bis Ende Tag ${deadline} abschalten`, `Coal Phase-out gold: shut down all old coal plants by the end of day ${deadline}`),
+          pos: null,
+        });
       }
     }
     this.solve(0.0);
@@ -2310,7 +2407,7 @@ export class Sim {
    * rules, play-test 6), so a day-1 sweep of every plant is not possible. */
   shutdownBlocked(): string {
     if (this.classicRules || this.lastShutdownDay !== this.day()) return "";
-    return L("Heute wurde schon ein Kohlekraftwerk abgeschaltet. Das nächste geht ab morgen.", "A coal plant was already shut down today. The next one can go tomorrow.");
+    return L("Heute wurde schon ein Kraftwerk abgeschaltet. Das nächste geht ab morgen.", "A plant was already shut down today. The next one can go tomorrow.");
   }
 
   applyBuergerPv(id: number): ActionResult {

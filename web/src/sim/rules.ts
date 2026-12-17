@@ -211,7 +211,7 @@ export function upgradeTitle(id: string, title: string): string {
  * trade, classic trades small lines straight for an HVDC line. The buttons
  * and Sim.tradeLines both ask here. */
 export function lineTrades(sim: { classicRules: boolean }): Config.LineTrade[] {
-  return sim.classicRules ? ["small_big"] : ["small_medium", "medium_big"];
+  return sim.classicRules ? ["small_big"] : ["small_medium", "medium_big", "big_medium", "medium_small"];
 }
 
 /** The country has a sea zone (offshore wind, storage at sea). */
@@ -226,16 +226,33 @@ export const WIND_GOLD = 6;
 export const WIND_GOLD_SEA = 2;
 export const STORAGE_GOLD = 4;
 
+/** What the phase-out badge counts: old coal plants, or in France the AKWs. */
+export interface PhaseOutSim {
+  phaseOutDone(): number;
+  oldPlantsLeft(): number;
+}
+
+/** Sven, 2026-12-17: France has no old coal, so its phase-out badge is the
+ * Atomausstieg: the AKWs are the old plants that can be shut down. */
+export function nuclearPhaseOut(sim: { country: string; classicRules: boolean }): boolean {
+  return ruleOf(sim) === "nuclear";
+}
+
+/** The same, for texts that know no sim: the country on the map. */
+function mapPhasesOutNuclear(): boolean {
+  return Geo.country().rule === "nuclear";
+}
+
 /** Coal Phase-out gold: all old coal plants shut down by the end of this day.
  * Before the dark lull (day 5), and later where one shutdown a day needs more
  * days (Poland: 5 plants). */
-export function coalGoldDay(sim: { coalShutdowns: number; oldCoalLeft(): number }): number {
-  return Math.max(Config.LULL_DAY - 1, sim.coalShutdowns + sim.oldCoalLeft());
+export function coalGoldDay(sim: PhaseOutSim): number {
+  return Math.max(Config.LULL_DAY - 1, sim.phaseOutDone() + sim.oldPlantsLeft());
 }
 
 /** Countries without old coal plants (France) have no Coal Phase-out badge. */
-export function hasCoalBadge(sim: { coalShutdowns: number; oldCoalLeft(): number } | null): boolean {
-  return sim === null || sim.coalShutdowns + sim.oldCoalLeft() > 0;
+export function hasCoalBadge(sim: PhaseOutSim | null): boolean {
+  return sim === null || sim.phaseOutDone() + sim.oldPlantsLeft() > 0;
 }
 
 /** Play-test 4 (Austria): "the two gold badges need the sea, which Austria
@@ -243,6 +260,7 @@ export function hasCoalBadge(sim: { coalShutdowns: number; oldCoalLeft(): number
  * goals there: gold wind is 6 wind farms (like gold sun), gold storage has a
  * Pumpspeicher in the mountains (the Austrian rule). */
 export function achievementFor(a: Config.Achievement): Config.Achievement {
+  if (a.family === "coal" && mapPhasesOutNuclear()) return atomFor(a);
   if (hasSeaZone()) return a;
   if (a.id === "wind_sea_2") {
     const n = WIND_GOLD;
@@ -257,4 +275,17 @@ export function achievementFor(a: Config.Achievement): Config.Achievement {
     };
   }
   return a;
+}
+
+/** France: the coal badges become Atomausstieg (same steps, same rewards). */
+function atomFor(a: Config.Achievement): Config.Achievement {
+  const title = L("Atomausstieg", "Nuclear Phase-out");
+  if (a.id === "coal_off") return { ...a, title, text: L("Ein AKW abgeschaltet", "A nuclear plant shut down"), goal: L("Ein AKW abschalten", "Shut down a nuclear plant") };
+  if (a.id === "coal_off_2") return { ...a, title, text: L("Alle AKW abgeschaltet", "All nuclear plants shut down"), goal: L("Alle AKW abschalten", "Shut down all nuclear plants") };
+  return { ...a, title, text: L("Alle AKW rechtzeitig abgeschaltet", "All nuclear plants shut down in time"), goal: L("Alle AKW bis zur Frist abschalten", "Shut down all nuclear plants by the deadline") };
+}
+
+/** The badge family's name on this map. */
+export function familyTitle(f: { id: string; title: string }): string {
+  return f.id === "coal" && mapPhasesOutNuclear() ? L("Atomausstieg", "Nuclear Phase-out") : f.title;
 }

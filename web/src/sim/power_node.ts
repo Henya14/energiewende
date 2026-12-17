@@ -68,6 +68,9 @@ export class PowerNode {
   shedReadyAt = 0.0;
   /** GW switched off by Lastabwurf in the last solve (0 when not shed). */
   shedGw = 0.0;
+  /** Gas plant switched on (Sven, 2026-12-17): runs before the storage, to
+   * spare it for later. Off (standby): only when the storage is empty. */
+  gasOn = false;
 
   isConsumer(): boolean {
     return this.kind === 0 || this.kind === 1; // INDUSTRY, HOUSING

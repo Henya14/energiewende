@@ -172,6 +172,25 @@ describe("r1 · Zwischenfälle am Tag", () => {
     expect(incidentText(s)).toBe("");
   });
 
+  it("Sven, 2026-12-17: a storm-cut line (and its ends) cannot be torn down until the storm is over", () => {
+    const s = sim();
+    runUntil(s, (x) => x.hourTotal >= 10);
+    const inc = inject(s, "storm", 1.0, 2.0);
+    tick(s);
+    // The storm on the new town-to-town line (no coal plant hangs on it).
+    const towns = [...s.nodes.values()].filter((n) => n.isConsumer()).sort((a, b) => b.baseDemand - a.baseDemand);
+    const mesh = [...s.lines.values()].find((l) => (l.a === towns[0].id && l.b === towns[1].id) || (l.b === towns[0].id && l.a === towns[1].id))!;
+    inc.target = mesh.id;
+    runUntil(s, () => inc.phase === "on");
+    const line = s.lines.get(inc.target)!;
+    expect(s.demolishBlocked(line.id, -1)).toContain("Sturm");
+    s.removeLine(line.id);
+    expect(s.lines.has(line.id)).toBe(true);
+    expect(s.demolishBlocked(-1, line.a)).toContain("Sturm");
+    runUntil(s, () => inc.phase === "done");
+    expect(s.demolishBlocked(line.id, -1)).not.toContain("Sturm");
+  });
+
   it("outage: the plant offers no power for its hours, then runs again", () => {
     const s = sim();
     runUntil(s, (x) => x.hourTotal >= 10);

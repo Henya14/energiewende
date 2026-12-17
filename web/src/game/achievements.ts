@@ -68,12 +68,12 @@ function measure(id: string, sim: Sim): { progress: number; text: string } {
     case "eco_day_85":
       return today(Config.ECO_DAY_GOLD);
     case "coal_off":
-      return count(sim.coalShutdowns, 1);
+      return count(sim.phaseOutDone(), 1);
     case "coal_off_2":
-      return count(sim.coalShutdowns, Math.max(1, sim.coalShutdowns + sim.oldCoalLeft()));
+      return count(sim.phaseOutDone(), Math.max(1, sim.phaseOutDone() + sim.oldPlantsLeft()));
     case "coal_off_all": {
-      const all = Math.max(1, sim.coalShutdowns + sim.oldCoalLeft());
-      const m = count(sim.coalShutdowns, all);
+      const all = Math.max(1, sim.phaseOutDone() + sim.oldPlantsLeft());
+      const m = count(sim.phaseOutDone(), all);
       return { progress: m.progress, text: `${m.text} · ${L(`bis Ende Tag ${Rules.coalGoldDay(sim)}`, `by the end of day ${Rules.coalGoldDay(sim)}`)}` };
     }
     case "battery_2":
@@ -123,7 +123,10 @@ export function achievementRows(sim: Sim | null): AchievementRow[] {
         return { id: a.id, title: a.title, text: L(`Verpasst: nicht alle bis Ende Tag ${d} abgeschaltet`, `Missed: not all shut down by the end of day ${d}`), reward: a.reward, done, progress: 0, progressText: L("Frist vorbei", "deadline over") };
       }
       const m = measure(a.id, sim);
-      return { id: a.id, title: a.title, text: L(`Alle alten Kohlekraftwerke bis Ende Tag ${d} abschalten`, `Shut down all old coal plants by the end of day ${d}`), reward: a.reward, done, progress: m.progress, progressText: m.text };
+      const text = sim.phaseOutKind() === Config.Kind.NUCLEAR
+        ? L(`Alle AKW bis Ende Tag ${d} abschalten`, `Shut down all nuclear plants by the end of day ${d}`)
+        : L(`Alle alten Kohlekraftwerke bis Ende Tag ${d} abschalten`, `Shut down all old coal plants by the end of day ${d}`);
+      return { id: a.id, title: a.title, text, reward: a.reward, done, progress: m.progress, progressText: m.text };
     }
     // Play-test 5: a reward that still waits for an evening says so.
     const waits = done && sim.pendingRewards.includes(a.id);
@@ -169,7 +172,7 @@ export function badgeFamilies(sim: Sim | null): BadgeFamily[] {
       });
     let reached = 0;
     for (const st of steps) if (st.done) reached = Math.max(reached, st.tier);
-    return { id: f.id, title: f.title, icon: f.icon, reached, steps };
+    return { id: f.id, title: Rules.familyTitle(f), icon: f.icon, reached, steps };
   });
 }
 

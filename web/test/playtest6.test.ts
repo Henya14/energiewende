@@ -221,25 +221,6 @@ describe("the reward queue empties", () => {
     expect(s.co2Budget).toBeCloseTo(budget + Config.ACHIEVEMENTS.find((a) => a.id === "eco_day")!.co2Budget!, 9);
     expect(s.events[s.events.length - 1].text).not.toContain("kommt am Abend");
   });
-
-  it("stock still waits; once the game is over a reward comes at once", () => {
-    const s = started();
-    s._unlock("wind_2");
-    expect(s.pendingRewards).toEqual(["wind_2"]);
-    s.state = "won";
-    const solar = s.inventory.solar;
-    s._unlock("solar_2");
-    expect(s.pendingRewards).toEqual(["wind_2"]);
-    expect(s.inventory.solar).toBe(solar + 1);
-  });
-
-  it("the achievements sheet lists what waits", () => {
-    const s = started();
-    expect(waitingRewardText(s)).toBe("");
-    s._unlock("wind_2");
-    s._unlock("battery_2");
-    expect(waitingRewardText(s)).toBe("Wartet auf den Abend: +1 Windpark (Rückenwind), +1 kleine Trasse (Speicherkraft).");
-  });
 });
 
 describe("bugs", () => {

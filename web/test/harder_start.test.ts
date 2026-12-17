@@ -118,59 +118,48 @@ function spot(s: Sim, kind: number) {
   throw new Error("no spot");
 }
 
-describe("D · rewards wait for the evening", () => {
-  it("an achievement lights up at once, its reward waits", () => {
+describe("D · rewards come at once (Sven, 2026-12-17; the evening queue of play-test 5 is gone)", () => {
+  it("an achievement pays its reward right away", () => {
     const s = started();
     const wind = s.inventory.wind;
     expect(s._unlock("wind_2")).toBe(true);
-    expect(s.achieved).toContain("wind_2");
-    expect(s.pendingRewards).toEqual(["wind_2"]);
-    expect(s.inventory.wind).toBe(wind);
-    expect(s.events[s.events.length - 1].text).toContain("kommt am Abend");
-    expect(achievementRows(s).find((r) => r.id === "wind_2")!.reward).toContain("kommt am Abend");
+    expect(s.pendingRewards).toEqual([]);
+    expect(s.inventory.wind).toBe(wind + 1);
+    expect(s.events[s.events.length - 1].text).not.toContain("kommt am Abend");
+    expect(achievementRows(s).find((r) => r.id === "wind_2")!.reward).toBe("+1 Windpark");
   });
 
-  it("each evening pays the oldest ones, REWARDS_PER_EVENING at a time; the card says what came and what waits", () => {
+  it("an older save's queue is still paid in the evening", () => {
     const s = started();
-    for (const id of ["wind_2", "solar_2", "battery_2"]) s._unlock(id);
-    const before = { ...s.inventory };
-    s._endOfDay(1);
-    expect(s.state).toBe("upgrade");
-    const paid = ["wind_2", "solar_2", "battery_2"].slice(0, Config.REWARDS_PER_EVENING);
-    expect(s.eveningRewards).toEqual(paid);
-    expect(s.pendingRewards).toEqual(["wind_2", "solar_2", "battery_2"].slice(Config.REWARDS_PER_EVENING));
-    if (paid.includes("wind_2")) expect(s.inventory.wind).toBe(before.wind + 1);
-    if (paid.includes("solar_2")) expect(s.inventory.solar).toBe(before.solar + 1);
-    expect(eveningRewardText(s)).toContain("Belohnung heute");
-    expect(eveningRewardText(s)).toContain(`Noch ${3 - paid.length}`);
-    s.chooseUpgrade(0, 0);
-    expect(s.eveningRewards).toEqual([]);
+    s.pendingRewards = ["wind_2"];
+    s.achieved.push("wind_2");
+    const back = Save.fromJson(Save.toJson(s))!;
+    const wind = back.inventory.wind;
+    back._endOfDay(1);
+    expect(back.inventory.wind).toBe(wind + 1);
+    expect(back.pendingRewards).toEqual([]);
+    expect(eveningRewardText(back)).toContain("Belohnung heute");
   });
 
-  it("undo of the build that reached it takes the achievement and its waiting reward back", () => {
+  it("undo of the build that reached it takes the achievement and its reward back", () => {
     const s = started();
     s.inventory.solar = 4;
     // Badges count parks on the grid only: each one next to a wired Umspannwerk.
     for (let i = 0; i < 4 && !s.achieved.includes("solar_2"); i++) {
       const p = spot(s, K.SOLAR);
       gridHere(s, p);
+      if (i === 1) {
+        const before = s.inventory.solar;
+        expect(s.place(K.SOLAR, p).ok).toBe(true);
+        expect(s.inventory.solar).toBe(before); // one park built, one came as the reward
+        expect(s.undo().ok).toBe(true);
+        expect(s.achieved).not.toContain("solar_2");
+        expect(s.inventory.solar).toBe(before);
+        return;
+      }
       expect(s.place(K.SOLAR, p).ok).toBe(true);
     }
-    expect(s.achieved).toContain("solar_2");
-    expect(s.pendingRewards).toContain("solar_2");
-    const solar = s.inventory.solar;
-    expect(s.undo().ok).toBe(true);
-    expect(s.achieved).not.toContain("solar_2");
-    expect(s.pendingRewards).not.toContain("solar_2");
-    expect(s.inventory.solar).toBe(solar + 1); // only the park comes back, no reward was paid
-  });
-
-  it("the queue survives a save", () => {
-    const s = started();
-    s._unlock("wind_2");
-    s._unlock("solar_2");
-    const back = Save.fromJson(Save.toJson(s))!;
-    expect(back.pendingRewards).toEqual(["wind_2", "solar_2"]);
+    throw new Error("solar_2 not reached");
   });
 
   it("classic rules pay at once, as before", () => {

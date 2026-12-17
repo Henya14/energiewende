@@ -573,7 +573,7 @@ describe("game flow (main.gd, menu.gd)", () => {
     const g = newGame();
     g.startGame(Config.Mode.TOKENS, 5);
     const s = g.sim!;
-    expect(g.lineTrades()).toEqual(["small_medium", "medium_big"]);
+    expect(g.lineTrades()).toEqual(["small_medium", "medium_big", "big_medium", "medium_small"]);
     s.inventory.line_small = 2;
     s.inventory.line_medium = 1;
     const big = s.inventory.line_big;
@@ -586,6 +586,15 @@ describe("game flow (main.gd, menu.gd)", () => {
     g.tradeLines("small_medium");
     expect(g.toasts[g.toasts.length - 1]).toMatchObject({ text: "Zum Tauschen braucht es 2 kleine Trassen im Vorrat", danger: true });
     expect([s.inventory.line_small, s.inventory.line_medium, s.inventory.line_big]).toEqual([0, 0, big + 1]);
+    // Sven, 2026-12-17: and back again, 1 for 2.
+    g.tradeLines("big_medium");
+    expect([s.inventory.line_medium, s.inventory.line_big]).toEqual([2, big]);
+    expect(g.toasts[g.toasts.length - 1]).toMatchObject({ text: "1 HGÜ gegen 2 mittlere Trassen getauscht", danger: false });
+    g.tradeLines("medium_small");
+    expect([s.inventory.line_small, s.inventory.line_medium]).toEqual([2, 1]);
+    expect(g.toasts[g.toasts.length - 1]).toMatchObject({ text: "1 mittlere gegen 2 kleine Trassen getauscht", danger: false });
+    expect(s.undo().ok).toBe(true);
+    expect([s.inventory.line_small, s.inventory.line_medium]).toEqual([0, 2]);
   });
 
   it("the end screen shows the stats text", () => {

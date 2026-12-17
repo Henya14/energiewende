@@ -36,6 +36,24 @@ export interface NewsEntry {
 /** Newest first. Add a new entry on top for the next update. */
 export const NEWS: readonly NewsEntry[] = [
   {
+    // Sven, 2026-12-17 (feedback and WhatsApp): rewards at once, gas on/off,
+    // lines back, the dark lull less of a gamble, Atomausstieg, two bugs.
+    id: "2026-12-17h",
+    date: L("17. Dezember 2026", "December 17, 2026"),
+    headline: L("Sven hat gesprochen", "Sven has spoken"),
+    items: [
+      { title: L("Belohnungen sofort", "Rewards at once"), text: L("Wer einen Erfolg schafft, bekommt die Belohnung sofort in den Vorrat, nicht erst am Abend. Dafür sind die Erfolge seit heute schwerer.", "Reach an achievement and its reward goes into your stock at once, not in the evening. In return the achievements are harder since today.") },
+      { title: L("Gaskraftwerke ein- und ausschalten", "Switch gas plants on and off"), text: L("In der Info-Karte eines Gaskraftwerks: „Einschalten“ lässt es vor dem Speicher laufen, damit der für den Abend voll bleibt. „Auf Bereitschaft“ (wie bisher) lässt es erst laufen, wenn der Speicher leer ist.", "On a gas plant's info card: “Switch on” runs it before the storage, so that stays full for the evening. “Standby” (as before) runs it only when the storage is empty.") },
+      { title: L("Import vor dem Speicher", "Import before the storage"), text: L("Strom aus dem Ausland wird jetzt vor dem Speicher genutzt. Der Speicher bleibt länger voll.", "Power from abroad is now used before the storage. The storage stays full for longer.") },
+      { title: L("Trassen zurücktauschen", "Trade lines back"), text: L("Neue Knöpfe: 1 HGÜ → 2 mittlere und 1 mittlere → 2 kleine Trassen.", "New buttons: 1 HVDC → 2 middle and 1 middle → 2 small lines.") },
+      { title: L("Dunkelflaute ohne Glücksspiel", "Dark lull without the gamble"), text: L("Bis zur Dunkelflaute bietet jeder Abend +2 Speicher oder +1 Gaskraftwerk an.", "Until the dark lull every evening offers +2 storage or +1 gas plant.") },
+      { title: L("Etwas weniger am Start", "A little less at the start"), text: L("Weil die Belohnungen jetzt sofort kommen, starten Österreich, Dänemark und Frankreich mit einem Speicher weniger, und die Dunkelflaute ist überall etwas kälter.", "Because rewards now come at once, Austria, Denmark and France start with one storage less, and the dark lull is a bit colder everywhere.") },
+      { title: L("Atomausstieg in Frankreich", "Nuclear phase-out in France"), text: L("Frankreich hat keine Kohle, dafür jetzt den Atomausstieg: AKW abschalten gegen Strukturhilfe, eins pro Tag. Bronze für eins, Silber für alle, Gold für alle bis Ende Tag 4. Wer es wagt.", "France has no coal, so it now has the nuclear phase-out: shut down a nuclear plant for transition aid, one a day. Bronze for one, silver for all, gold for all by the end of day 4. If you dare.") },
+      { title: L("Weiter immer weiter", "On and On"), text: L("Das Gold für die ganze Woche heißt jetzt „Weiter immer weiter“.", "The gold for the whole week is now called “On and On”.") },
+      { title: L("Behoben", "Fixed"), text: L("Zurück auf der Karte während der Abendkarten gehen Hover und Klick wieder. Eine Leitung, die der Sturm gekappt hat, kann man erst nach dem Sturm abreißen.", "Back on the map during the evening cards, hover and click work again. A line cut by the storm can only be torn down after the storm.") },
+    ],
+  },
+  {
     // Henrik, 2026-12-17: Denmark's wind gold came with 4 wind farms, and the
     // coal badge did not fit countries with two plants (or none).
     id: "2026-12-17g",

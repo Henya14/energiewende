@@ -212,7 +212,7 @@ export function ToolBar({ game, rail }: { game: GameApi; rail: boolean }) {
             <button key={kind} class="tb-tool tb-trade" data-tip={tt.tip} aria-label={tt.aria} onClick={() => game.tradeLines(kind)}>
               <ToolIcon tool={tt.tool} />
               <span class="tb-name">{tt.short}</span>
-              <span class="tb-badge">{Config.LINE_TRADES[kind].n}→1</span>
+              <span class="tb-badge">{Config.LINE_TRADES[kind].n}→{Config.LINE_TRADES[kind].get ?? 1}</span>
             </button>
           );
         })}

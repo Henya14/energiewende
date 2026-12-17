@@ -45,6 +45,18 @@ describe("peek at the map from the evening card", () => {
     expect(g.sim!.inventory.wind).toBe(wind);
   });
 
+  it("Sven, 2026-12-17: while peeking, hover and click still show the info card", () => {
+    const g = evening();
+    g.peek(true);
+    const town = [...g.sim!.nodes.values()].find((n) => n.isConsumer())!;
+    g.pointerMove(town.pos);
+    expect(g.info).not.toBeNull();
+    g.pointerDown(town.pos, 0);
+    g.pointerUp(town.pos, 0);
+    expect(g.selection.node).toBe(town.id);
+    expect(g.info!.title).toBe(town.name);
+  });
+
   it("choosing ends the peek, and the next evening card opens unfolded", () => {
     const g = evening();
     g.peek(true);

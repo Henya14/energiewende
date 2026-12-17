@@ -133,11 +133,11 @@ describe("Coal Phase-out: one, all, all by the deadline", () => {
     expect(Rules.coalGoldDay(s)).toBe(5);
   });
 
-  it("France has no old coal plants and no Coal Phase-out badge", () => {
+  it("France has no old coal plants; its phase-out badge is the Atomausstieg (Sven, 2026-12-17)", () => {
     const s = game("fr");
     expect(s.oldCoalLeft()).toBe(0);
-    expect(badgeFamilies(s).map((f) => f.id)).not.toContain("coal");
-    expect(achievementsInPlay(s)).toHaveLength(Config.ACHIEVEMENTS.length - 3);
+    expect(badgeFamilies(s).find((f) => f.id === "coal")!.title).toBe("Atomausstieg");
+    expect(achievementsInPlay(s)).toHaveLength(Config.ACHIEVEMENTS.length);
     expect(achievementsInPlay(game("de"))).toHaveLength(Config.ACHIEVEMENTS.length);
   });
 });

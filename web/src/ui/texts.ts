@@ -15,7 +15,7 @@ export const TIP_LULL = L(
 /** The trade buttons next to the build tools (play-test 4; play-test 5: one
  * per step, small -> middle and middle -> HVDC). `label` for the desktop
  * panel, `short` under the phone icon, `tool` the icon (what you get). */
-export function tradeText(kind: Config.LineTrade): { label: string; short: string; tip: string; aria: string; tool: "line_medium" | "line_big" } {
+export function tradeText(kind: Config.LineTrade): { label: string; short: string; tip: string; aria: string; tool: "line_small" | "line_medium" | "line_big" } {
   const t = Config.LINE_TRADES[kind];
   const n = t.n;
   switch (kind) {
@@ -34,6 +34,22 @@ export function tradeText(kind: Config.LineTrade): { label: string; short: strin
         tip: L(`Tauschen: ${n} mittlere Trassen aus dem Vorrat gegen 1 HGÜ-Trasse. Mit Z zurücknehmen.`, `Trade: ${n} middle lines from your stock for 1 HVDC line. Undo with Z.`),
         aria: L(`${n} mittlere Trassen gegen 1 HGÜ tauschen`, `Trade ${n} middle lines for 1 HVDC`),
         tool: "line_big",
+      };
+    case "big_medium":
+      return {
+        label: L("1 HGÜ → 2 mittel", "1 HVDC → 2 middle"),
+        short: L("→ 2 Mittel", "→ 2 Middle"),
+        tip: L("Zurücktauschen: 1 HGÜ-Trasse aus dem Vorrat gegen 2 mittlere. Mit Z zurücknehmen.", "Trade back: 1 HVDC line from your stock for 2 middle lines. Undo with Z."),
+        aria: L("1 HGÜ gegen 2 mittlere Trassen tauschen", "Trade 1 HVDC for 2 middle lines"),
+        tool: "line_medium",
+      };
+    case "medium_small":
+      return {
+        label: L("1 mittel → 2 klein", "1 middle → 2 small"),
+        short: L("→ 2 Klein", "→ 2 Small"),
+        tip: L("Zurücktauschen: 1 mittlere Trasse aus dem Vorrat gegen 2 kleine. Mit Z zurücknehmen.", "Trade back: 1 middle line from your stock for 2 small lines. Undo with Z."),
+        aria: L("1 mittlere gegen 2 kleine Trassen tauschen", "Trade 1 middle line for 2 small lines"),
+        tool: "line_small",
       };
     default:
       return {

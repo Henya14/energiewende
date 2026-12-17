@@ -277,11 +277,15 @@ export const TRADE_SMALL_FOR_BIG = 2;
 /** Play-test 5: "two small lines into one medium, two medium into one HVDC".
  * Each trade: `n` lines of `from` in the stock for one of `to`. New rules
  * have the two steps; classic keeps small -> HVDC. */
-export type LineTrade = "small_big" | "small_medium" | "medium_big";
-export const LINE_TRADES: Readonly<Record<LineTrade, { from: string; to: string; n: number }>> = {
+export type LineTrade = "small_big" | "small_medium" | "medium_big" | "big_medium" | "medium_small";
+/** `n` of `from` give `get` (default 1) of `to`. Sven, 2026-12-17: "Trassen
+ * beliebig tauschen, auch wieder zurück von den Großen": the way back too. */
+export const LINE_TRADES: Readonly<Record<LineTrade, { from: string; to: string; n: number; get?: number }>> = {
   small_big: { from: "line_small", to: "line_big", n: TRADE_SMALL_FOR_BIG },
   small_medium: { from: "line_small", to: "line_medium", n: 2 },
   medium_big: { from: "line_medium", to: "line_big", n: 2 },
+  big_medium: { from: "line_big", to: "line_medium", n: 1, get: 2 },
+  medium_small: { from: "line_medium", to: "line_small", n: 1, get: 2 },
 };
 
 /** Undo: actions younger than this (game hours) can be taken back, at most
@@ -398,7 +402,8 @@ export const ACHIEVEMENTS: readonly Achievement[] = [
   { id: "export_1", family: "export", tier: 1, title: L("Exportweltmeister", "Export Champion"), text: L("Ein Exporttag", "One export day"), goal: L("An einem Tag die Hälfte des Export-Limits ins Ausland liefern", "Send half the export limit abroad in one day"), reward: L("+1 kleine Trasse", "+1 small line"), give: { line_small: 1 } },
   { id: "export_3", family: "export", tier: 2, title: L("Exportweltmeister", "Export Champion"), text: L("3 Exporttage", "3 export days"), goal: L("An 3 Tagen die Hälfte des Export-Limits ins Ausland liefern", "Send half the export limit abroad on 3 days"), reward: L("+1 große Trasse (HGÜ)", "+1 big line (HVDC)"), give: { line_big: 1 } },
   { id: "export_5", family: "export", tier: 3, title: L("Exportweltmeister", "Export Champion"), text: L("5 Exporttage", "5 export days"), goal: L("An 5 Tagen die Hälfte des Export-Limits ins Ausland liefern", "Send half the export limit abroad on 5 days"), reward: L("+1 Speicher", "+1 storage"), give: { battery: 1 } },
-  { id: "week", family: "days", tier: 3, title: L("Durchhalten", "Stay the Course"), text: L("Die ganze Woche geschafft", "Made it through the whole week"), goal: L("Die Woche schaffen", "Make it through the week"), reward: L("Ruhm und Ehre", "Fame and glory") },
+  // Sven, 2026-12-17: the last step of the week is "Weiter immer weiter".
+  { id: "week", family: "days", tier: 3, title: L("Weiter immer weiter", "On and On"), text: L("Die ganze Woche geschafft", "Made it through the whole week"), goal: L("Die Woche schaffen", "Make it through the week"), reward: L("Ruhm und Ehre", "Fame and glory") },
 ];
 /** The old three: the only ones when Sim.classicRules is on (Godot rules, golden traces). */
 export const CLASSIC_ACHIEVEMENTS: ReadonlySet<string> = new Set(["solar_2", "eco_day", "coal_off"]);

@@ -533,8 +533,8 @@ function AchievementsSheet({ game }: { game: GameApi }) {
       body={
         game.sim !== null && !game.sim.classicRules
           ? L(
-              `${done} von ${all} geschafft. Jede Reihe hat Bronze, Silber und Gold; jede Stufe zählt einmal pro Spiel. Neues im Vorrat kommt am Abend, höchstens ${Config.REWARDS_PER_EVENING} pro Abend; CO₂-Budget sofort. ${waitingRewardText(game.sim!)}`.trim(),
-              `${done} of ${all} done. Every row has bronze, silver and gold; each tier counts once per game. New stock arrives in the evening, at most ${Config.REWARDS_PER_EVENING} per evening; CO₂ budget at once. ${waitingRewardText(game.sim!)}`.trim(),
+              `${done} von ${all} geschafft. Jede Reihe hat Bronze, Silber und Gold; jede Stufe zählt einmal pro Spiel. jede Belohnung kommt sofort. ${waitingRewardText(game.sim!)}`.trim(),
+              `${done} of ${all} done. Every row has bronze, silver and gold; each tier counts once per game. each reward comes at once. ${waitingRewardText(game.sim!)}`.trim(),
             )
           : L(
               `${done} von ${all} geschafft. Jede Reihe hat Bronze, Silber und Gold; jede Stufe zählt einmal pro Spiel und bringt sofort eine Belohnung.`,
