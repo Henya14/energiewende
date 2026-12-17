@@ -149,6 +149,8 @@ export interface JournalEntry {
   /** "remove_node": the lines it had. */
   lines?: PowerLine[];
   oldRefundToken?: boolean;
+  /** "upgrade_line": whether it was one of the map's start lines. */
+  oldPrebuilt?: boolean;
   /** "upgrade_line": the size before. */
   oldSize?: number;
   /** "move_node": where it stood, and what depended on the spot. */
@@ -169,6 +171,7 @@ interface JournalData {
   achieved?: string[];
   lines?: PowerLine[];
   oldRefundToken?: boolean;
+  oldPrebuilt?: boolean;
   oldSize?: number;
   from?: MovedFrom;
 }
@@ -1710,14 +1713,17 @@ export class Sim {
     const line = this.lines.get(id)!;
     const before = this._wallet();
     const oldRefundToken = line.refundToken;
+    const oldPrebuilt = line.prebuilt;
     const oldSize = line.size;
     // One step, nothing in between can fail: give the old line back, pay the new one.
-    if (oldRefundToken) this.inventory[Sim.lineKey(oldSize)] = get(this.inventory, Sim.lineKey(oldSize)) + 1;
+    if (this._refunds(line)) this.inventory[Sim.lineKey(oldSize)] = get(this.inventory, Sim.lineKey(oldSize)) + 1;
     this._pay(p, Sim.lineKey(to));
     line.size = to;
     line.refundToken = true;
+    // Paid for now: it gives its token back like any line the player laid.
+    if (!this.classicRules) line.prebuilt = false;
     this._applyCapacity(line);
-    this._record("upgrade_line", L("Trasse aufwerten", "Upgrade line"), before, { line, oldRefundToken, oldSize });
+    this._record("upgrade_line", L("Trasse aufwerten", "Upgrade line"), before, { line, oldRefundToken, oldPrebuilt, oldSize });
     this.solve(0.0);
     return p;
   }
@@ -1738,10 +1744,18 @@ export class Sim {
       this.lines.delete(line.id);
       return;
     }
-    if (line.refundToken) {
+    if (this._refunds(line)) {
       this.inventory[Sim.lineKey(line.size)] = get(this.inventory, Sim.lineKey(line.size)) + 1;
     }
     this.lines.delete(line.id);
+  }
+
+  /** Whether removing this line gives its token back. Henrik, play-test 6:
+   * the map's start lines (an HGÜ each) were never paid for; demolished,
+   * upgraded or shut down with their plant they give nothing (new rules).
+   * Otherwise a second line to a coal plant freed its HGÜ for a token. */
+  _refunds(line: PowerLine): boolean {
+    return line.refundToken && !(line.prebuilt && !this.classicRules);
   }
 
   // --- Building: plants and hubs ----------------------------------------------------
@@ -1860,6 +1874,12 @@ export class Sim {
       if (r.blockedBy !== "" || Rules.lineNeedsBig(this, r.path, line.size)) result.drop.push(line.id);
       else result.keep.push({ id: line.id, path: r.path, length: r.length });
     }
+    // Lines a move drops must not cut an old coal plant off either.
+    const cut = this.cutsOffCoal(result.drop, -1);
+    if (cut !== "") {
+      result.reason = cut;
+      return result;
+    }
     result.ok = true;
     return result;
   }
@@ -1881,7 +1901,7 @@ export class Sim {
     }
     for (const lineId of pv.drop) {
       const line = oldLines.find((l) => l.id === lineId)!;
-      if (line.refundToken) this.inventory[Sim.lineKey(line.size)] = get(this.inventory, Sim.lineKey(line.size)) + 1;
+      if (this._refunds(line)) this.inventory[Sim.lineKey(line.size)] = get(this.inventory, Sim.lineKey(line.size)) + 1;
     }
     n.pos = pv.pos!;
     n.siteFactor = pv.factor;
@@ -1945,11 +1965,12 @@ export class Sim {
    * play-test 6: tearing down its lines, also as a chain over an
    * Umspannwerk, gave their tokens back and ended its base load without the
    * one-per-day shutdown. A plant that already reaches no one stays free. */
-  cutsOffCoal(lineId: number, nodeId: number): string {
+  cutsOffCoal(lineIds: number | readonly number[], nodeId: number): string {
     if (this.classicRules) return "";
+    const skip = new Set(typeof lineIds === "number" ? [lineIds] : lineIds);
     for (const coal of this.nodes.values()) {
       if (coal.kind !== K.COAL || coal.built || coal.id === nodeId) continue;
-      if (!this._reachesConsumer(coal.id, -1, -1) || this._reachesConsumer(coal.id, lineId, nodeId)) continue;
+      if (!this._reachesConsumer(coal.id, new Set(), -1) || this._reachesConsumer(coal.id, skip, nodeId)) continue;
       return L(
         `${coal.name} hängt daran: Ohne diese Verbindung erreicht es keine Stadt mehr. Abschalten statt abreißen.`,
         `${placeName(coal.name)} hangs on it: without this connection it reaches no city. Shut it down instead of demolishing.`,
@@ -1959,14 +1980,14 @@ export class Sim {
   }
 
   /** Whether power from `from` can reach a city or industry over the lines,
-   * leaving out one line and one node (-1: none). */
-  _reachesConsumer(from: number, skipLine: number, skipNode: number): boolean {
+   * leaving out some lines and one node (-1: none). */
+  _reachesConsumer(from: number, skipLines: ReadonlySet<number>, skipNode: number): boolean {
     const seen = new Set<number>([from]);
     const todo = [from];
     while (todo.length > 0) {
       const at = todo.pop()!;
       for (const line of this.lines.values()) {
-        if (line.id === skipLine || (line.a !== at && line.b !== at)) continue;
+        if (skipLines.has(line.id) || (line.a !== at && line.b !== at)) continue;
         const next = line.a === at ? line.b : line.a;
         if (next === skipNode || seen.has(next)) continue;
         if (this.nodes.get(next)?.isConsumer()) return true;
@@ -2309,6 +2330,7 @@ export class Sim {
       case "upgrade_line":
         e.line!.size = e.oldSize ?? LineSize.SMALL;
         e.line!.refundToken = e.oldRefundToken!;
+        e.line!.prebuilt = e.oldPrebuilt ?? e.line!.prebuilt;
         this._applyCapacity(e.line!);
         break;
     }

@@ -143,6 +143,75 @@ describe("an old coal plant cannot be cut off by demolishing (Henrik)", () => {
   });
 });
 
+describe("the map's start lines give no token back (Henrik)", () => {
+  it("a second line to Lausitz frees its HGÜ for demolishing, but it gives nothing; shutting down then returns only the own line", () => {
+    const s = started();
+    const lausitz = oldCoal(s).find((n) => n.name === "Lausitz")!;
+    const berlin = [...s.nodes.values()].find((n) => n.name === "Berlin")!;
+    const map = [...s.lines.values()].find((l) => l.prebuilt && (l.a === lausitz.id || l.b === lausitz.id))!;
+    s.inventory.line_small = (s.inventory.line_small ?? 0) + 1;
+    expect(s.buildLine(lausitz.id, berlin.id, Config.LineSize.SMALL).ok).toBe(true);
+    const start = { ...s.inventory };
+    expect(s.cutsOffCoal(map.id, -1)).toBe(""); // a second way exists now
+    s.removeLine(map.id);
+    expect(s.lines.has(map.id)).toBe(false);
+    expect(s.inventory).toEqual(start); // no HGÜ token
+    expect(s.shutdownCoal(lausitz.id)).toBe(true);
+    const aid = Config.COAL_SHUTDOWN_REWARD;
+    expect(s.inventory.line_big).toBe(start.line_big + (aid.line_big ?? 0));
+    expect(s.inventory.line_small).toBe(start.line_small + 1 + (aid.line_small ?? 0)); // the own line + aid
+  });
+
+  it("upgrading a start line pays the new size and returns nothing; the paid line comes back later; undo restores it", () => {
+    const s = emptySim();
+    s.classicRules = false;
+    const a = add(s, K.INDUSTRY, 300, 1.0);
+    const b = add(s, K.INDUSTRY, 500, 1.0);
+    s.inventory.line_small = 1;
+    s.inventory.line_medium = 1;
+    expect(s.buildLine(a.id, b.id, Config.LineSize.SMALL).ok).toBe(true);
+    const line = [...s.lines.values()][0];
+    line.prebuilt = true; // as if the map had laid it
+    s.inventory.line_small = 0;
+    expect(s.upgradeLine(line.id, Config.LineSize.MEDIUM).ok).toBe(true);
+    expect(s.inventory.line_small).toBe(0);
+    expect(s.inventory.line_medium).toBe(0);
+    expect(line.prebuilt).toBe(false);
+    s.undo();
+    expect(line.prebuilt).toBe(true);
+    expect(line.size).toBe(Config.LineSize.SMALL);
+    expect(s.inventory.line_medium).toBe(1);
+    expect(s.upgradeLine(line.id, Config.LineSize.MEDIUM).ok).toBe(true);
+    s.removeLine(line.id);
+    expect(s.inventory.line_medium).toBe(1); // what was paid comes back
+  });
+
+  it("under the classic rules a demolished start line still gives its token (golden traces)", () => {
+    const s = started();
+    s.classicRules = true;
+    const map = [...s.lines.values()].find((l) => l.prebuilt)!;
+    const key = Sim.lineKey(map.size);
+    const before = s.inventory[key] ?? 0;
+    s.removeLine(map.id);
+    expect(s.inventory[key]).toBe(before + 1);
+  });
+
+  it("a move that would drop the lines of a chain to an old coal plant is refused", () => {
+    const s = emptySim();
+    s.classicRules = false;
+    s.inventory.line_small = 5;
+    const coal = add(s, K.COAL, 100);
+    const hub = add(s, K.HUB, 300);
+    const town = add(s, K.INDUSTRY, 500, 2.0);
+    expect(s.buildLine(coal.id, hub.id, Config.LineSize.SMALL).ok).toBe(true);
+    expect(s.buildLine(hub.id, town.id, Config.LineSize.SMALL).ok).toBe(true);
+    const both = [...s.lines.values()].map((l) => l.id);
+    expect(s.cutsOffCoal(both, -1)).toContain(coal.name);
+    expect(s.cutsOffCoal([both[1]], -1)).toContain(coal.name);
+    expect(s.cutsOffCoal([], -1)).toBe("");
+  });
+});
+
 describe("the reward queue empties", () => {
   it("a CO₂-budget reward comes at once and does not wait", () => {
     const s = started();
