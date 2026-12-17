@@ -2530,6 +2530,8 @@ h4 {
 }
 .portrait .shared-buttons .btn {
   flex: 1;
+}
+
 /* Play statistics: the one-time question on the start screen. */
 .stats-ask {
   width: 100%;
