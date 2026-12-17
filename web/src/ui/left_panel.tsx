@@ -240,9 +240,11 @@ export function LeftPanel({ game }: { game: GameApi }) {
           {L("Zurück (Z)", "Undo (Z)")}
         </button>
       </div>
-      {/* Play-test 5: two trades no longer fit next to BAUEN; their own row. */}
+      {/* Play-test 5: two trades no longer fit next to BAUEN; their own row.
+          Sven step 1 added the trade-backs: two per row (Henrik: four in one
+          row were cut off), the trade up left, the trade back right. */}
       <div class="lp-trades">
-        {game.lineTrades().map((kind) => {
+        {sortTrades(game.lineTrades()).map((kind) => {
           const tt = T.tradeText(kind);
           return (
             <button key={kind} class="btn" data-tip={tt.tip} aria-label={tt.aria} onClick={() => game.tradeLines(kind)}>
@@ -269,4 +271,10 @@ export function LeftPanel({ game }: { game: GameApi }) {
       <div class="lp-hint">{T.KEY_HINT}</div>
     </div>
   );
+}
+
+/** Pairs side by side: small⇄middle, then middle⇄HVDC. */
+const TRADE_ORDER: readonly string[] = ["small_medium", "medium_small", "medium_big", "big_medium", "small_big"];
+function sortTrades<T extends string>(kinds: readonly T[]): T[] {
+  return [...kinds].sort((a, b) => TRADE_ORDER.indexOf(a) - TRADE_ORDER.indexOf(b));
 }

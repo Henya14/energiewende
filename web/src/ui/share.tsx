@@ -75,15 +75,21 @@ export function outcomeText(o: ShareOutcome | "busy" | "idle", copied: boolean):
  * made as soon as the button shows (phones allow the share menu only right
  * after a tap, so the tap must not wait for drawing). end: the end card's
  * rating. Taps while one share is running are ignored (no second menu). */
-export function ShareButton({ game, end, big = false }: { game: GameApi; end?: { score: number; label: string; won: boolean }; big?: boolean }) {
+/** look: "big" green button (end card), "pick" a card like the other menu
+ * entries, "top" a small button in the top bar. The top bar stays mounted
+ * for the whole game, so there the picture is made fresh when the pointer
+ * comes near (hover/focus), not only once. */
+export function ShareButton({ game, end, look = "big" }: { game: GameApi; end?: { score: number; label: string; won: boolean }; look?: "big" | "pick" | "top" }) {
   const sim = game.sim;
   const [state, setState] = useState<ShareOutcome | "busy" | "idle">("idle");
   const [copied, setCopied] = useState(false);
   const ready = useRef<Promise<SharePayload | null> | null>(null);
   const busy = useRef(false);
-  useEffect(() => {
+  const prepare = (): void => {
+    if (busy.current) return;
     ready.current = sim === null ? null : preparePayload(sim, resultOf(sim, end), location.href);
-  }, [sim, end?.score]);
+  };
+  useEffect(prepare, [sim, end?.score]);
   if (sim === null) return null;
   const click = async (): Promise<void> => {
     if (busy.current || ready.current === null) return;
@@ -103,9 +109,27 @@ export function ShareButton({ game, end, big = false }: { game: GameApi; end?: {
     }
   };
   const msg = outcomeText(state, copied);
+  if (look === "top") {
+    return (
+      <span class="share-top">
+        <button class="btn share-btn" data-tip={L("Bild und Link deines Netzes, z. B. für WhatsApp", "Picture and link of your grid, e.g. for WhatsApp")} onPointerEnter={prepare} onFocus={prepare} onClick={() => void click()} aria-busy={state === "busy"}>
+          {L("Teilen", "Share")}
+        </button>
+        {msg !== "" && <span class={state === "failed" ? "share-pop danger" : "share-pop"}>{msg}</span>}
+      </span>
+    );
+  }
+  if (look === "pick") {
+    return (
+      <button class="pick share-pick" onClick={() => void click()} aria-busy={state === "busy"}>
+        <span class="pick-title">{L("Netz teilen", "Share grid")}</span>
+        <span class={state === "failed" ? "pick-text danger" : "pick-text"}>{msg !== "" ? msg : L("Bild und Link deines Netzes, z. B. für WhatsApp", "Picture and link of your grid, e.g. for WhatsApp")}</span>
+      </button>
+    );
+  }
   return (
     <div class="share-row">
-      <button class={big ? "btn big share-btn" : "btn share-btn"} onClick={() => void click()} aria-busy={state === "busy"}>
+      <button class="btn big share-btn" onClick={() => void click()} aria-busy={state === "busy"}>
         {L("Netz teilen", "Share grid")}
       </button>
       {msg !== "" && <span class={state === "failed" ? "share-msg danger" : "share-msg"}>{msg}</span>}

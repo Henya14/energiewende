@@ -13,6 +13,7 @@ import { ACHIEVEMENTS_ROW_TIP, BUTTON_TIP, EMPTY_TEXT, ROW_TIP, type StatsRow, T
 import { measureText } from "./measure";
 import { layoutMix } from "./mix_layout";
 import { TOP_TIPS } from "./texts";
+import { ShareButton } from "./share";
 
 /** Inner width of the info card (Config.INFO_CARD 266 minus padding). */
 export const INFO_TEXT_W = 238;
@@ -21,6 +22,7 @@ export function TopButtons({ game, fullscreen }: { game: GameApi; fullscreen: bo
   const inGame = game.sim !== null;
   return (
     <div class="topbuttons">
+      {inGame && <ShareButton game={game} look="top" />}
       {fullscreen && (
         <button class="btn" data-tip={TOP_TIPS.fullscreen} onClick={toggleFullscreen}>
           {L("Vollbild", "Fullscreen")}
