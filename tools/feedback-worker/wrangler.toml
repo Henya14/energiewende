@@ -9,6 +9,7 @@ database_name = "energiewende-feedback"
 database_id = "ffee576c-f943-455e-96fc-3720c82688ff"
 
 [vars]
-# Pages that may send feedback (the game online and the local test server).
-ALLOWED_ORIGINS = "https://henya14.github.io,http://localhost:8060"
+# Pages that may send feedback: both games on GitHub Pages, the local Energiewende server (8060)
+# and the local Felgen-Trader dev server (8731).
+ALLOWED_ORIGINS = "https://henya14.github.io,http://localhost:8060,http://127.0.0.1:8731,http://localhost:8731"
 # SALT is a secret: npx wrangler secret put SALT

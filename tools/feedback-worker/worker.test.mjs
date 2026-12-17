@@ -83,6 +83,22 @@ await test("bad input and foreign pages are refused and store nothing", async ()
   assert.equal(rows(db).length, 0);
 });
 
+await test("old senders without source are stored as energiewende", async () => {
+  const { db, env } = fakeEnv();
+  await worker.fetch(req(msg(1)), env);
+  assert.equal(rows(db)[0].source, "energiewende");
+});
+
+await test("felgen-trader feedback keeps its source; an unknown game is refused", async () => {
+  const { db, env } = fakeEnv();
+  assert.equal((await worker.fetch(req(msg(1, { source: "felgen-trader", mode: "", day: 9, version: "W2 Mi" })), env)).status, 200);
+  assert.equal((await worker.fetch(req(msg(2, { source: "tetris" })), env)).status, 400);
+  const all = rows(db);
+  assert.equal(all.length, 1);
+  assert.equal(all[0].source, "felgen-trader");
+  assert.equal(all[0].day, 9);
+});
+
 await test("preflight answers with CORS for the game", async () => {
   const { env } = fakeEnv();
   const r = await worker.fetch(req(null, { method: "OPTIONS" }), env);

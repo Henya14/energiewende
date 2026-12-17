@@ -131,7 +131,8 @@ static func blocker(category: String, text: String, url: String) -> String:
 
 ## What goes to the server. Only game facts, nothing about the player.
 static func payload(id: String, category: String, text: String, sim) -> Dictionary:
-	var p := { "id": id, "category": category, "text": text.strip_edges(), "version": Config.GAME_VERSION, "day": 0, "mode": "" }
+	# "source": the feedback server is shared with Felgen-Trader.
+	var p := { "id": id, "category": category, "text": text.strip_edges(), "version": Config.GAME_VERSION, "day": 0, "mode": "", "source": "energiewende" }
 	if sim != null:
 		p.day = mini(sim.day(), Config.DAYS_TO_WIN)
 		p.mode = "A" if sim.mode == Config.Mode.TOKENS else "B"

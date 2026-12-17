@@ -165,7 +165,8 @@ describe("feedback (feedback_tests.gd)", () => {
     s.start(Config.Mode.TOKENS, 3);
     s.hourTotal = 24.0 * 3 + 9.0;
     const p = Feedback.payload("ab".repeat(16), "bug", "  Hamburg ging aus  ", s);
-    check(Object.keys(p).length === 6, `only six fields: ${Object.keys(p)}`);
+    check(Object.keys(p).length === 7, `only seven fields: ${Object.keys(p)}`);
+    check(p.source === "energiewende", "marked as Energiewende (the server is shared with Felgen-Trader)");
     check(p.text === "Hamburg ging aus", "text trimmed");
     check(p.day === 4 && p.mode === "A" && p.version === Config.GAME_VERSION, "day, mode, version");
     const none = Feedback.payload("ab".repeat(16), "idea", "Menü-Idee", null);
@@ -181,7 +182,7 @@ describe("feedback (feedback_tests.gd)", () => {
     expect(g.feedback).toEqual({ kind: "sending" });
     const id = ff.calls[0].body.id as string;
     expect(id).toMatch(/^[0-9a-f]{32}$/);
-    expect(ff.calls[0].body).toEqual({ id, category: "bug", text: "Hamburg ging aus", version: Config.GAME_VERSION, day: 0, mode: "" });
+    expect(ff.calls[0].body).toEqual({ id, category: "bug", text: "Hamburg ging aus", version: Config.GAME_VERSION, day: 0, mode: "", source: "energiewende" });
     ff.calls[0].resolve({ status: 200 });
     await Promise.all([a, b]);
     expect(ff.calls.length).toBe(1);

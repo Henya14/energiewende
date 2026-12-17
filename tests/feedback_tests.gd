@@ -22,7 +22,8 @@ func run(t) -> void:
 	s.start(Config.Mode.MONEY, 3)
 	s.hour_total = 24.0 * 3 + 9.0
 	var p := Feedback.payload("ab".repeat(16), "bug", "  Hamburg ging aus  ", s)
-	t.check(p.keys().size() == 6, "only six fields: %s" % [p.keys()])
+	t.check(p.keys().size() == 7, "only seven fields: %s" % [p.keys()])
+	t.check(p.source == "energiewende", "marked as Energiewende (the server is shared with Felgen-Trader)")
 	t.check(p.text == "Hamburg ging aus", "text trimmed")
 	t.check(p.day == 4 and p.mode == "B" and p.version == Config.GAME_VERSION, "day, mode, version")
 	var none := Feedback.payload("ab".repeat(16), "idea", "Menü-Idee", null)

@@ -67,11 +67,13 @@ export interface Payload {
   version: string;
   day: number;
   mode: string;
+  /** Which game sent it: the feedback server is shared with Felgen-Trader. */
+  source: "energiewende";
 }
 
 /** What goes to the server. Only game facts, nothing about the player. */
 export function payload(id: string, category: string, text: string, sim: Sim | null): Payload {
-  const p: Payload = { id, category, text: text.trim(), version: Config.GAME_VERSION, day: 0, mode: "" };
+  const p: Payload = { id, category, text: text.trim(), version: Config.GAME_VERSION, day: 0, mode: "", source: "energiewende" };
   if (sim !== null) {
     p.day = Math.min(sim.day(), Config.DAYS_TO_WIN);
     p.mode = sim.mode === Config.Mode.TOKENS ? "A" : "B";

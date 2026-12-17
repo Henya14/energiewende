@@ -1,7 +1,9 @@
 // Takes feedback from the game and stores it in D1. Nothing else.
-// POST JSON { id, category, text, day, mode, version } -> 200 { ok: true }
+// POST JSON { id, category, text, day, mode, version, source } -> 200 { ok: true }
+// `source` says which game sent it; Energiewende sends none and gets "energiewende".
 
 const CATEGORIES = ["bug", "idea", "balance"];
+export const SOURCES = ["energiewende", "felgen-trader"];
 const MAX_CHARS = 2000;
 // Spam limit per sender: at most this many messages in the window (raised
 // from 5 after play-tests: one eager tester hit it within a session).
@@ -41,10 +43,10 @@ export default {
     const known = await env.DB.prepare("SELECT 1 FROM feedback WHERE id = ?").bind(data.id).first();
     if (known) return reply(200, { ok: true, duplicate: true });
     const res = await env.DB.prepare(
-      `INSERT OR IGNORE INTO feedback (id, created_at, category, text, day, mode, version, sender)
-       SELECT ?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8
+      `INSERT OR IGNORE INTO feedback (id, created_at, category, text, day, mode, version, sender, source)
+       SELECT ?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?11
        WHERE (SELECT COUNT(*) FROM feedback WHERE sender = ?8 AND created_at > ?9) < ?10`
-    ).bind(data.id, now.toISOString(), data.category, data.text.trim(), data.day ?? null, data.mode ?? null, data.version ?? null, sender, since, LIMIT).run();
+    ).bind(data.id, now.toISOString(), data.category, data.text.trim(), data.day ?? null, data.mode ?? null, data.version ?? null, sender, since, LIMIT, data.source ?? "energiewende").run();
     if (res.meta.changes === 1) return reply(200, { ok: true });
     // Nothing written: either the same id won a race (fine) or the limit is reached.
     const again = await env.DB.prepare("SELECT 1 FROM feedback WHERE id = ?").bind(data.id).first();
@@ -62,6 +64,7 @@ export function check(d) {
   if (d.day != null && !(Number.isInteger(d.day) && d.day >= 0 && d.day <= 99)) return "Ungültiger Tag";
   if (d.mode != null && !["", "A", "B"].includes(d.mode)) return "Ungültiger Modus";
   if (d.version != null && (typeof d.version !== "string" || d.version.length > 20)) return "Ungültige Version";
+  if (d.source != null && !SOURCES.includes(d.source)) return "Unbekanntes Spiel";
   return "";
 }
 

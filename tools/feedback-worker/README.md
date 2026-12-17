@@ -42,7 +42,7 @@ npx wrangler deploy
 Cloudflare-Dashboard → Storage & Databases → D1 → `energiewende-feedback` → Console:
 
 ```sql
-SELECT created_at, category, day, mode, version, text FROM feedback ORDER BY created_at DESC;
+SELECT created_at, source, category, day, mode, version, text FROM feedback ORDER BY created_at DESC;
 ```
 
 ## Tests
