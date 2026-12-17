@@ -59,8 +59,8 @@ export const BEAT_SECONDS = 300;
 
 export const ASK_TITLE = L("Hilf mit, das Spiel besser zu machen", "Help make the game better");
 export const ASK_TEXT = L(
-  "Spielstatistik ohne Namen senden: wie lange, welches Land, was gebaut wird. Jederzeit im Menü ausschaltbar.",
-  "Send play statistics without your name: how long, which country, what gets built. Switch it off in the menu any time.",
+  "Darf das Spiel eine Statistik ohne Namen senden? Wie lange du spielst, welches Land und was du baust. So sehen wir, wo es zu schwer oder zu leicht ist. Du kannst es später im Menü ändern.",
+  "May the game send statistics without your name? How long you play, which country and what you build. That shows us where it is too hard or too easy. You can change it later in the menu.",
 );
 export const ASK_YES = L("Statistik senden", "Send statistics");
 export const ASK_NO = L("Nicht senden", "Don't send");

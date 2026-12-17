@@ -115,20 +115,17 @@ function StatsButton({ game }: { game: GameApi }) {
   );
 }
 
-/** The one-time question on the start screen, until the player answered. */
-function StatsAsk({ game }: { game: GameApi }) {
-  if (game.statsConsent?.() !== "ask" || game.setStatsConsent === undefined) return null;
+/** The decision before the first game: send play statistics or not. Both
+ * answers are one click and equally big; either one opens the start screen. */
+function StatsSheet({ game }: { game: GameApi }) {
   return (
-    <div class="stats-ask" role="region" aria-label={Stats.ASK_TITLE}>
-      <p>
-        <strong>{Stats.ASK_TITLE}.</strong> {Stats.ASK_TEXT}
-      </p>
-      <div class="stats-ask-row">
-        <button class="btn" onClick={() => game.setStatsConsent!(true)}>{Stats.ASK_YES}</button>
-        <button class="btn" onClick={() => game.setStatsConsent!(false)}>{Stats.ASK_NO}</button>
-        <button class="btn link" onClick={() => game.showOverlay({ kind: "privacy", back: "start" })}>{Stats.ASK_MORE}</button>
+    <Sheet title={Stats.ASK_TITLE} body={Stats.ASK_TEXT} width={520}>
+      <div class="stats-choice">
+        <button class="btn big share-btn" onClick={() => game.setStatsConsent!(true)}>{Stats.ASK_YES}</button>
+        <button class="btn big" onClick={() => game.setStatsConsent!(false)}>{Stats.ASK_NO}</button>
       </div>
-    </div>
+      <button class="btn link" onClick={() => game.showOverlay({ kind: "privacy", back: "start" })}>{Stats.ASK_MORE}</button>
+    </Sheet>
   );
 }
 
@@ -796,28 +793,15 @@ function FeedbackSheet({ game }: { game: GameApi }) {
   );
 }
 
-/** Screens where the statistics question shows until it is answered: every
- * menu screen, so returning players meet it too (after an update "Was ist
- * neu?" comes first). Never over the running map or the evening cards. */
-const ASK_ON: ReadonlySet<Overlay["kind"]> = new Set(["start", "menu", "news", "end", "achievements", "highscores", "credits"]);
-
 export function Overlays({ game, phone = false, fullscreen = false }: { game: GameApi; phone?: boolean; fullscreen?: boolean }) {
-  const sheet = OverlaySheet({ game, phone, fullscreen });
-  if (sheet === null || !ASK_ON.has(game.overlay.kind)) return sheet;
-  return (
-    <Fragment>
-      {sheet}
-      <StatsAsk game={game} />
-    </Fragment>
-  );
-}
-
-function OverlaySheet({ game, phone, fullscreen }: { game: GameApi; phone: boolean; fullscreen: boolean }) {
   const o = game.overlay;
   switch (o.kind) {
     case "none":
       return null;
     case "start":
+      // Henrik, 2026-12-17: every player decides before playing, once (after
+      // "Was ist neu?", which leads here). Answered: never again.
+      if (game.statsConsent?.() === "ask" && game.sim === null) return <StatsSheet game={game} />;
       return <StartSheet game={game} o={o} phone={phone} />;
     case "menu":
       return <MenuSheet game={game} phone={phone} fullscreen={fullscreen} />;
