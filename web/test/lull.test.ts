@@ -48,7 +48,7 @@ describe("Dunkelflaute", () => {
     if (s.state === "upgrade") s.chooseUpgrade(0, 0); // the evening card at midnight
     s.events.length = 0;
     s.advance(7);
-    expect(s.events.map((e) => e.text)).toContain(`Dunkelflaute: ${Config.LULL_HOURS} Stunden kaum Wind und Sonne`);
+    expect(s.events.map((e) => e.text)).toContain(`Dunkelflaute: ${Config.LULL_HOURS} Stunden wenig Wind und Sonne`);
     s.events.length = 0;
     for (let i = 0; i < Config.LULL_HOURS; i++) {
       s.advance(1.0);

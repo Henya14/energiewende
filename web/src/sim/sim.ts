@@ -149,6 +149,8 @@ export interface JournalEntry {
   /** "remove_node": the lines it had. */
   lines?: PowerLine[];
   oldRefundToken?: boolean;
+  /** "upgrade_line": the size before. */
+  oldSize?: number;
   /** "move_node": where it stood, and what depended on the spot. */
   from?: MovedFrom;
 }
@@ -167,6 +169,7 @@ interface JournalData {
   achieved?: string[];
   lines?: PowerLine[];
   oldRefundToken?: boolean;
+  oldSize?: number;
   from?: MovedFrom;
 }
 
@@ -411,6 +414,12 @@ export class Sim {
       if (this.mode === Mode.TOKENS) this.inventory.gas = get(this.inventory, "gas") + 1;
       // Roadmap r3: one Elektrolyseur to start with, in every country.
       if (this.mode === Mode.TOKENS) this.inventory.electrolyser = get(this.inventory, "electrolyser") + Config.H2_START;
+      // Play-test 4: the middle line. Two to start with, in place of two small
+      // ones, so the start does not get easier on top of it.
+      if (this.mode === Mode.TOKENS) {
+        this.inventory.line_medium = get(this.inventory, "line_medium") + Config.MEDIUM_START;
+        this.inventory.line_small = Math.max(0, get(this.inventory, "line_small") - Config.MEDIUM_START);
+      }
       // Kampagne (roadmap r8): stars from earlier games bring a few extra tokens.
       const bonus = this.mode === Mode.TOKENS ? startBonus(this.campaignStars) : {};
       for (const [key, more] of Object.entries(bonus)) this.inventory[key] = get(this.inventory, key) + more;
@@ -425,10 +434,12 @@ export class Sim {
         });
       }
       this.lullFrom = (Config.LULL_DAY - 1) * 24.0 + Config.LULL_FROM_HOUR;
+      this.dipsFrom = Config.WIND_DIPS.map((d) => (d.day - 1) * 24.0 + d.from);
+      const dipDays = Config.WIND_DIPS.map((d) => d.day).join(L(" und ", " and "));
       this.events.push({
         text: L(
-          `Wetterbericht: Ab Tag ${Config.LULL_DAY}, ${Config.LULL_FROM_HOUR} Uhr kommt eine Dunkelflaute, ${Config.LULL_HOURS} Stunden kaum Wind und Sonne. Speicher und Reserven einplanen!`,
-          `Weather report: from day ${Config.LULL_DAY}, ${Config.LULL_FROM_HOUR}:00 a dark lull arrives, ${Config.LULL_HOURS} hours of hardly any wind or sun. Plan storage and reserves!`,
+          `Wetterbericht: Ab Tag ${Config.LULL_DAY}, ${Config.LULL_FROM_HOUR} Uhr kommt eine Dunkelflaute, ${Config.LULL_HOURS} Stunden wenig Wind und Sonne. Dazu kurze Windflauten an Tag ${dipDays}. Speicher und Reserven einplanen!`,
+          `Weather report: from day ${Config.LULL_DAY}, ${Config.LULL_FROM_HOUR}:00 a dark lull arrives, ${Config.LULL_HOURS} hours of little wind or sun. Short wind dips on day ${dipDays} too. Plan storage and reserves!`,
         ),
         pos: null,
       });
@@ -544,9 +555,18 @@ export class Sim {
 
   /** Game hour the Dunkelflaute starts (-1: none, the Godot rules). */
   lullFrom = -1.0;
+  /** Game hours the small wind dips start (Config.WIND_DIPS; empty: none). */
+  dipsFrom: number[] = [];
+  /** New areas so far (every NEW_AREA_GIFT_EVERY-th brings a line). */
+  areasSpawned = 0;
 
   inLull(h: number): boolean {
     return this.lullFrom >= 0.0 && h >= this.lullFrom && h < this.lullFrom + Config.LULL_HOURS;
+  }
+
+  /** Index of the small wind dip at hour h, or -1. */
+  dipAt(h: number): number {
+    return this.dipsFrom.findIndex((from, i) => h >= from && h < from + Config.WIND_DIPS[i].hours);
   }
 
   /** "Dunkelflaute noch 12 h", "Dunkelflaute in 5 h" (a day ahead), or "". */
@@ -573,7 +593,8 @@ export class Sim {
   windAt(h: number): number {
     const v = this.noise.getNoise1d(h);
     const w = clampf(0.5 + v * Config.WIND_SWING, Config.WIND_MIN, Config.WIND_MAX);
-    return this.inLull(h) ? w * Config.LULL_WIND : w;
+    if (this.inLull(h)) return w * Config.LULL_WIND;
+    return this.dipAt(h) >= 0 ? w * Config.WIND_DIP : w;
   }
 
   static housingCurve(h: number): number {
@@ -602,7 +623,12 @@ export class Sim {
     const lullBefore = this.inLull(this.hourTotal);
     this.hourTotal += dt;
     const lullNow = this.inLull(this.hourTotal);
-    if (lullNow && !lullBefore) this.events.push({ text: L(`Dunkelflaute: ${Config.LULL_HOURS} Stunden kaum Wind und Sonne`, `Dark lull: ${Config.LULL_HOURS} hours of hardly any wind or sun`), pos: null });
+    if (lullNow && !lullBefore) this.events.push({ text: L(`Dunkelflaute: ${Config.LULL_HOURS} Stunden wenig Wind und Sonne`, `Dark lull: ${Config.LULL_HOURS} hours of little wind or sun`), pos: null });
+    const dipNow = this.dipAt(this.hourTotal);
+    if (dipNow >= 0 && this.dipAt(this.hourTotal - dt) !== dipNow) {
+      const hrs = Config.WIND_DIPS[dipNow].hours;
+      this.events.push({ text: L(`Windflaute: ${hrs} Stunden wenig Wind`, `Wind dip: ${hrs} hours of little wind`), pos: null });
+    }
     if (!lullNow && lullBefore) this.events.push({ text: L("Die Dunkelflaute ist vorbei: Wind und Sonne kommen zurück", "The dark lull is over: wind and sun are back"), pos: null });
     Incidents.incidentTick(this); // Roadmap r1 (new rules only)
     this.solve(dt);
@@ -793,8 +819,11 @@ export class Sim {
       n.h2In = h2Before.has(n.id) ? h2Before.get(n.id)! - h2Room.get(n.id)! : 0.0;
       if (n.isConsumer()) {
         n.delivered = n.demand - (need.get(n.id) ?? 0.0);
-        this.nowDemand += n.demand;
-        this.nowUnserved += need.get(n.id) ?? 0.0;
+        // A new area in its grace hour counts only with what it gets (the
+        // score's "delivered" stays true, nothing is counted short).
+        const grace = this.inGrace(n);
+        this.nowDemand += grace ? n.delivered : n.demand;
+        if (!grace) this.nowUnserved += need.get(n.id) ?? 0.0;
       }
       if (green.has(n.id)) {
         n.curtailed = green.get(n.id)!;
@@ -882,7 +911,7 @@ export class Sim {
     for (const n of this.nodes.values()) {
       if (!n.isConsumer()) continue;
       const ratio = n.servedRatio();
-      if (ratio < Config.SERVED_RATIO) {
+      if (ratio < Config.SERVED_RATIO && !this.inGrace(n)) {
         n.pressure += ((1.0 - ratio) * dt) / Config.FAIL_HOURS;
       } else {
         n.pressure -= dt / Config.RECOVER_HOURS;
@@ -895,6 +924,11 @@ export class Sim {
       }
     }
     if (this.co2Used > this.co2Budget) this._lose(L("Das CO₂-Budget ist aufgebraucht. Zu viel Kohlestrom.", "The CO₂ budget is used up. Too much coal power."));
+  }
+
+  /** A new area in its first game hour (play-test 4): not counted short yet. */
+  inGrace(n: PowerNode): boolean {
+    return n.graceUntil > this.hourTotal;
   }
 
   /** Lastabwurf on an industry (new rules, blackout.ts). */
@@ -914,13 +948,19 @@ export class Sim {
     const n = this._addPlace(place);
     n.pos = pos;
     this._autoLink(n); // an Umspannwerk in reach connects the new area for free
-    for (const key in Config.NEW_AREA_GIFT) {
-      this.inventory[key] = get(this.inventory, key) + Config.NEW_AREA_GIFT[key];
+    const gift = this.classicRules || this.areasSpawned % Config.NEW_AREA_GIFT_EVERY === 0;
+    this.areasSpawned += 1;
+    if (gift) {
+      for (const key in Config.NEW_AREA_GIFT) {
+        this.inventory[key] = get(this.inventory, key) + Config.NEW_AREA_GIFT[key];
+      }
     }
+    if (!this.classicRules) n.graceUntil = this.hourTotal + Config.NEW_PLACE_GRACE_HOURS;
+    const giftText = gift ? L(" · +1 kleine Trasse zum Anschließen", " · +1 small line to connect it") : "";
     this.events.push({
       text: L(
-        `Neu: ${n.name} (${Config.KIND_NAMES[n.kind]}, ${formatFixed(n.baseDemand * this.growth(), 1)} GW) · +1 kleine Trasse zum Anschließen`,
-        `New: ${placeName(n.name)} (${Config.KIND_NAMES_EN[n.kind]}, ${formatFixed(n.baseDemand * this.growth(), 1)} GW) · +1 small line to connect it`,
+        `Neu: ${n.name} (${Config.KIND_NAMES[n.kind]}, ${formatFixed(n.baseDemand * this.growth(), 1)} GW)${giftText}`,
+        `New: ${placeName(n.name)} (${Config.KIND_NAMES_EN[n.kind]}, ${formatFixed(n.baseDemand * this.growth(), 1)} GW)${giftText}`,
       ),
       pos: n.pos,
     });
@@ -1297,16 +1337,18 @@ export class Sim {
     reach("solar_6", c.solar >= 6);
     reach("wind_2", c.wind >= 2);
     reach("wind_4", c.wind >= 4);
-    reach("wind_sea_2", c.windSea >= 2);
+    // Without a sea (Austria) the gold steps ask for something else (rules.ts).
+    const sea = Rules.hasSeaZone();
+    reach("wind_sea_2", sea ? c.windSea >= 2 : c.wind >= Rules.LANDLOCKED_WIND_GOLD);
     reach("battery_2", c.battery >= 2);
     reach("battery_4", c.battery >= 4);
-    reach("battery_sea", c.batterySea >= 1);
+    reach("battery_sea", sea ? c.batterySea >= 1 : c.batteryMountain >= 1);
     return got;
   }
 
   /** Self-built parks and Speicher (the achievements count these). */
-  builtCounts(): { solar: number; wind: number; windSea: number; battery: number; batterySea: number } {
-    const c = { solar: 0, wind: 0, windSea: 0, battery: 0, batterySea: 0 };
+  builtCounts(): { solar: number; wind: number; windSea: number; battery: number; batterySea: number; batteryMountain: number } {
+    const c = { solar: 0, wind: 0, windSea: 0, battery: 0, batterySea: 0, batteryMountain: 0 };
     for (const n of this.nodes.values()) {
       if (!n.built) continue;
       const sea = !Geo.isLand(n.pos);
@@ -1318,6 +1360,7 @@ export class Sim {
       if (n.kind === K.BATTERY) {
         c.battery += 1;
         if (sea) c.batterySea += 1;
+        if (Geo.mountainAt(n.pos) !== "") c.batteryMountain += 1;
       }
     }
     return c;
@@ -1388,7 +1431,7 @@ export class Sim {
   // --- Building: lines -------------------------------------------------------------
 
   static lineKey(size: number): string {
-    return size === LineSize.SMALL ? "line_small" : "line_big";
+    return size === LineSize.SMALL ? "line_small" : size === LineSize.MEDIUM ? "line_medium" : "line_big";
   }
 
   /** Share of the capacity left after the loss over the length. viaHub: one end
@@ -1397,7 +1440,9 @@ export class Sim {
     const km = lengthPx * Config.KM_PER_PX;
     const factor = viaHub && !this.classicRules ? Config.HUB_LOSS_FACTOR : 1.0;
     // Play-test 4: a small line never drops below SMALL_LINE_MIN_GW of its 4.5.
-    const floor = size === LineSize.SMALL && !this.classicRules ? Config.SMALL_LINE_MIN_GW / Config.SMALL_LINE_CAPACITY : Config.MIN_EFFICIENCY;
+    let floor = Config.MIN_EFFICIENCY;
+    if (!this.classicRules && size === LineSize.SMALL) floor = Config.SMALL_LINE_MIN_GW / Config.SMALL_LINE_CAPACITY;
+    if (!this.classicRules && size === LineSize.MEDIUM) floor = Config.MEDIUM_LINE_MIN_GW / Config.LINE_CAPACITY[LineSize.MEDIUM];
     return clampf(1.0 - Config.LOSS_PER_KM[size] * km * factor, floor, 1.0);
   }
 
@@ -1407,14 +1452,34 @@ export class Sim {
     return this.nodes.get(a)?.kind === K.HUB || this.nodes.get(b)?.kind === K.HUB;
   }
 
-  lineBaseCapacity(size: number): number {
+  /** Capacity before the loss. viaHub: a built line to an Umspannwerk gets
+   * HUB_CAPACITY_BONUS (play-test 4). "High-temp cables" (smallBonus) work on
+   * small and middle lines, "Superconductors" (bigBonus) on HVDC. */
+  lineBaseCapacity(size: number, viaHub = false): number {
     const base = size === LineSize.SMALL && !this.classicRules ? Config.SMALL_LINE_CAPACITY : Config.LINE_CAPACITY[size];
-    return base + (size === LineSize.SMALL ? this.smallBonus : this.bigBonus);
+    const bonus = size === LineSize.BIG ? this.bigBonus : this.smallBonus;
+    return base + bonus + (viaHub && !this.classicRules ? Config.HUB_CAPACITY_BONUS : 0.0);
+  }
+
+  /** The size a line is computed as. Play-test 4: every free automatic link
+   * is a middle line (one rule, shown on its info card); an old save's links
+   * (size SMALL) are read the same way. Classic rules keep Godot's links. */
+  effectiveSize(line: PowerLine): number {
+    return line.auto && !this.classicRules ? LineSize.MEDIUM : line.size;
   }
 
   _applyCapacity(line: PowerLine): void {
-    line.baseCapacity = line.auto ? Config.LINE_CAPACITY[LineSize.BIG] : this.lineBaseCapacity(line.size);
-    line.capacity = line.baseCapacity * this.lineEfficiency(line.size, line.lengthPx, this.endsAtHub(line.a, line.b));
+    const viaHub = this.endsAtHub(line.a, line.b);
+    if (line.auto) {
+      // Free links get no bonus (that is for lines the player builds). Classic
+      // rules: Godot's links, an HVDC's capacity with the line's own loss.
+      const size = this.effectiveSize(line);
+      line.baseCapacity = Config.LINE_CAPACITY[this.classicRules ? LineSize.BIG : LineSize.MEDIUM];
+      line.capacity = line.baseCapacity * this.lineEfficiency(size, line.lengthPx, viaHub);
+      return;
+    }
+    line.baseCapacity = this.lineBaseCapacity(line.size, viaHub);
+    line.capacity = line.baseCapacity * this.lineEfficiency(line.size, line.lengthPx, viaHub);
   }
 
   parallelCount(a: number, b: number): number {
@@ -1437,7 +1502,8 @@ export class Sim {
     result.km = r.length * Config.KM_PER_PX;
     result.viaHub = this.endsAtHub(a, b) && !this.classicRules;
     result.efficiency = this.lineEfficiency(size, r.length, result.viaHub);
-    result.capacity = this.lineBaseCapacity(size) * result.efficiency;
+    // The same numbers _applyCapacity gives the built line (the drag tag shows them).
+    result.capacity = this.lineBaseCapacity(size, result.viaHub) * result.efficiency;
     if (r.blockedBy !== "") {
       result.reason = L(`${r.blockedBy} im Weg: über ein Umspannwerk umleiten`, `${placeName(r.blockedBy)} in the way: go around via a substation`);
       return result;
@@ -1482,7 +1548,7 @@ export class Sim {
     const before = this._wallet();
     this._pay(p, Sim.lineKey(size));
     const line = this._createLine(a, b, size, { path: p.path, length: p.km / Config.KM_PER_PX });
-    this._record("build_line", L(`${Config.LINE_NAMES[size]} bauen`, size === LineSize.SMALL ? "Build small line" : "Build big line (HVDC)"), before, { line });
+    this._record("build_line", L(`${Config.LINE_NAMES[size]} bauen`, `Build ${Config.LINE_NAMES_EN[size]}`), before, { line });
     this.solve(0.0);
     p.lineId = line.id;
     return p;
@@ -1502,42 +1568,45 @@ export class Sim {
     return line;
   }
 
-  /** Small line -> big line on the same route: costs a big line, the small one
-   * comes back as a token. Never changes state. */
-  upgradePreview(id: number): UpgradePreview {
+  /** A line -> a bigger size on the same route (small -> middle -> HVDC, or
+   * small -> HVDC): costs a line of the new size, the old one comes back as a
+   * token. Never changes state. */
+  upgradePreview(id: number, to: number = LineSize.BIG): UpgradePreview {
     const result: UpgradePreview = { ok: false, reason: "", usesToken: false };
     if (!this.lines.has(id)) {
       result.reason = L("Keine Trasse", "No line");
       return result;
     }
     const line = this.lines.get(id)!;
-    if (line.auto || line.size !== LineSize.SMALL) {
-      result.reason = L("Nur kleine Trassen lassen sich aufwerten", "Only small lines can be upgraded");
+    if (line.auto || Config.lineRank(line.size) >= Config.lineRank(to)) {
+      result.reason = to === LineSize.MEDIUM
+        ? L("Nur kleine Trassen lassen sich zur mittleren aufwerten", "Only small lines can become middle lines")
+        : L("Nur kleine und mittlere Trassen lassen sich aufwerten", "Only small and middle lines can be upgraded");
       return result;
     }
-    const big = "line_big";
-    if (get(this.inventory, big) > 0) {
+    if (get(this.inventory, Sim.lineKey(to)) > 0) {
       result.usesToken = true;
       result.ok = true;
     } else {
-      result.reason = L("Keine große Trasse im Vorrat", "No big line in stock");
+      result.reason = L(`Keine ${Config.LINE_NAMES[to]} im Vorrat`, `No ${Config.LINE_NAMES_EN[to]} in stock`);
     }
     return result;
   }
 
-  upgradeLine(id: number): UpgradePreview {
-    const p = this.upgradePreview(id);
+  upgradeLine(id: number, to: number = LineSize.BIG): UpgradePreview {
+    const p = this.upgradePreview(id, to);
     if (!p.ok) return p;
     const line = this.lines.get(id)!;
     const before = this._wallet();
     const oldRefundToken = line.refundToken;
-    // One step, nothing in between can fail: give the small line back, pay the big one.
-    if (oldRefundToken) this.inventory.line_small = get(this.inventory, "line_small") + 1;
-    this._pay(p, "line_big");
-    line.size = LineSize.BIG;
+    const oldSize = line.size;
+    // One step, nothing in between can fail: give the old line back, pay the new one.
+    if (oldRefundToken) this.inventory[Sim.lineKey(oldSize)] = get(this.inventory, Sim.lineKey(oldSize)) + 1;
+    this._pay(p, Sim.lineKey(to));
+    line.size = to;
     line.refundToken = true;
     this._applyCapacity(line);
-    this._record("upgrade_line", L("Trasse aufwerten", "Upgrade line"), before, { line, oldRefundToken });
+    this._record("upgrade_line", L("Trasse aufwerten", "Upgrade line"), before, { line, oldRefundToken, oldSize });
     this.solve(0.0);
     return p;
   }
@@ -1548,7 +1617,7 @@ export class Sim {
     if (line.auto) return;
     const before = this._wallet();
     this._dropLine(line);
-    this._record("remove_line", L(`${Config.LINE_NAMES[line.size]} abreißen`, line.size === LineSize.SMALL ? "Remove small line" : "Remove big line (HVDC)"), before, { line });
+    this._record("remove_line", L(`${Config.LINE_NAMES[line.size]} abreißen`, `Remove ${Config.LINE_NAMES_EN[line.size]}`), before, { line });
     this.solve(0.0);
   }
 
@@ -1801,7 +1870,10 @@ export class Sim {
     const consumer = kind === K.INDUSTRY || kind === K.HOUSING;
     // An Elektrolyseur (roadmap r3) joins parks and Umspannwerke like a Speicher.
     const store = kind === K.BATTERY || kind === K.ELECTROLYSER;
-    if (!Sim._isPark(kind) && !store && kind !== K.HUB && !consumer) return out;
+    // Play-test 4: "why does a gas plant not connect to a substation nearby?"
+    // Power plants link to an Umspannwerk in its reach, like towns.
+    const plant = (kind === K.GAS || kind === K.COAL) && !this.classicRules;
+    if (!Sim._isPark(kind) && !store && kind !== K.HUB && !consumer && !plant) return out;
     for (const o of this.nodes.values()) {
       if (o.id === except) continue;
       const d = o.pos.distanceTo(p);
@@ -1810,8 +1882,9 @@ export class Sim {
       if (kind === K.HUB) {
         // The hub distributes: towns in reach, parks (and since play-test 4 Speicher) right next to it.
         const storage = (o.kind === K.BATTERY || o.kind === K.ELECTROLYSER) && !this.classicRules;
-        if ((o.isConsumer() && hubReach) || ((Sim._isPark(o.kind) || storage) && near)) out.push(o.id);
-      } else if (consumer) {
+        const plantThere = (o.kind === K.GAS || o.kind === K.COAL) && !this.classicRules;
+        if (((o.isConsumer() || plantThere) && hubReach) || ((Sim._isPark(o.kind) || storage) && near)) out.push(o.id);
+      } else if (consumer || plant) {
         if (o.kind === K.HUB && hubReach) out.push(o.id);
       } else if (
         near &&
@@ -1822,14 +1895,35 @@ export class Sim {
         out.push(o.id);
       }
     }
-    return out;
+    return this.classicRules || kind === K.HUB || consumer || plant ? out : this._skipDetours(p, out);
+  }
+
+  /** Play-test 4: "neighbouring solar or wind parks get connected on top of each
+   * other". Three parks in a row got A-B, B-C and A-C, and A-C ran over B. A
+   * new piece at p skips a partner o when a nearer partner q is already
+   * joined to o and the way over q is hardly longer: o stays reachable, no
+   * cable is drawn over another. */
+  _skipDetours(p: Vec2, partners: number[]): number[] {
+    return partners.filter((o) => {
+      const po = this.nodes.get(o)!.pos;
+      const direct = p.distanceTo(po);
+      for (const q of partners) {
+        if (q === o) continue;
+        const pq = this.nodes.get(q)!.pos;
+        if (p.distanceTo(pq) >= direct) continue;
+        if (p.distanceTo(pq) + pq.distanceTo(po) > Config.AUTO_LINK_DETOUR * direct) continue;
+        if (this.parallelCount(q, o) > 0) return false;
+      }
+      return true;
+    });
   }
 
   _autoLink(n: PowerNode): void {
     for (const id of this.autoLinkPartners(n.kind, n.pos, n.id)) {
       if (this.parallelCount(n.id, id) > 0) continue; // already joined (a hub put into a line to this town)
       const o = this.nodes.get(id)!;
-      const line = this._createLine(n.id, o.id, LineSize.SMALL, { path: [n.pos, o.pos], length: n.pos.distanceTo(o.pos) });
+      const size = this.classicRules ? LineSize.SMALL : LineSize.MEDIUM;
+      const line = this._createLine(n.id, o.id, size, { path: [n.pos, o.pos], length: n.pos.distanceTo(o.pos) });
       line.auto = true;
       this._applyCapacity(line);
     }
@@ -2054,7 +2148,7 @@ export class Sim {
         e.node!.rooftopPv += Config.BUERGER_PV_RATED;
         break;
       case "upgrade_line":
-        e.line!.size = LineSize.SMALL;
+        e.line!.size = e.oldSize ?? LineSize.SMALL;
         e.line!.refundToken = e.oldRefundToken!;
         this._applyCapacity(e.line!);
         break;

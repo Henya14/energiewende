@@ -75,11 +75,11 @@ export const AT: Country = {
   ],
   zones: [
     // Wind in the east: the Parndorfer Platte is Austria's wind park field.
-    { name: "Parndorfer Platte", kind: Kind.WIND, lon: 16.88, lat: 47.98, radius: 40.0, factor: 1.6 },
-    { name: "Weinviertel", kind: Kind.WIND, lon: 16.35, lat: 48.6, radius: 42.0, factor: 1.35 },
+    { name: "Parndorfer Platte", kind: Kind.WIND, lon: 16.9, lat: 47.95, radius: 40.0, factor: 1.6 },
+    { name: "Weinviertel", kind: Kind.WIND, lon: 16.35, lat: 48.63, radius: 42.0, factor: 1.35 },
     // Sun in the south, below the Alps.
-    { name: "Kärntner Becken", kind: Kind.SOLAR, lon: 14.05, lat: 46.68, radius: 32.0, factor: 1.4 },
-    { name: "Südsteiermark", kind: Kind.SOLAR, lon: 15.45, lat: 46.8, radius: 34.0, factor: 1.35 },
+    { name: "Kärntner Becken", kind: Kind.SOLAR, lon: 14.07, lat: 46.93, radius: 32.0, factor: 1.4 },
+    { name: "Südsteiermark", kind: Kind.SOLAR, lon: 15.45, lat: 46.73, radius: 34.0, factor: 1.35 },
   ],
   /* Places. tier 0 = start, higher tiers appear later. demand in GW.
    * Regions instead of single towns, at least 46 px apart. Two places are
@@ -98,19 +98,19 @@ export const AT: Country = {
   { name: "Wiener Neustadt", kind: Kind.INDUSTRY, lon: 16.24, lat: 47.81, demand: 3.0, tier: 1, label: "right" },
   { name: "Klagenfurt", kind: Kind.HOUSING, lon: 14.35, lat: 46.62, demand: 2.0, tier: 1 },
   { name: "St. Pölten", kind: Kind.HOUSING, lon: 15.4, lat: 48.1, demand: 2.0, tier: 1 },
-  { name: "Innsbruck", kind: Kind.HOUSING, lon: 11.39, lat: 47.27, demand: 2.5, tier: 2 },
+  { name: "Innsbruck", kind: Kind.HOUSING, lon: 11.39, lat: 47.27, demand: 3.0, tier: 2 },
   // Leoben, Kapfenberg: steel in the Mur-Mürz-Furche.
-  { name: "Obersteiermark", kind: Kind.INDUSTRY, lon: 15.1, lat: 47.45, demand: 3.0, tier: 2, label: "left" },
+  { name: "Obersteiermark", kind: Kind.INDUSTRY, lon: 15.1, lat: 47.45, demand: 3.5, tier: 2, label: "left" },
   // Chips (Infineon).
-  { name: "Villach", kind: Kind.INDUSTRY, lon: 13.75, lat: 46.66, demand: 2.5, tier: 2, label: "left" },
-  { name: "Steyr", kind: Kind.INDUSTRY, lon: 14.48, lat: 47.93, demand: 3.0, tier: 2, label: "right" },
+  { name: "Villach", kind: Kind.INDUSTRY, lon: 13.75, lat: 46.66, demand: 3.0, tier: 2, label: "left" },
+  { name: "Steyr", kind: Kind.INDUSTRY, lon: 14.48, lat: 47.93, demand: 3.5, tier: 2, label: "right" },
   // Kufstein, Wörgl, Kundl: industry in the lower Inn valley.
-  { name: "Unterinntal", kind: Kind.INDUSTRY, lon: 12.1, lat: 47.52, demand: 2.0, tier: 2 },
+  { name: "Unterinntal", kind: Kind.INDUSTRY, lon: 12.1, lat: 47.52, demand: 2.5, tier: 2 },
   // Bregenz, Dornbirn, Feldkirch.
-  { name: "Rheintal", kind: Kind.INDUSTRY, lon: 9.73, lat: 47.42, demand: 2.5, tier: 3, label: "right" },
-  { name: "Waldviertel", kind: Kind.HOUSING, lon: 15.35, lat: 48.62, demand: 1.5, tier: 3 },
-  { name: "Südburgenland", kind: Kind.HOUSING, lon: 16.15, lat: 47.18, demand: 1.5, tier: 3, label: "left" },
-  { name: "Innviertel", kind: Kind.HOUSING, lon: 13.3, lat: 48.15, demand: 1.5, tier: 3, label: "left" },
+  { name: "Rheintal", kind: Kind.INDUSTRY, lon: 9.73, lat: 47.42, demand: 3.0, tier: 3, label: "right" },
+  { name: "Waldviertel", kind: Kind.HOUSING, lon: 15.35, lat: 48.62, demand: 2.0, tier: 3 },
+  { name: "Südburgenland", kind: Kind.HOUSING, lon: 16.15, lat: 47.18, demand: 2.0, tier: 3, label: "left" },
+  { name: "Innviertel", kind: Kind.HOUSING, lon: 13.3, lat: 48.15, demand: 2.0, tier: 3, label: "left" },
 ],
   borders: [
   { name: "Import Deutschland", lon: 13.55, lat: 48.48, label: "left" },
@@ -132,6 +132,9 @@ export const AT: Country = {
   // Roadmap r9 (measured with test/bot_smart.ts, see test/roadmap_r9.test.ts):
   // the bot scored 77 here against 63 in Germany: the four border points share
   // what three would bring (import and export per day).
+  // Play-test 4: the gold badges are reachable now (6 wind farms, Pumpspeicher)
+  // and Austria went up to 85.5 against 72: the later towns (tier 2 and 3)
+  // need +0.5 GW each.
   balance: { startInventory: { wind: -1, battery: 1 }, sharedDayPoints: 3 },
 };
 

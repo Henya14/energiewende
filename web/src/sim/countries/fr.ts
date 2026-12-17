@@ -72,13 +72,13 @@ export const FR: Country = {
     { name: "Vogesen", ellipse: [6.95, 48.05, 0.22, 0.45] },
   ],
   zones: [
-    { name: "Ärmelkanal offshore", kind: Kind.WIND, lon: 0.4, lat: 50.2, radius: 44.0, factor: 1.65, offshore: true },
+    { name: "Ärmelkanal offshore", kind: Kind.WIND, lon: 0.4, lat: 50.26, radius: 44.0, factor: 1.65, offshore: true },
     { name: "Bretagne offshore", kind: Kind.WIND, lon: -3.3, lat: 49.2, radius: 40.0, factor: 1.5, offshore: true },
     { name: "Picardie", kind: Kind.WIND, lon: 2.3, lat: 49.85, radius: 46.0, factor: 1.3 },
     // The Tramontane blows down between the Pyrenees and the Massif Central.
     { name: "Languedoc", kind: Kind.WIND, lon: 3.2, lat: 43.2, radius: 22.0, factor: 1.45 },
     { name: "Provence", kind: Kind.SOLAR, lon: 5.85, lat: 43.95, radius: 38.0, factor: 1.55 },
-    { name: "Okzitanien", kind: Kind.SOLAR, lon: 2.1, lat: 43.45, radius: 30.0, factor: 1.5 },
+    { name: "Okzitanien", kind: Kind.SOLAR, lon: 2.28, lat: 43.45, radius: 30.0, factor: 1.5 },
   ],
   /* Places. tier 0 = start, higher tiers appear later. demand in GW.
    * Regions instead of single cities, at least ~48 px apart. Dunkerque's
@@ -124,7 +124,7 @@ export const FR: Country = {
   // Roadmap r9 (measured with test/bot_smart.ts, see test/roadmap_r9.test.ts):
   // the AKWs cannot ramp up for the Dunkelflaute, every game was lost on day 5.
   // A gas plant instead of the coal plant and a Speicher instead of a small line.
-  balance: { startInventory: { coal: -1, gas: 1, line_small: -1, battery: 1 } },
+  balance: { startInventory: { coal: -1, gas: 1, hub: -1, battery: 1 } },
 };
 
 // English names for the German zone, region and place names on the map.

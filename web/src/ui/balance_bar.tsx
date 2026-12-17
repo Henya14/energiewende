@@ -12,6 +12,8 @@ import { measureText } from "./measure";
 import { shortPlaces } from "../map/shortage";
 import { barStats } from "../game/stats";
 
+const STORAGE_TITLE = L("Speicher", "Storage");
+
 const ZERO: BalanceValues = { green: 0, wind: 0, solar: 0, imported: 0, storage: 0, coal: 0, nuclear: 0, missing: 0, demand: 0, coalReserve: 0, gas: 0, gasReserve: 0, curtailed: 0, h2: 0 };
 
 function Wedge({ x }: { x: number }) {
@@ -145,7 +147,7 @@ export function BalanceBar({ sim, helpOpen, setHelpOpen, compact = false, onShow
       {stats !== null && (
         <div class="bb-stats" data-tip={L("Die Woche bisher (mehr unter Statistik)", "The week so far (more under Stats)")}>
           {stats.map((r) => (
-            <span key={r.title} class={r.alert ? "alert" : undefined}>
+            <span key={r.title} class={r.alert ? "alert" : undefined} data-tip={r.title === STORAGE_TITLE ? r.sub : undefined}>
               {r.title} <b>{r.value}</b>
             </span>
           ))}

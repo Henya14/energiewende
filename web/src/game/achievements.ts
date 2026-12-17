@@ -3,6 +3,7 @@
 // The rules are the simulation's (sim.ts _unlock calls); this only measures
 // the way there, from the same data, and changes nothing.
 import * as Config from "../sim/config";
+import * as Rules from "../sim/rules";
 import { Kind as K } from "../sim/config";
 import { roundi } from "../sim/gdmath";
 import { L } from "../i18n";
@@ -51,7 +52,7 @@ function measure(id: string, sim: Sim): { progress: number; text: string } {
     case "wind_4":
       return count(c.wind, 4);
     case "wind_sea_2":
-      return count(c.windSea, 2);
+      return Rules.hasSeaZone() ? count(c.windSea, 2) : count(c.wind, Rules.LANDLOCKED_WIND_GOLD);
     case "eco_day":
       return today(Config.ECO_DAY_SHARE);
     case "eco_day_70":
@@ -71,7 +72,7 @@ function measure(id: string, sim: Sim): { progress: number; text: string } {
     case "battery_4":
       return count(c.battery, 4);
     case "battery_sea":
-      return count(c.batterySea, 1);
+      return count(Rules.hasSeaZone() ? c.batterySea : c.batteryMountain, 1);
     case "day_3":
       return count(day, 3);
     case "day_5":
@@ -91,7 +92,7 @@ function measure(id: string, sim: Sim): { progress: number; text: string } {
 
 /** All achievements, done ones first, each group in the config's order. */
 export function achievementRows(sim: Sim | null): AchievementRow[] {
-  const rows = Config.ACHIEVEMENTS.map((a): AchievementRow => {
+  const rows = Config.ACHIEVEMENTS.map(Rules.achievementFor).map((a): AchievementRow => {
     const done = sim !== null && sim.achieved.includes(a.id);
     if (done) return { id: a.id, title: a.title, text: a.text, reward: a.reward, done, progress: 1, progressText: "" };
     const m = sim !== null ? measure(a.id, sim) : { progress: 0, text: "" };

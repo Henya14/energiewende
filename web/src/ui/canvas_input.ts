@@ -33,7 +33,7 @@ export const DRAG_SLOP_TOUCH = 8;
 const NOWHERE = new Vec2(-1e5, -1e5);
 
 export function drawsLines(tool: Tool): boolean {
-  return tool === "line_small" || tool === "line_big";
+  return tool === "line_small" || tool === "line_medium" || tool === "line_big";
 }
 
 /** Extra hit reach of a finger in design px at camera `scale` (CSS px per design px). */

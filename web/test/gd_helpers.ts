@@ -11,6 +11,7 @@ import { Vec2 } from "../src/sim/vec2";
 export const K = Config.Kind;
 export const SMALL = Config.LineSize.SMALL;
 export const BIG = Config.LineSize.BIG;
+export const MEDIUM = Config.LineSize.MEDIUM;
 export const G = Source.GREEN;
 export const ST = Source.STORAGE;
 export const CO = Source.COAL;

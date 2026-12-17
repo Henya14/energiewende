@@ -80,9 +80,11 @@ export const DK: Country = {
   zones: [
     // First offshore zone: the rule test builds a park here (clearly at sea,
     // ~40 px off the coast at Blåvands Huk).
-    { name: "Horns Rev", kind: Kind.WIND, lon: 7.85, lat: 55.5, radius: 40.0, factor: 1.7, offshore: true },
-    { name: "Kriegers Flak", kind: Kind.WIND, lon: 12.9, lat: 55.0, radius: 38.0, factor: 1.6, offshore: true },
-    { name: "Westjütland", kind: Kind.WIND, lon: 8.55, lat: 56.2, radius: 55.0, factor: 1.45 },
+    // Play-test 4 balance: the weaker Dunkelflaute helped Denmark most; its
+    // offshore zones a bit weaker (were 1.7 / 1.6).
+    { name: "Horns Rev", kind: Kind.WIND, lon: 7.85, lat: 55.5, radius: 40.0, factor: 1.5, offshore: true },
+    { name: "Kriegers Flak", kind: Kind.WIND, lon: 12.9, lat: 55.0, radius: 38.0, factor: 1.45, offshore: true },
+    { name: "Westjütland", kind: Kind.WIND, lon: 8.35, lat: 56.03, radius: 55.0, factor: 1.35 },
     { name: "Thy", kind: Kind.WIND, lon: 8.75, lat: 56.95, radius: 38.0, factor: 1.3 },
     { name: "Lolland", kind: Kind.WIND, lon: 11.3, lat: 54.78, radius: 34.0, factor: 1.35 },
     // Weak sun: one small solar zone in the south of Jütland.
@@ -103,16 +105,16 @@ export const DK: Country = {
   { name: "Roskilde", kind: Kind.HOUSING, lon: 12.08, lat: 55.64, demand: 2.0, tier: 1 },
   // Harbour and offshore industry
   { name: "Esbjerg", kind: Kind.INDUSTRY, lon: 8.5, lat: 55.48, demand: 3.5, tier: 1, label: "right" },
-  { name: "Herning", kind: Kind.INDUSTRY, lon: 8.97, lat: 56.14, demand: 2.0, tier: 2 },
-  { name: "Sønderborg", kind: Kind.INDUSTRY, lon: 9.72, lat: 54.97, demand: 3.0, tier: 2 },
-  { name: "Randers", kind: Kind.HOUSING, lon: 10.04, lat: 56.46, demand: 1.5, tier: 2 },
-  { name: "Nordsjælland", kind: Kind.HOUSING, lon: 12.15, lat: 55.93, demand: 3.0, tier: 2 },
-  { name: "Holstebro", kind: Kind.INDUSTRY, lon: 8.62, lat: 56.36, demand: 2.0, tier: 2 },
-  { name: "Viborg", kind: Kind.HOUSING, lon: 9.4, lat: 56.45, demand: 1.5, tier: 3 },
-  { name: "Frederikshavn", kind: Kind.HOUSING, lon: 10.3, lat: 57.42, demand: 1.5, tier: 3 },
-  { name: "Næstved", kind: Kind.HOUSING, lon: 11.76, lat: 55.23, demand: 1.5, tier: 3 },
-  { name: "Slagelse", kind: Kind.HOUSING, lon: 11.35, lat: 55.4, demand: 1.5, tier: 3 },
-  { name: "Lolland-Falster", kind: Kind.HOUSING, lon: 11.85, lat: 54.77, demand: 1.5, tier: 3 },
+  { name: "Herning", kind: Kind.INDUSTRY, lon: 8.97, lat: 56.14, demand: 2.5, tier: 2 },
+  { name: "Sønderborg", kind: Kind.INDUSTRY, lon: 9.72, lat: 54.97, demand: 3.5, tier: 2 },
+  { name: "Randers", kind: Kind.HOUSING, lon: 10.04, lat: 56.46, demand: 2.0, tier: 2 },
+  { name: "Nordsjælland", kind: Kind.HOUSING, lon: 12.15, lat: 55.93, demand: 3.5, tier: 2 },
+  { name: "Holstebro", kind: Kind.INDUSTRY, lon: 8.62, lat: 56.36, demand: 2.5, tier: 2 },
+  { name: "Viborg", kind: Kind.HOUSING, lon: 9.4, lat: 56.45, demand: 2.0, tier: 3 },
+  { name: "Frederikshavn", kind: Kind.HOUSING, lon: 10.3, lat: 57.42, demand: 2.0, tier: 3 },
+  { name: "Næstved", kind: Kind.HOUSING, lon: 11.76, lat: 55.23, demand: 2.0, tier: 3 },
+  { name: "Slagelse", kind: Kind.HOUSING, lon: 11.35, lat: 55.4, demand: 2.0, tier: 3 },
+  { name: "Lolland-Falster", kind: Kind.HOUSING, lon: 11.85, lat: 54.77, demand: 2.0, tier: 3 },
 ],
   borders: [
   { name: "Import Deutschland", lon: 9.2, lat: 54.87, label: "left" },
@@ -133,7 +135,10 @@ export const DK: Country = {
   // Roadmap r9 (measured with test/bot_smart.ts, see test/roadmap_r9.test.ts):
   // the easiest country (bot 89 against 63 in Germany): the three border points
   // share what 2.5 would bring, and the bigger towns need +0.5 GW each.
-  balance: { startInventory: { line_big: 3, wind: 1, solar: -1 }, exportDayGwh: 25, sharedDayPoints: 2.5 },
+  // Play-test 4 balance (bot 91.5 against 72 after the weaker Dunkelflaute):
+  // exports like everyone else, and the later towns need +0.5 GW each (tier 2
+  // and 3): the wind surplus was so big that weaker zones changed nothing.
+  balance: { startInventory: { line_big: 3, wind: 1, solar: -1 }, sharedDayPoints: 2.5 },
 };
 
 // English names for the German zone, region and place names on the map.

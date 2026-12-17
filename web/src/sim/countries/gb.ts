@@ -66,15 +66,17 @@ export const GB: Country = {
   ],
   zones: [
     // Dogger Bank: the biggest offshore wind zone of the game.
-    { name: "Dogger Bank offshore", kind: Kind.WIND, lon: 2.0, lat: 54.95, radius: 75.0, factor: 1.7, offshore: true },
-    { name: "Hornsea / East Anglia offshore", kind: Kind.WIND, lon: 1.95, lat: 53.15, radius: 48.0, factor: 1.6, offshore: true },
-    { name: "Moray Firth offshore", kind: Kind.WIND, lon: -3.0, lat: 58.2, radius: 36.0, factor: 1.6, offshore: true },
+    // Play-test 4 ("GB is too easy at the start"): the offshore zones a bit
+    // weaker (were 1.7 / 1.6 / 1.6).
+    { name: "Dogger Bank offshore", kind: Kind.WIND, lon: 2.0, lat: 54.95, radius: 75.0, factor: 1.6, offshore: true },
+    { name: "Hornsea / East Anglia offshore", kind: Kind.WIND, lon: 2.21, lat: 53.3, radius: 48.0, factor: 1.5, offshore: true },
+    { name: "Moray Firth offshore", kind: Kind.WIND, lon: -3.0, lat: 58.2, radius: 36.0, factor: 1.5, offshore: true },
     { name: "Irische See offshore", kind: Kind.WIND, lon: -3.7, lat: 54.0, radius: 38.0, factor: 1.5, offshore: true },
-    { name: "Southern Uplands", kind: Kind.WIND, lon: -3.5, lat: 55.4, radius: 45.0, factor: 1.4 },
+    { name: "Southern Uplands", kind: Kind.WIND, lon: -3.55, lat: 55.13, radius: 45.0, factor: 1.4 },
     { name: "Caithness", kind: Kind.WIND, lon: -3.5, lat: 58.4, radius: 30.0, factor: 1.5 },
-    { name: "Cornwall", kind: Kind.SOLAR, lon: -4.9, lat: 50.35, radius: 38.0, factor: 1.3 },
-    { name: "Südküste", kind: Kind.SOLAR, lon: -0.8, lat: 50.95, radius: 40.0, factor: 1.3 },
-    { name: "East Anglia", kind: Kind.SOLAR, lon: 0.8, lat: 52.4, radius: 36.0, factor: 1.15 },
+    { name: "Cornwall", kind: Kind.SOLAR, lon: -5.1, lat: 50.35, radius: 29.0, factor: 1.3 },
+    { name: "Südküste", kind: Kind.SOLAR, lon: -0.29, lat: 50.86, radius: 34.0, factor: 1.3 },
+    { name: "East Anglia", kind: Kind.SOLAR, lon: 1.11, lat: 52.04, radius: 31.0, factor: 1.15 },
   ],
   /* Places. tier 0 = start, higher tiers appear later. demand in GW.
    * Regions instead of single cities, at least 46 px apart. England is

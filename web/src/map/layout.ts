@@ -22,8 +22,8 @@ import {
   FULL_LOAD,
   type LinePaths,
   type Rect,
-  W_BIG,
   W_SMALL,
+  lineWidth,
   encloses,
   grow,
   hasPoint,
@@ -498,7 +498,7 @@ export class LabelLayout {
     for (const [id, path] of paths.drawnPaths) {
       if (id === skip) continue;
       const line = sim.lines.get(id);
-      const pad = (line !== undefined && line.size === Config.LineSize.BIG ? W_BIG : W_SMALL) / 2.0 + 1.0;
+      const pad = (line !== undefined ? lineWidth(line.size) : W_SMALL) / 2.0 + 1.0;
       const box = grow(rc, pad);
       // Cheap box tests first: most lines and segments are far away.
       if (!intersects(box, paths.pathBoxes.get(id) ?? box, true)) continue;

@@ -1,7 +1,8 @@
 // Play-test 4 (Italy): "Palermo together with the wind area and the solar area
 // makes little sense, that is so much at once" and "Bari and Tarent: check the
 // cities against the highlighted producer zones again, everything overlaps".
-// Rule for Italy: no city sits inside a wind or solar zone. Its centre stays at
+// Rule for Italy, and since then every country but Germany: no city sits
+// inside a wind or solar zone. Its centre stays at
 // least CLEAR px outside the zone's disc, so only the soft rim of a zone may
 // touch the city's ring.
 import { afterAll, describe, expect, it } from "vitest";
@@ -15,20 +16,35 @@ afterAll(() => Geo.setCountry("de"));
 
 const CLEAR = 8.0;
 
+/** Places closer to a zone centre than its radius + CLEAR. */
+function crowded(country: string): string[] {
+  const bad: string[] = [];
+  Geo.withCountry(country, () => {
+    for (const p of Geo.PLACES) {
+      const pos = Geo.project(p.lon, p.lat);
+      for (const z of Geo.zones()) {
+        const d = pos.distanceTo(z.center);
+        if (d < z.radius + CLEAR) bad.push(`${p.name} is ${d.toFixed(0)} px from ${z.name} (needs ${(z.radius + CLEAR).toFixed(0)})`);
+      }
+    }
+  });
+  return bad;
+}
+
 describe("Italy: cities keep out of the zones", () => {
   it("every place is outside every zone disc", () => {
-    Geo.withCountry("it", () => {
-      const bad: string[] = [];
-      for (const p of Geo.PLACES) {
-        const pos = Geo.project(p.lon, p.lat);
-        for (const z of Geo.zones()) {
-          const d = pos.distanceTo(z.center);
-          if (d < z.radius + CLEAR) bad.push(`${p.name} is ${d.toFixed(0)} px from ${z.name} (needs ${(z.radius + CLEAR).toFixed(0)})`);
-        }
-      }
-      expect(bad).toEqual([]);
-    });
+    expect(crowded("it")).toEqual([]);
   });
+
+  // Play-test 4 (Henrik): "the same as the Italy thing, this crowded thing,
+  // fix that too". The zones moved (at most ~36 px) or shrank a little, the
+  // cities stayed. Germany keeps its map: it is the Godot original, and the
+  // golden traces and ported tests pin its zones.
+  for (const c of ["at", "dk", "fr", "gb", "pl"]) {
+    it(`${c}: every place is outside every zone disc too`, () => {
+      expect(crowded(c)).toEqual([]);
+    });
+  }
 
   it("the land zones lie on land, the West Sicily wind zone at sea (offshore)", () => {
     Geo.withCountry("it", () => {

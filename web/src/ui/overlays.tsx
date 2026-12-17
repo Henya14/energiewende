@@ -230,16 +230,27 @@ function CampaignBlock({ camp }: { camp: CampaignState }) {
           </span>
         ))}
       </div>
-      <p class="ov-small">
-        {L(
-          "Sterne gibt es für deinen Bestwert in jedem Land. Ein Land ist dran, wenn das vorige mindestens 1 Stern hat. Nur ein Vorschlag: alle Länder bleiben frei wählbar.",
-          "You earn stars for your best score in each country. A country is up once the one before has at least 1 star. Just a suggestion: every country stays open.",
-        )}{" "}
-        {camp.total > 0 && bonus !== ""
-          ? L(`Deine ${camp.total} Sterne: ${bonus} zum Start. `, `Your ${camp.total} stars: ${bonus} to start. `)
-          : ""}
-        {startBonusRule()}
-      </p>
+      {/* Play-test 4: "I did not understand the campaign". Three steps in a box. */}
+      <div class="camp-explain">
+        <strong>{L("So geht die Kampagne", "How the campaign works")}</strong>
+        <ol>
+          <li>
+            {L("Spiel die Länder in der Reihenfolge oben. Fett ist das nächste.", "Play the countries in the order above. The bold one is next.")}
+          </li>
+          <li>
+            {L("Dein Bestwert in einem Land bringt bis zu 3 Sterne", "Your best score in a country earns up to 3 stars")}
+            {camp.next !== null ? ` (${countryCode(camp.next)}: ${thresholdText(camp.next)})` : ""}
+            {L(". Ab 1 Stern ist das nächste Land dran.", ". At 1 star the next country is up.")}
+          </li>
+          <li>
+            {startBonusRule()}{" "}
+            {camp.total > 0 && bonus !== ""
+              ? L(`Du hast ${camp.total} Sterne: ${bonus} zum Start.`, `You have ${camp.total} stars: ${bonus} to start.`)
+              : L("Noch keine Sterne: der erste kommt mit deinem ersten guten Spiel.", "No stars yet: the first comes with your first good game.")}
+          </li>
+        </ol>
+        <span class="ov-small">{L("Nur ein Vorschlag: alle Länder bleiben frei wählbar.", "Just a suggestion: every country stays open.")}</span>
+      </div>
     </div>
   );
 }

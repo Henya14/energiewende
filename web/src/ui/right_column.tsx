@@ -34,8 +34,14 @@ export function TopButtons({ game, fullscreen }: { game: GameApi; fullscreen: bo
       </button>
       <button class="btn" data-tip={TOP_TIPS.menu} disabled={!inGame} onClick={() => game.openMenu()}>
         {L("Menü", "Menu")}
-        <UnseenDot n={game.unseenAchievements()} />
       </button>
+      {/* Play-test 4: "put the achievements at the top right, not in the menu". */}
+      {inGame && (
+        <button class="btn" data-tip={TOP_TIPS.achievements} onClick={() => game.showOverlay({ kind: "achievements", back: "game" })}>
+          {L("Erfolge", "Achievements")}
+          <UnseenDot n={game.unseenAchievements()} />
+        </button>
+      )}
       {inGame && (
         <button class={game.statsOpen ? "btn on" : "btn"} data-tip={BUTTON_TIP} onClick={() => game.setStatsOpen(!game.statsOpen)}>
           {L("Statistik", "Stats")}

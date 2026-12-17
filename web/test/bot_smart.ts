@@ -30,6 +30,7 @@ import { score } from "../src/game/score";
 const K = Config.Kind;
 const SMALL = Config.LineSize.SMALL;
 const BIG = Config.LineSize.BIG;
+const MEDIUM = Config.LineSize.MEDIUM;
 
 export interface SmartResult {
   country: string;
@@ -90,9 +91,11 @@ function nearest(nodes: PowerNode[], p: Vec2, count: number): PowerNode[] {
   return [...nodes].sort((a, b) => d(a) - d(b)).slice(0, count);
 }
 
-/** Builds the line a→b: the size that fits `gw` first, the other one after. */
+/** Builds the line a→b: the size that fits `gw` first, the others after. */
 function lineTo(s: Sim, a: number, b: number, gw: number): boolean {
-  const sizes = gw > Config.SMALL_LINE_CAPACITY - 0.3 ? [BIG, SMALL] : [SMALL, BIG];
+  let sizes = [SMALL, MEDIUM, BIG];
+  if (gw > Config.LINE_CAPACITY[MEDIUM] - 0.3) sizes = [BIG, MEDIUM, SMALL];
+  else if (gw > Config.SMALL_LINE_CAPACITY - 0.3) sizes = [MEDIUM, BIG, SMALL];
   for (const size of sizes) if (s.buildLine(a, b, size).ok) return true;
   return false;
 }
@@ -176,7 +179,7 @@ interface Outlook {
 /** Plays `hours` on a copy without building; evenings take the first cards. */
 const OUTLOOK_STEP = Config.TICK_HOURS * 16;
 /** What a token is worth when a fix uses it, in GWh of missing power. */
-const TOKEN_COST: Readonly<Record<string, number>> = { line_small: 1.0, line_big: 2.5, gas: 2.0, battery: 2.0, coal: 4.0, wind: 3.0, solar: 3.0, hub: 0.5 };
+const TOKEN_COST: Readonly<Record<string, number>> = { line_small: 1.0, line_medium: 1.7, line_big: 2.5, gas: 2.0, battery: 2.0, coal: 4.0, wind: 3.0, solar: 3.0, hub: 0.5 };
 
 function outlook(s: Sim, hours: number, act?: Action): Outlook | null {
   const c = copy(s);
@@ -251,7 +254,8 @@ function fixesFor(s: Sim, o: Outlook): Action[] {
   for (const lid of o.full.slice(0, 6)) {
     const l = s.lines.get(lid);
     if (l === undefined || l.auto) continue;
-    if (l.size === SMALL && inv(s, "line_big") > 0) out.push((c) => c.upgradeLine(lid).ok);
+    if (l.size === SMALL && inv(s, "line_medium") > 0) out.push((c) => c.upgradeLine(lid, MEDIUM).ok);
+    if (l.size !== BIG && inv(s, "line_big") > 0) out.push((c) => c.upgradeLine(lid).ok);
     if (inv(s, "line_small") > 0) out.push((c) => c.buildLine(l.a, l.b, SMALL).ok);
   }
   // One more line: to the nearest grid nodes, and towards the power plants.
@@ -266,8 +270,8 @@ function fixesFor(s: Sim, o: Outlook): Action[] {
   for (const m of targets) {
     if (done.has(m.id) || m.id === id) continue;
     done.add(m.id);
-    for (const size of [SMALL, BIG]) {
-      if (inv(s, size === SMALL ? "line_small" : "line_big") <= 0) continue;
+    for (const size of [SMALL, MEDIUM, BIG]) {
+      if (inv(s, Sim.lineKey(size)) <= 0) continue;
       out.push((c) => c.buildLine(id, m.id, size).ok);
     }
   }
@@ -376,10 +380,10 @@ function hookUp(s: Sim, n: PowerNode): boolean {
   const group = cluster(s, n.id);
   const { gw, out } = clusterBalance(s, group);
   if (out > 0.0 && reachesConsumer(s, n.id)) {
-    if (out >= gw * 0.5 || inv(s, "line_small") + inv(s, "line_big") <= 2) return true;
+    if (out >= gw * 0.5 || inv(s, "line_small") + inv(s, "line_medium") + inv(s, "line_big") <= 2) return true;
   }
   // A new group needs its own line: only while two lines stay for the towns.
-  if (out <= 0.0 && inv(s, "line_small") + inv(s, "line_big") < 1 + LINE_RESERVE) return false;
+  if (out <= 0.0 && inv(s, "line_small") + inv(s, "line_medium") + inv(s, "line_big") < 1 + LINE_RESERVE) return false;
   const targets = nearest(
     gridNodes(s, n.id).filter((x) => !group.has(x.id) && x.kind !== K.IMPORT && x.kind !== K.WIND && x.kind !== K.SOLAR),
     n.pos,

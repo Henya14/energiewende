@@ -2223,6 +2223,22 @@ h4 {
 .camp-step.later {
   color: var(--ink-soft);
 }
+.camp-explain {
+  margin-top: 8px;
+  padding: 8px 10px;
+  border: 1px solid var(--line, rgba(0, 0, 0, 0.15));
+  border-radius: 8px;
+  background: rgba(255, 255, 255, 0.45);
+  font-size: 12.5px;
+  line-height: 1.4;
+}
+.camp-explain ol {
+  margin: 4px 0 4px 18px;
+  padding: 0;
+}
+.camp-explain li + li {
+  margin-top: 2px;
+}
 .camp-arrow {
   margin-right: 6px;
   color: var(--ink-soft);

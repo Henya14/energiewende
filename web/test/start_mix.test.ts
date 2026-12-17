@@ -19,7 +19,7 @@ describe("start mix per country", () => {
   const de = start("de");
 
   it("Germany keeps the basic mix (plus the gas plant and the Elektrolyseur every country gets)", () => {
-    expect(de).toEqual({ ...Config.START_INVENTORY_TOKENS, gas: 1, electrolyser: Config.H2_START });
+    expect(de).toEqual({ ...Config.START_INVENTORY_TOKENS, gas: 1, electrolyser: Config.H2_START, line_small: Config.START_INVENTORY_TOKENS.line_small - Config.MEDIUM_START, line_medium: Config.MEDIUM_START });
   });
 
   for (const c of ["at", "dk", "fr", "it", "gb", "pl"]) {

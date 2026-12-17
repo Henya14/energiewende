@@ -981,7 +981,7 @@ export class Game implements GameApi {
     if (this._blocked() || this.sim === null) return false;
     if (key === " " || key === "Spacebar") {
       this.togglePause();
-    } else if (key.length === 1 && ((key >= "1" && key <= "9") || key === "g" || key === "G" || key === "e" || key === "E")) {
+    } else if (key.length === 1 && ((key >= "1" && key <= "9") || "gGeEmM".includes(key))) {
       this.selectTool(TOOLS.find((t) => t.shortcut === key.toUpperCase())!.id);
     } else if (key === "0") {
       this.selectTool("select");
@@ -1009,7 +1009,7 @@ export class Game implements GameApi {
   }
 
   private _lineSize(): number {
-    return this.tool === "line_big" ? Config.LineSize.BIG : Config.LineSize.SMALL;
+    return this.tool === "line_big" ? Config.LineSize.BIG : this.tool === "line_medium" ? Config.LineSize.MEDIUM : Config.LineSize.SMALL;
   }
 
   private _cancelDrag(): void {
@@ -1024,7 +1024,8 @@ export class Game implements GameApi {
     const n = view.nodeAt(pos);
     view.hoverNode = n;
     this.hoverLine = n === -1 ? view.lineAt(pos) : -1;
-    const upgradable = this.tool === "line_big" && this.hoverLine !== -1 && sim.upgradePreview(this.hoverLine).ok;
+    // A line tool over a smaller line: click upgrades it to the tool's size.
+    const upgradable = (this.tool === "line_big" || this.tool === "line_medium") && this.hoverLine !== -1 && sim.upgradePreview(this.hoverLine, this._lineSize()).ok;
     view.hoverLine = this.tool === "demolish" || upgradable ? this.hoverLine : -1;
     view.hoverUpgrade = upgradable;
     if (this.dragFrom !== -1) {
@@ -1054,12 +1055,14 @@ export class Game implements GameApi {
         this.selection.click(n, n === -1 ? view.lineAt(pos) : -1);
         break;
       case "line_small":
+      case "line_medium":
       case "line_big":
-        if (n === -1 && this.tool === "line_big") {
+        if (n === -1 && this.tool !== "line_small") {
           const l = view.lineAt(pos);
           if (l !== -1) {
-            const ru = sim.upgradeLine(l);
-            this.toast(ru.ok ? L("Trasse aufgewertet: die kleine ist zurück im Vorrat", "Line upgraded: the small one is back in stock") : ru.reason, !ru.ok);
+            const old = sim.lines.get(l)!.size;
+            const ru = sim.upgradeLine(l, this._lineSize());
+            this.toast(ru.ok ? L(`Trasse aufgewertet: die ${Config.LINE_NAMES[old]} ist zurück im Vorrat`, `Line upgraded: the ${Config.LINE_NAMES_EN[old]} is back in stock`) : ru.reason, !ru.ok);
           }
         }
         if (n !== -1) {
@@ -1448,7 +1451,9 @@ export class Game implements GameApi {
   private _lineInfo(l: PowerLine): Info {
     const sim = this.sim!;
     const f1 = (x: number): string => formatFixed(x, 1);
-    const title = Config.LINE_NAMES[l.size];
+    // Play-test 4: "how is it decided whether an automatic link has 2.5 or
+    // 7.5?" One rule now, and the card says it.
+    const title = l.auto && !sim.classicRules ? L("Automatische Verbindung", "Automatic link") : Config.LINE_NAMES[l.size];
     const km = l.lengthPx * Config.KM_PER_PX;
     const flow = Math.abs(l.flow);
     let from = sim.nodes.get(l.a)!;
@@ -1465,11 +1470,18 @@ export class Game implements GameApi {
     // A storm (roadmap r1) sets the capacity to 0 for a while: the loss is the
     // line's own, as without the storm (else the card said "−100 % Verlust").
     const storm = activeOn(sim, "storm", l.id) !== null;
-    const loss = roundi((1.0 - (storm ? sim.lineEfficiency(l.size, l.lengthPx, sim.endsAtHub(l.a, l.b)) : l.capacity / l.baseCapacity)) * 100);
+    const loss = roundi((1.0 - (storm ? sim.lineEfficiency(sim.effectiveSize(l), l.lengthPx, sim.endsAtHub(l.a, l.b)) : l.capacity / l.baseCapacity)) * 100);
+    const hubMore = hub && !l.auto ? L(`, +${f1(Config.HUB_CAPACITY_BONUS)} GW durch Umspannwerk`, `, +${f1(Config.HUB_CAPACITY_BONUS)} GW from substation`) : "";
     body += L(
-      `\nLänge: ${roundi(km)} km (−${loss} % Verlust${hub ? ", halbiert durch Umspannwerk" : ""})`,
-      `\nLength: ${roundi(km)} km (−${loss} % loss${hub ? ", halved by substation" : ""})`,
+      `\nLänge: ${roundi(km)} km (−${loss} % Verlust${hub ? ", halbiert durch Umspannwerk" : ""}${hubMore})`,
+      `\nLength: ${roundi(km)} km (−${loss} % loss${hub ? ", halved by substation" : ""}${hubMore})`,
     );
+    if (l.auto && !sim.classicRules) {
+      body += L(
+        `\n\nKostenlos: Parks, Speicher und Umspannwerke nah beieinander verbinden sich selbst, immer wie eine mittlere Trasse (${f1(Config.LINE_CAPACITY[Config.LineSize.MEDIUM])} GW vor Verlust).`,
+        `\n\nFree: farms, storage and substations close together connect by themselves, always like a middle line (${f1(Config.LINE_CAPACITY[Config.LineSize.MEDIUM])} GW before loss).`,
+      );
+    }
     if (l.loadRatio() >= 0.97) body += L("\n\nEngpass! Eine zweite Trasse oder eine große Trasse hilft.", "\n\nBottleneck! A second line or a big line helps.");
     body += incidentNote(sim, l.id, true); // Roadmap r1
     if (flow >= 0.05) {

@@ -16,7 +16,8 @@ export type Mode = (typeof Mode)[keyof typeof Mode];
 export const Kind = { INDUSTRY: 0, HOUSING: 1, COAL: 2, WIND: 3, SOLAR: 4, BATTERY: 5, HUB: 6, IMPORT: 7, NUCLEAR: 8, GAS: 9, ELECTROLYSER: 10 } as const;
 export type Kind = (typeof Kind)[keyof typeof Kind];
 
-export const LineSize = { SMALL: 0, BIG: 1 } as const;
+// MEDIUM came last (play-test 4), so the saved numbers of SMALL and BIG stay.
+export const LineSize = { SMALL: 0, BIG: 1, MEDIUM: 2 } as const;
 export type LineSize = (typeof LineSize)[keyof typeof LineSize];
 
 /** Data, always German: a place the player builds gets this name, saves keep
@@ -150,8 +151,17 @@ export const WIND_FORECAST_HOURS = 6.0;
 export const LULL_DAY = 5;
 export const LULL_FROM_HOUR = 6.0;
 export const LULL_HOURS = 36.0;
-export const LULL_WIND = 0.2;
-export const LULL_SUN = 0.35;
+/** Play-test 4 ("the Dunkelflaute is too hard"): 25 % weaker. Wind drops by
+ * 60 % instead of 80 %, sun by 50 % instead of 65 %. */
+export const LULL_WIND = 0.4;
+export const LULL_SUN = 0.5;
+/** Play-test 4: instead, smaller wind dips spread over the week (in the wind
+ * forecast like all weather, told at the start). Start day and hour, hours. */
+export const WIND_DIPS: readonly { day: number; from: number; hours: number }[] = [
+  { day: 3, from: 15.0, hours: 9.0 },
+  { day: 6, from: 20.0, hours: 9.0 },
+];
+export const WIND_DIP = 0.55;
 /** Play-test 2: 1.5 GW per roof package felt like half a town. Now 0.75 GW. */
 export const BUERGER_PV_RATED = 0.75;
 
@@ -159,13 +169,28 @@ export const BUERGER_PV_RATED = 0.75;
 export const CO2_BUDGET_GWH = 1500.0;
 
 // --- Lines --------------------------------------------------------------
-export const LINE_CAPACITY: Readonly<Record<number, number>> = { [LineSize.SMALL]: 3.0, [LineSize.BIG]: 8.0 };
+/** Play-test 4: "a middle step between small lines and HVDC" (asked three
+ * times). The middle line carries 6 GW; the free automatic links (parks,
+ * Speicher, Umspannwerke) are middle lines too, one rule for all of them. */
+export const LINE_CAPACITY: Readonly<Record<number, number>> = { [LineSize.SMALL]: 3.0, [LineSize.MEDIUM]: 6.0, [LineSize.BIG]: 8.0 };
 export const LINE_NAMES: Readonly<Record<number, string>> = {
   [LineSize.SMALL]: L("Kleine Trasse", "Small line"),
+  [LineSize.MEDIUM]: L("Mittlere Trasse", "Middle line"),
   [LineSize.BIG]: L("Große Trasse (HGÜ)", "Big line (HVDC)"),
 };
+/** For English sentences ("Build middle line"). */
+export const LINE_NAMES_EN: Readonly<Record<number, string>> = {
+  [LineSize.SMALL]: "small line",
+  [LineSize.MEDIUM]: "middle line",
+  [LineSize.BIG]: "big line (HVDC)",
+};
+/** Small, middle, big: a line can be upgraded to a later size. */
+export const LINE_ORDER: readonly LineSize[] = [LineSize.SMALL, LineSize.MEDIUM, LineSize.BIG];
+export function lineRank(size: number): number {
+  return LINE_ORDER.indexOf(size as LineSize);
+}
 /** Usable share lost per km. HGUE (big) loses less, as in reality. */
-export const LOSS_PER_KM: Readonly<Record<number, number>> = { [LineSize.SMALL]: 0.0008, [LineSize.BIG]: 0.0004 };
+export const LOSS_PER_KM: Readonly<Record<number, number>> = { [LineSize.SMALL]: 0.0008, [LineSize.MEDIUM]: 0.0006, [LineSize.BIG]: 0.0004 };
 export const MIN_EFFICIENCY = 0.55;
 /** Play-test 4: "Kleine Städte sollten immer mit einer kleinen Trasse verbunden
  * werden" (a 2.9 GW line to a 3 GW town is "doof"). With this game's rules a
@@ -174,15 +199,24 @@ export const MIN_EFFICIENCY = 0.55;
  * peak on day 7 (2.5 * 1.35 * 1.2 = 4.05). */
 export const SMALL_LINE_CAPACITY = 4.5;
 export const SMALL_LINE_MIN_GW = 4.1;
+/** The middle line keeps at least this much over any length (as the small one). */
+export const MEDIUM_LINE_MIN_GW = 5.4;
 /** Play-test 4: the Umspannwerk should be worth more than a town as a junction.
  * It transforms up, so a line that ends at one loses only this share of its
  * usual loss (half). */
 export const HUB_LOSS_FACTOR = 0.5;
+/** Play-test 4: "the Umspannwerk must be worth more than connections, e.g.
+ * lines at it carry more". A line built to an Umspannwerk carries this much
+ * more (GW), on top of the halved loss. Not the free automatic links. */
+export const HUB_CAPACITY_BONUS = 1.0;
 export const MAX_PARALLEL = 3;
 /** Parks per good zone. */
 export const ZONE_SLOTS = 4;
 /** Parks closer than this (about 55 km) connect by themselves. */
 export const AUTO_LINK_PX = 40.0;
+/** A new park skips a free link that is at most this much shorter than the
+ * way over a nearer park it also joins (play-test 4: no cable over another). */
+export const AUTO_LINK_DETOUR = 1.2;
 /** Play-test 2: the Umspannwerk had no value of its own (a town works as a
  * junction too). Now it distributes for free: it links itself to towns and
  * industry within this distance, also to areas that appear there later,
@@ -201,6 +235,10 @@ export const START_INVENTORY_TOKENS: Readonly<Inventory> = {
   line_small: 6, line_big: 2, wind: 3, solar: 2, battery: 1, hub: 2, buerger_pv: 0, coal: 1,
 };
 
+/** Middle lines every new game starts with, in place of as many small ones
+ * (new rules, play-test 4). */
+export const MEDIUM_START = 2;
+
 /** Reward when the player shuts a coal plant down. */
 /** Roadmap 6: an old coal plant that ran below this share of its full power
  * yesterday gets a hint in the evening that shutting it down looks safe. */
@@ -218,6 +256,11 @@ export const UNDO_MAX = 20;
 
 /** Every new area brings one small line, so it can always be connected. */
 export const NEW_AREA_GIFT: Readonly<Inventory> = { line_small: 1 };
+/** Play-test 4 ("too many free lines"): new rules give the gift to every
+ * NEW_AREA_GIFT_EVERY-th new area only (the 1st, 3rd, ...). */
+export const NEW_AREA_GIFT_EVERY = 2;
+/** Play-test 4: a new area is not counted short for this many game hours. */
+export const NEW_PLACE_GRACE_HOURS = 1.0;
 /** A new area keeps this far from lines (px) and moves at most SPAWN_SHIFT_MAX
  * to find such a spot (play-test 2: towns appeared on top of lines). */
 export const SPAWN_LINE_CLEARANCE = 14.0;
@@ -358,7 +401,9 @@ export const UPGRADES: readonly Upgrade[] = [
   { id: "buerger_pv", title: L("2× Bürger-PV", "2× rooftop solar"), text: L("Dächer von Wohngebieten: senkt den Bedarf am Tag.", "Roofs of residential areas: lowers daytime demand."), give: { buerger_pv: 2 } },
   { id: "solar_research", title: L("Solarforschung", "Solar research"), text: L("Alle Solarparks +20 %.", "All solar farms +20 %."), solarMult: 0.2 },
   { id: "wind_research", title: L("Größere Rotoren", "Bigger rotors"), text: L("Alle Windparks +15 %.", "All wind farms +15 %."), windMult: 0.15 },
-  { id: "cables", title: L("Hochtemperaturseile", "High-temp cables"), text: L("Kleine Trassen +1 GW Kapazität.", "Small lines +1 GW capacity."), smallBonus: 1.0 },
+  { id: "cables", title: L("Hochtemperaturseile", "High-temp cables"), text: L("Kleine und mittlere Trassen +1 GW Kapazität.", "Small and middle lines +1 GW capacity."), smallBonus: 1.0 },
+  // Play-test 4: the middle line also comes in the evening.
+  { id: "mid_lines", title: L("+2 mittlere Trassen", "+2 middle lines"), text: L("6 GW: zwischen klein und HGÜ. Werten auch eine kleine Trasse auf.", "6 GW: between small and HVDC. Can also upgrade a small line."), give: { line_medium: 2 }, newRules: true },
   // Play-test 4: "Verbesserung von HGÜ-Trassen ermöglichen".
   { id: "gas", title: L("+1 Gaskraftwerk", "+1 gas plant"), text: L("Flüssiggas (LNG): springt sofort an, halb so viel CO₂ wie Kohle. Für die Dunkelflaute.", "Liquefied gas (LNG): starts at once, half the CO₂ of coal. For the dark lull."), give: { gas: 1 }, newRules: true },
   { id: "superconductor", title: L("Supraleiter", "Superconductors"), text: L("HGÜ-Trassen +3 GW Kapazität.", "HVDC lines +3 GW capacity."), bigBonus: 3.0, newRules: true },

@@ -8,6 +8,7 @@ import { formatFixed, roundi, sortCustom } from "../sim/gdmath";
 import type { PowerLine } from "../sim/power_line";
 import type { PowerNode } from "../sim/power_node";
 import type { Sim } from "../sim/sim";
+import * as Rules from "../sim/rules";
 import { badgeFamilies } from "./achievements";
 import { L, placeName as shownPlace } from "../i18n";
 
@@ -189,10 +190,46 @@ const BAR_STATS: readonly [string, string][] = [
 export function barStats(sim: Sim): StatsRow[] {
   const rows = weekRows(sim);
   // "2 von 2" -> "2/2": the same number, shorter, so the row fits on a laptop.
-  return BAR_STATS.map(([title, short]) => {
+  const out = BAR_STATS.map(([title, short]) => {
     const r = rows.find((x) => x.title === title)!;
     return { ...r, title: short, value: r.value.replace(L(" von ", " of "), "/") };
   });
+  const st = storageRow(sim);
+  if (st !== null) out.unshift(st);
+  return out;
+}
+
+/** Play-test 4: "how full are my storages, are they charging, how long do
+ * they last?" All Speicher together: fill, charging (▲) or feeding in (▼)
+ * GW, and while feeding in the hours until empty at that rate. Null without
+ * a Speicher. */
+export function storageRow(sim: Sim): StatsRow | null {
+  let stored = 0.0;
+  let cap = 0.0;
+  let flow = 0.0;
+  let any = false;
+  for (const n of sim.nodes.values()) {
+    if (n.kind !== K.BATTERY) continue;
+    any = true;
+    stored += n.stored;
+    cap += Rules.batteryCapacity(n);
+    flow += n.batteryFlow;
+  }
+  if (!any || cap <= 0.0) return null;
+  const pct = roundi((stored / cap) * 100);
+  const gw = formatFixed(Math.abs(flow), 1);
+  let value = `${pct} %`;
+  let sub = L(`${formatFixed(stored, 0)} von ${formatFixed(cap, 0)} GWh gespeichert`, `${formatFixed(stored, 0)} of ${formatFixed(cap, 0)} GWh stored`);
+  if (flow > 0.05) {
+    value += ` ▲${gw} GW`;
+    sub += L(`\nLädt gerade mit ${gw} GW`, `\nCharging at ${gw} GW`);
+  } else if (flow < -0.05) {
+    const hours = stored / -flow;
+    const h = hours >= 1.0 ? `${roundi(hours)} h` : `${roundi(hours * 60)} min`;
+    value += ` ▼${gw} GW · ${h}`;
+    sub += L(`\nSpeist gerade ${gw} GW ein: reicht so noch ${h}`, `\nFeeding in ${gw} GW: lasts ${h} at this rate`);
+  }
+  return { title: L("Speicher", "Storage"), value, sub, alert: flow < -0.05 && stored / -flow < 2.0 };
 }
 
 /** The rows of a tab as the window shows them (the top five, the week in full). */

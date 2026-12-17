@@ -58,8 +58,8 @@ export const PL: Country = {
     // North of Łeba, where the Baltic wind farms are planned.
     { name: "Ostsee offshore", kind: Kind.WIND, lon: 17.6, lat: 55.08, radius: 44.0, factor: 1.6, offshore: true },
     { name: "Küste Pommern", kind: Kind.WIND, lon: 16.2, lat: 54.12, radius: 50.0, factor: 1.35 },
-    { name: "Großpolen", kind: Kind.WIND, lon: 17.6, lat: 52.85, radius: 40.0, factor: 1.15 },
-    { name: "Lubelskie", kind: Kind.SOLAR, lon: 22.7, lat: 50.75, radius: 62.0, factor: 1.35 },
+    { name: "Großpolen", kind: Kind.WIND, lon: 17.53, lat: 52.83, radius: 40.0, factor: 1.15 },
+    { name: "Lubelskie", kind: Kind.SOLAR, lon: 22.98, lat: 50.53, radius: 61.0, factor: 1.35 },
   ],
   /* Places. tier 0 = start, higher tiers appear later. demand in GW.
    * Five coal plants at the start, each with its own line (the Kohleausstieg
@@ -112,7 +112,7 @@ export const PL: Country = {
   // the CO₂ budget ran out in every game (bot 39 against 63 in Germany): a
   // bigger base budget (the Kohleausstieg rule still takes 30 % off), a Speicher
   // instead of a small line, and the towns need about 15 % less.
-  balance: { startInventory: { coal: 1, wind: -1, line_small: -1, battery: 1 }, co2Budget: 2000 },
+  balance: { startInventory: { coal: 1, wind: -1, line_small: -1, battery: 1 }, co2Budget: 2200 },
 };
 
 // English names for the German zone, region and place names on the map.

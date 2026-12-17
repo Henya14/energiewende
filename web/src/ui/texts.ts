@@ -8,8 +8,8 @@ const lullWind = Math.round(Config.LULL_WIND * 100);
 const lullSun = Math.round(Config.LULL_SUN * 100);
 /** Play-test 4: the announced Dunkelflaute. */
 export const TIP_LULL = L(
-  `Dunkelflaute: ${lullH} Stunden kaum Wind (${lullWind} %) und wenig Sonne (${lullSun} %). Vorher Speicher füllen; Import, Kohle und Gas müssen tragen.`,
-  `Dark lull: ${lullH} hours of hardly any wind (${lullWind} %) and little sun (${lullSun} %). Fill your storage beforehand; import, coal and gas have to carry the load.`,
+  `Dunkelflaute: ${lullH} Stunden wenig Wind (${lullWind} %) und wenig Sonne (${lullSun} %). Vorher Speicher füllen; Import, Kohle und Gas müssen tragen.`,
+  `Dark lull: ${lullH} hours of little wind (${lullWind} %) and little sun (${lullSun} %). Fill your storage beforehand; import, coal and gas have to carry the load.`,
 );
 
 /** The trade button next to the build tools (play-test 4). */
@@ -60,4 +60,5 @@ export const TOP_TIPS = {
   credits: L("Schriften, Klänge, Engine", "Fonts, sounds, engine"),
   menu: L("Speichern, neues Spiel, Ton (pausiert das Spiel)", "Save, new game, sound (pauses the game)"),
   fullscreen: L("Ganzer Bildschirm (nochmal tippen: zurück)", "Full screen (tap again: back)"),
+  achievements: L("Was du in diesem Spiel erreicht hast und was noch geht", "What you reached in this game and what is still open"),
 } as const;

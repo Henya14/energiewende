@@ -51,12 +51,15 @@ function Shape({ kind }: { kind: string }) {
         </g>
       );
     case "line":
+    case "mid_line":
     case "big_line":
     case "cable": {
       const big = kind === "big_line";
+      const mid = kind === "mid_line";
       return (
         <g>
-          <Line a={at(-10, 6)} b={at(10, -6)} color={big ? Config.C_CABLE[0] : Config.C_STICK[1]} w={big ? 5 : 3} />
+          <Line a={at(-10, 6)} b={at(10, -6)} color={big ? Config.C_CABLE[0] : Config.C_STICK[1]} w={big ? 5 : mid ? 4.2 : 3} />
+          {mid && <Line a={at(-10, 6)} b={at(10, -6)} color={Config.C_STICK[0]} w={1.6} />}
           <circle cx={C - 10} cy={C + 6} r={3.5} fill={INK} />
           <circle cx={C + 10} cy={C - 6} r={3.5} fill={INK} />
           {kind === "cable" && <Line a={at(-10, 6)} b={at(10, -6)} color={Config.C_DANGER} w={1.2} />}
@@ -180,7 +183,7 @@ export function BadgeIcon({ icon, tier, size = 40 }: { icon: string; tier: numbe
 
 /** Shape name of each tool's picture. */
 const TOOL_SHAPES: Readonly<Record<Tool, string>> = {
-  select: "select", line_small: "line", line_big: "big_line", wind: "wind", solar: "solar",
+  select: "select", line_small: "line", line_medium: "mid_line", line_big: "big_line", wind: "wind", solar: "solar",
   battery: "battery", hub: "hub", buerger_pv: "roof", coal: "coal", gas: "gas", electrolyser: "h2", demolish: "demolish",
 };
 

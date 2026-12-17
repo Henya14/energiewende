@@ -51,13 +51,12 @@ import {
   BOARD,
   FULL_LOAD,
   LinePaths,
-  W_BIG,
-  W_SMALL,
   centroid,
   circle as circlePoly,
   clipToConvex,
   haloRadius,
   hasPoint,
+  lineWidth,
   instanceId,
   lineAt as lineAtPaths,
   nodeAt as nodeAtSim,
@@ -655,9 +654,10 @@ export class MapView implements LayoutState {
   private _drawLines(c: Ctx, sim: Sim): void {
     const dp = this.paths.drawnPaths;
     for (const l of sim.lines.values()) {
-      const w = l.size === LineSize.BIG ? W_BIG : W_SMALL;
+      const w = lineWidth(l.size);
       polyline(c, dp.get(l.id)!, SHADOW, w, false, 2, 3);
     }
+    this._drawTwinCasings(c, sim);
     for (const l of sim.lines.values()) {
       const path = dp.get(l.id)!;
       if (l.auto) {
@@ -667,7 +667,7 @@ export class MapView implements LayoutState {
         continue;
       }
       const big = l.size === LineSize.BIG;
-      const w = big ? W_BIG : W_SMALL;
+      const w = lineWidth(l.size);
       const full = l.loadRatio() >= FULL_LOAD;
       if (l.id === this.hoverLine) {
         const hc = this.hoverUpgrade ? withAlpha(Config.C_GREEN, 0.45) : withAlpha(Config.C_DANGER, 0.35);
@@ -682,7 +682,62 @@ export class MapView implements LayoutState {
       } else {
         polyline(c, path, full ? Config.C_DANGER_DARK : Config.C_STICK[1], w);
         polyline(c, path, full ? Config.C_DANGER : Config.C_STICK[0], w - 2.0);
+        // The middle line: a wooden stick like the small one, wider, with a thin
+        // brown stripe down the middle (play-test 4; a black core split it into
+        // two strips that looked thinner than the small line).
+        if (l.size === LineSize.MEDIUM) polyline(c, path, full ? Config.C_DANGER_DARK : Config.C_STICK[1], 1.2);
       }
+    }
+  }
+
+  /** Play-test 4: "two lines on the same connection should be bundled
+   * visually". Built lines between the same two points (they sit edge to edge,
+   * geometry.ts TWIN_GAP) get one soft casing around them all. */
+  private _drawTwinCasings(c: Ctx, sim: Sim): void {
+    const dp = this.paths.drawnPaths;
+    const groups = new Map<string, PowerLine[]>();
+    for (const l of sim.lines.values()) {
+      if (l.auto) continue;
+      const key = l.a < l.b ? `${l.a}-${l.b}` : `${l.b}-${l.a}`;
+      const g = groups.get(key);
+      if (g === undefined) groups.set(key, [l]);
+      else g.push(l);
+    }
+    for (const g of groups.values()) {
+      if (g.length < 2) continue;
+      const paths = g.map((l) => dp.get(l.id)!);
+      const n = paths[0].length;
+      if (n < 2 || paths.some((p) => p.length !== n)) continue;
+      // Lines run a->b or b->a: line them up with the first one.
+      const aligned = paths.map((p) => (p[0].distanceTo(paths[0][0]) <= p[0].distanceTo(paths[0][n - 1]) ? p : [...p].reverse()));
+      const mid: Vec2[] = [];
+      for (let i = 0; i < n; i++) {
+        let x = 0;
+        let y = 0;
+        for (const p of aligned) {
+          x += p[i].x;
+          y += p[i].y;
+        }
+        mid.push(new Vec2(x / aligned.length, y / aligned.length));
+      }
+      let spread = 0;
+      for (const p of aligned) spread = Math.max(spread, p[Math.floor(n / 2)].distanceTo(mid[Math.floor(n / 2)]));
+      const wide = Math.max(...g.map((l) => lineWidth(l.size)));
+      // Only the side-by-side stretch: the first and last pieces fan out into
+      // the nodes, a casing there would stick out past them. Round ends and
+      // corners, so it reads as one soft band (the screenshot check found
+      // hard square corners).
+      const band = n >= 4 ? mid.slice(1, n - 1) : mid;
+      c.save();
+      c.beginPath();
+      c.moveTo(band[0].x, band[0].y);
+      for (let i = 1; i < band.length; i++) c.lineTo(band[i].x, band[i].y);
+      c.strokeStyle = css(withAlpha(Config.C_INK, 0.13));
+      c.lineWidth = 2.0 * spread + wide + 4.0;
+      c.lineCap = "round";
+      c.lineJoin = "round";
+      c.stroke();
+      c.restore();
     }
   }
 
@@ -692,7 +747,7 @@ export class MapView implements LayoutState {
     let any = false;
     for (const l of sim.lines.values()) {
       if (l.auto || l.loadRatio() < FULL_LOAD) continue;
-      const w = l.size === LineSize.BIG ? W_BIG : W_SMALL;
+      const w = lineWidth(l.size);
       const path = this.paths.drawnPaths.get(l.id)!;
       polyline(c, path, withAlpha(Config.C_DANGER_DARK, 0.75), w + 12.0);
       polyline(c, path, Config.C_DANGER, w + 8.0);
@@ -1000,11 +1055,17 @@ export class MapView implements LayoutState {
         if (level > 0.01) fillRect(c, cx - s, cy + s * 0.55, s * 2 * level, 2.5, Config.C_H2);
         break;
       }
-      case K.HUB:
-        arc(c, p.x + 1, p.y + 3, 5.5, 0, TAU, rgba(0.08, 0.05, 0.03, 0.3), 4.0);
-        arc(c, p.x, p.y, 5.5, 0, TAU, col[1], 4.0);
-        arc(c, p.x, p.y - 1, 5.5, 0, TAU, col[0], 2.2);
+      case K.HUB: {
+        // Play-test 4: like the tool icon, a dark plate with an amber busbar in
+        // the middle; the lines run under the plate into it, so it reads as the
+        // point where they meet (it was a thin ring the lines crossed).
+        circle(c, p.x + 1, p.y + 2.5, 8.0, rgba(0.08, 0.05, 0.03, 0.3));
+        circle(c, p.x, p.y, 8.0, Config.C_INK);
+        arc(c, p.x, p.y, 8.0, 0, TAU, col[1], 1.5);
+        circle(c, p.x, p.y, 4.2, Config.C_AMBER);
+        circle(c, p.x - 1.2, p.y - 1.2, 1.4, rgba(1, 1, 1, 0.55));
         break;
+      }
     }
   }
 
@@ -1189,7 +1250,7 @@ export class MapView implements LayoutState {
     const fl = this.focusLine;
     if (fl !== -1 && this.paths.drawnPaths.has(fl) && sim.lines.has(fl)) {
       const pulse2 = 0.5 + 0.5 * Math.sin(this.time * 6.0);
-      const w = sim.lines.get(fl)!.size === LineSize.BIG ? W_BIG : W_SMALL;
+      const w = lineWidth(sim.lines.get(fl)!.size);
       polyline(c, this.paths.drawnPaths.get(fl)!, withAlpha(Config.C_AMBER, 0.2 + 0.25 * pulse2), w + 12.0);
     }
     this._drawUpcoming(c, sim);
@@ -1216,7 +1277,7 @@ export class MapView implements LayoutState {
       const path = this.paths.drawnPaths.get(lid);
       const line = sim.lines.get(lid);
       if (path === undefined || line === undefined) continue;
-      const w = line.size === LineSize.BIG ? W_BIG : W_SMALL;
+      const w = lineWidth(line.size);
       polyline(c, path, withAlpha(Config.C_AMBER, 0.18 + 0.17 * pulse), w + 10.0);
     }
     for (const [nid, gw] of links.nodes.slice(0, 6)) {

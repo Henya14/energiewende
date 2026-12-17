@@ -69,7 +69,8 @@ export function batteryCapacity(n: PowerNode): number {
 
 /** True if a SMALL line on this path is not allowed (too much water). */
 export function lineNeedsBig(sim: RuleSim, path: readonly Vec2[], size: number): boolean {
-  if (ruleOf(sim) !== "seacable" || size !== Config.LineSize.SMALL) return false;
+  // Only HVDC crosses water (the middle line too needs the big one there).
+  if (ruleOf(sim) !== "seacable" || size === Config.LineSize.BIG) return false;
   return Geo.waterLength(path) > SEA_CABLE_TOLERANCE;
 }
 
@@ -178,4 +179,32 @@ export function startEvent(sim: RuleSim): string {
 export function upgradeTitle(id: string, title: string): string {
   if (id !== "deal_offshore" || Geo.zones().some((z) => z.offshore ?? false)) return title;
   return L("Wind-Paket", "Wind package");
+}
+
+/** The country has a sea zone (offshore wind, storage at sea). */
+export function hasSeaZone(): boolean {
+  return Geo.zones().some((z) => z.offshore ?? false);
+}
+
+/** Wind farms the gold wind badge asks for in a country without sea. */
+export const LANDLOCKED_WIND_GOLD = 6;
+
+/** Play-test 4 (Austria): "the two gold badges need the sea, which Austria
+ * does not have". Same ids (saves and the badge list stay as they are), other
+ * goals there: gold wind is 6 wind farms (like gold sun), gold storage is a
+ * Pumpspeicher in the mountains (the Austrian rule). */
+export function achievementFor(a: Config.Achievement): Config.Achievement {
+  if (hasSeaZone()) return a;
+  if (a.id === "wind_sea_2") {
+    const n = LANDLOCKED_WIND_GOLD;
+    return { ...a, text: L(`${n} Windparks gebaut`, `${n} wind farms built`), goal: L(`${n} Windparks bauen`, `Build ${n} wind farms`) };
+  }
+  if (a.id === "battery_sea") {
+    return {
+      ...a,
+      text: L("Einen Pumpspeicher im Gebirge gebaut", "A pumped storage built in the mountains"),
+      goal: L("Einen Speicher im Gebirge bauen (Pumpspeicher)", "Build a storage unit in the mountains (pumped storage)"),
+    };
+  }
+  return a;
 }

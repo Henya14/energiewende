@@ -22,6 +22,7 @@ import * as T from "./texts";
 export const SHORT_TOOL_NAMES: Readonly<Record<Tool, string>> = {
   select: L("Auswahl", "Select"),
   line_small: L("Trasse", "Line"),
+  line_medium: L("Mittel", "Middle"),
   line_big: L("HGÜ", "HVDC"),
   wind: "Wind",
   solar: "Solar",
@@ -42,6 +43,18 @@ function StatsIcon() {
       <rect x={2} y={10} width={4} height={8} rx={1} fill="currentColor" />
       <rect x={8} y={4} width={4} height={14} rx={1} fill="currentColor" />
       <rect x={14} y={7} width={4} height={11} rx={1} fill="currentColor" />
+    </svg>
+  );
+}
+
+/** A cup: the achievements (play-test 4: their own button at the top). */
+function CupIcon() {
+  return (
+    <svg width={20} height={20} viewBox="0 0 20 20" aria-hidden="true">
+      <path d="M5 3h10v4a5 5 0 0 1-10 0z" fill="currentColor" />
+      <path d="M5 4.5H2.5a2.5 2.5 0 0 0 2.6 3.2M15 4.5h2.5a2.5 2.5 0 0 1-2.6 3.2" fill="none" stroke="currentColor" stroke-width={1.5} />
+      <rect x={9} y={11} width={2} height={4} fill="currentColor" />
+      <rect x={6} y={15} width={8} height={2.5} rx={1} fill="currentColor" />
     </svg>
   );
 }
@@ -123,9 +136,13 @@ function MenuButtons({ game }: { game: GameApi }) {
         onClick={() => game.setStatsOpen(!game.statsOpen)}>
         <StatsIcon />
       </button>
+      <button class="btn icon" disabled={!inGame} data-tip={T.TOP_TIPS.achievements} aria-label={L("Erfolge", "Achievements")}
+        onClick={() => game.showOverlay({ kind: "achievements", back: "game" })}>
+        <CupIcon />
+        <UnseenDot n={game.unseenAchievements()} />
+      </button>
       <button class="btn icon" disabled={!inGame} data-tip={T.TOP_TIPS.menu} aria-label={L("Menü", "Menu")} onClick={() => game.openMenu()}>
         <MenuIcon />
-        <UnseenDot n={game.unseenAchievements()} />
       </button>
     </div>
   );

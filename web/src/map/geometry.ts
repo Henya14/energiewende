@@ -15,6 +15,8 @@ import { Vec2 } from "../sim/vec2";
 export const FULL_LOAD = 0.97;
 export const W_SMALL = 5.5;
 export const W_BIG = 9.0;
+/** Play-test 4: the middle line, between the two. */
+export const W_MEDIUM = 7.2;
 export const LINE_GAP = 11.0;
 /** Play-test 3 ("manchmal überschneiden sie sich"): parallel lines closer than
  * this side by side are one bundle too. Two routes between nearby places often
@@ -24,9 +26,17 @@ export const LINE_GAP = 11.0;
  * across; test/line_order.test.ts measures both. */
 export const BUNDLE_SIDE = 1.5 * LINE_GAP;
 
+/** Gap between two lines on the same connection (they are drawn as one bundle). */
+export const TWIN_GAP = 1.5;
+
+/** Lines a-b and c-d join the same two points. */
+export function sameEnds(a: number, b: number, c: number, d: number): boolean {
+  return (a === c && b === d) || (a === d && b === c);
+}
+
 /** Drawn width of a line of this size. */
 export function lineWidth(size: number): number {
-  return size === LineSize.BIG ? W_BIG : W_SMALL;
+  return size === LineSize.BIG ? W_BIG : size === LineSize.MEDIUM ? W_MEDIUM : W_SMALL;
 }
 
 // --- Piece sizes (world_view.gd 199-225) -----------------------------------------
@@ -43,7 +53,9 @@ export function nodeRadius(n: PowerNode): number {
     case K.GAS:
       return 10.0;
     case K.HUB:
-      return 6.0;
+      // Play-test 4: "rework how substations look": a bigger plate the lines
+      // run into (was a 6 px ring the lines crossed).
+      return 8.0;
     case K.BATTERY:
       return 9.0;
   }
@@ -70,7 +82,7 @@ export function nodeExtent(n: PowerNode): number {
     case K.GAS:
       return haloRadius(n) + 2.0;
     case K.HUB:
-      return 9.0;
+      return 11.0;
   }
   return nodeRadius(n) + 7.0;
 }
@@ -555,13 +567,25 @@ export class LinePaths {
         hi = maxf(hi, at(id));
       }
       const mid = (lo + hi) / 2.0;
+      // Slot positions across the bundle. Play-test 4: "two lines on the same
+      // connection should be bundled, close together": neighbours that join the
+      // same two points sit edge to edge (TWIN_GAP between them), others
+      // LINE_GAP apart as before.
+      const pos: number[] = [0.0];
+      for (let k = 1; k < ids.length; k++) {
+        const la = sim.lines.get(ids[k - 1])!;
+        const lb = sim.lines.get(ids[k])!;
+        const twins = sameEnds(la.a, la.b, lb.a, lb.b);
+        pos.push(pos[k - 1] + (twins ? (lineWidth(la.size) + lineWidth(lb.size)) / 2.0 + TWIN_GAP : LINE_GAP));
+      }
+      const centre = pos[pos.length - 1] / 2.0;
       for (const m of members) {
         const s = segs[m];
         const dir = s.b.sub(s.a).normalized();
         const flip = dir.dot(refDir) > 0.0 ? 1.0 : -1.0;
         const slot = ids.indexOf(s.id);
         // Target track across the bundle, minus where this segment already is.
-        const target = mid + (slot - (ids.length - 1) / 2.0) * LINE_GAP;
+        const target = mid + pos[slot] - centre;
         const here = nrm.dot(s.a.add(s.b).div(2.0).sub(m0.a));
         offsets.get(s.id)![s.i] = (target - here) * flip;
       }

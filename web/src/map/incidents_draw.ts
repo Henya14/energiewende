@@ -13,7 +13,7 @@ import type { Sim } from "../sim/sim";
 import type { Vec2 } from "../sim/vec2";
 import { L } from "../i18n";
 import { type ColorLike, arc, circle, line, polyline, withAlpha } from "./draw";
-import { W_BIG, W_SMALL, nodeExtent, nodeRadius } from "./geometry";
+import { lineWidth, nodeExtent, nodeRadius } from "./geometry";
 
 type Ctx = CanvasRenderingContext2D | OffscreenCanvasRenderingContext2D;
 
@@ -53,7 +53,7 @@ export function drawIncidents(c: Ctx, sim: Sim, paths: ReadonlyMap<number, Vec2[
       const l = sim.lines.get(inc.target);
       const path = l !== undefined ? paths.get(l.id) : undefined;
       if (l === undefined || path === undefined) continue;
-      const w = l.size === LineSize.BIG ? W_BIG : W_SMALL;
+      const w = lineWidth(l.size);
       if (inc.phase === "soon") {
         polyline(c, path, withAlpha(C_WARN, 0.25 + 0.3 * pulse), w + 10.0);
       } else {

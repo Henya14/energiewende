@@ -22,6 +22,8 @@ export interface ToolDef {
 export const TOOLS: readonly ToolDef[] = [
   { id: "select", label: L("Auswählen", "Select"), key: "", shortcut: "0" },
   { id: "line_small", label: L("Kleine Trasse", "Small line"), key: "line_small", shortcut: "1" },
+  // Play-test 4: the middle line; the number keys stay as they were.
+  { id: "line_medium", label: L("Mittlere Trasse", "Middle line"), key: "line_medium", shortcut: "M" },
   { id: "line_big", label: L("HGÜ-Trasse", "HVDC line"), key: "line_big", shortcut: "2" },
   { id: "wind", label: L("Windpark", "Wind farm"), key: "wind", shortcut: "3" },
   { id: "solar", label: L("Solarpark", "Solar farm"), key: "solar", shortcut: "4" },
@@ -40,7 +42,7 @@ export const TOOLS: readonly ToolDef[] = [
 export const CARD_ICONS: Readonly<Record<string, string>> = {
   s_wind: "wind", wind: "wind", wind_research: "wind+",
   s_solar: "solar", solar: "solar", solar_research: "solar+",
-  s_lines: "line", big_line: "big_line", cables: "cable",
+  s_lines: "line", big_line: "big_line", mid_lines: "mid_line", cables: "cable",
   s_battery: "battery", battery: "battery", hubs: "hub",
   buerger_pv: "roof", grant: "coin", gas: "gas",
   deal_coal: "coal", deal_modules: "solar", deal_offshore: "wind", deal_lease: "battery", deal_gas: "gas", deal_permit: "big_line", s_h2: "h2",
@@ -159,12 +161,23 @@ export function toolHelp(tool: string): ToolHelp {
           "Drag from one point to another. Cheap, but low capacity and more loss over long distances. Up to 3 lines side by side.",
         ),
       };
+    case "line_medium":
+    {
+      const gw = formatFixed(Config.LINE_CAPACITY[Config.LineSize.MEDIUM], 0);
+      return {
+        title: L("Mittlere Trasse", "Middle line"),
+        text: L(
+          `Zwischen klein und HGÜ: ${gw} GW, weniger Verlust als die kleine. Automatische Verbindungen sind immer so stark.\n\nAuf eine kleine Trasse klicken: zur mittleren aufwerten. Die kleine kommt zurück in den Vorrat.`,
+          `Between small and HVDC: ${gw} GW, less loss than the small one. Automatic links are always this strong.\n\nClick a small line to upgrade it to a middle one. The small one goes back to your stock.`,
+        ),
+      };
+    }
     case "line_big":
       return {
         title: L("Große Trasse (HGÜ)", "Big line (HVDC)"),
         text: L(
-          "Viel Kapazität und halber Verlust: gut für lange Wege von den Kraftwerken zu den Städten.\n\nAuf eine kleine Trasse klicken: zur großen aufwerten. Die kleine kommt zurück in den Vorrat.",
-          "High capacity and half the loss: good for long ways from the plants to the cities.\n\nClick a small line to upgrade it to a big one. The small one goes back to your stock.",
+          "Viel Kapazität und halber Verlust: gut für lange Wege von den Kraftwerken zu den Städten.\n\nAuf eine kleine oder mittlere Trasse klicken: zur großen aufwerten. Die alte kommt zurück in den Vorrat.",
+          "High capacity and half the loss: good for long ways from the plants to the cities.\n\nClick a small or middle line to upgrade it to a big one. The old one goes back to your stock.",
         ),
       };
     case "wind":
@@ -198,8 +211,8 @@ export function toolHelp(tool: string): ToolHelp {
       return {
         title: L("Umspannwerk", "Substation"),
         text: L(
-          "Verteilt kostenlos: verbindet sich ohne Trasse mit Städten in der Nähe und mit Parks und Speichern direkt daneben. Auf eine Trasse gesetzt, teilt es sie und versorgt die Orte daneben mit.\n\nTrassen an einem Umspannwerk verlieren nur halb so viel Strom. Auch zum Verzweigen und um Gebirge herum.",
-          "Distributes for free: connects without a line to nearby cities and to farms and storage right next to it. Placed on a line, it splits the line and also supplies the places next to it.\n\nLines at a substation lose only half as much power. Also good for branching and for going around mountains.",
+          `Verteilt kostenlos: verbindet sich ohne Trasse mit Städten und Gas- oder Kohlekraftwerken in der Nähe und mit Parks und Speichern direkt daneben. Auf eine Trasse gesetzt, teilt es sie und versorgt die Orte daneben mit.\n\nTrassen, die du zu einem Umspannwerk baust, tragen ${formatFixed(Config.HUB_CAPACITY_BONUS, 0)} GW mehr und verlieren nur halb so viel Strom. Auch zum Verzweigen und um Gebirge herum.`,
+          `Distributes for free: connects without a line to nearby cities and gas or coal plants, and to farms and storage right next to it. Placed on a line, it splits the line and also supplies the places next to it.\n\nLines you build to a substation carry ${formatFixed(Config.HUB_CAPACITY_BONUS, 0)} GW more and lose only half as much power. Also good for branching and for going around mountains.`,
         ),
       };
     case "buerger_pv":
@@ -225,8 +238,8 @@ export function toolHelp(tool: string): ToolHelp {
       return {
         title: L("Gaskraftwerk", "Gas plant"),
         text: L(
-          `Auf die Karte klicken. Flüssiggas (LNG): liefert ${gw} GW, sobald Wind, Sonne, Speicher und Import nicht reichen, vor der Kohle. Jede GWh Gasstrom verbraucht ${pct} % von dem CO₂ einer GWh Kohlestrom.\n\nDie Reserve für die Dunkelflaute.`,
-          `Click the map. Liquefied gas (LNG): delivers ${gw} GW as soon as wind, sun, storage and import are not enough, before coal. Every GWh of gas power uses ${pct} % of the CO₂ of a GWh of coal power.\n\nThe reserve for the dark lull.`,
+          `Auf die Karte klicken. Flüssiggas (LNG): liefert ${gw} GW, sobald Wind, Sonne, Speicher und Import nicht reichen, vor der Kohle. Jede GWh Gasstrom verbraucht ${pct} % von dem CO₂ einer GWh Kohlestrom.\n\nDie Reserve für die Dunkelflaute. Neben einem Umspannwerk verbindet es sich selbst.`,
+          `Click the map. Liquefied gas (LNG): delivers ${gw} GW as soon as wind, sun, storage and import are not enough, before coal. Every GWh of gas power uses ${pct} % of the CO₂ of a GWh of coal power.\n\nThe reserve for the dark lull. Next to a substation it connects by itself.`,
         ),
       };
     }

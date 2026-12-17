@@ -25,6 +25,10 @@ export class PowerNode {
   /** Unserved pressure 0..1. At 1 the area has a blackout: game over. */
   pressure = 0.0;
   spawnedAt = 0.0;
+  /** Play-test 4: "a new town counts as unserved the moment it appears". Up to
+   * this game hour a new area is not counted short and builds no pressure
+   * (-1: none, every area at the start and the classic rules). */
+  graceUntil = -1.0;
   /** Built by the player (only matters for coal: no Strukturhilfe on shutdown). */
   built = false;
   /** Coal: GWh delivered so far today, and how busy it was yesterday (share of

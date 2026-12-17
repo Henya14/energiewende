@@ -13,7 +13,7 @@ import type { Score } from "./score";
 
 /** Tools in the order of Hud.TOOLS; the number keys 1-9 pick them, 0 = select. */
 export type Tool =
-  | "select" | "line_small" | "line_big" | "wind" | "solar" | "battery" | "hub" | "buerger_pv" | "coal" | "gas" | "electrolyser" | "demolish";
+  | "select" | "line_small" | "line_medium" | "line_big" | "wind" | "solar" | "battery" | "hub" | "buerger_pv" | "coal" | "gas" | "electrolyser" | "demolish";
 
 export interface Toast {
   id: number;

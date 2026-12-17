@@ -97,13 +97,13 @@ export const IT: Country = {
     { name: "Westsizilien offshore", kind: Kind.WIND, lon: 11.9, lat: 37.75, radius: 36.0, factor: 1.5, offshore: true },
     { name: "Sardinien Nord", kind: Kind.WIND, lon: 8.9, lat: 40.65, radius: 30.0, factor: 1.3 },
     // The Tavoliere north of Foggia, clear of Bari.
-    { name: "Apulien", kind: Kind.SOLAR, lon: 15.5, lat: 41.7, radius: 42.0, factor: 1.6 },
+    { name: "Apulien", kind: Kind.SOLAR, lon: 15.5, lat: 41.7, radius: 42.0, factor: 1.5 },
     // Down the heel towards Lecce, clear of Tarent.
-    { name: "Salento", kind: Kind.SOLAR, lon: 18.25, lat: 40.1, radius: 30.0, factor: 1.6 },
+    { name: "Salento", kind: Kind.SOLAR, lon: 18.25, lat: 40.1, radius: 30.0, factor: 1.5 },
     // Inland Sicily (Caltanissetta to Licata), between Palermo and Catania.
-    { name: "Sizilien", kind: Kind.SOLAR, lon: 13.9, lat: 37.27, radius: 38.0, factor: 1.65 },
+    { name: "Sizilien", kind: Kind.SOLAR, lon: 13.9, lat: 37.27, radius: 38.0, factor: 1.55 },
     // The Campidano towards Oristano, clear of Cagliari.
-    { name: "Sardinien Süd", kind: Kind.SOLAR, lon: 8.8, lat: 39.97, radius: 28.0, factor: 1.4 },
+    { name: "Sardinien Süd", kind: Kind.SOLAR, lon: 8.8, lat: 39.97, radius: 28.0, factor: 1.35 },
   ],
   /* Places. tier 0 = start, higher tiers appear later. demand in GW.
    * Coal and demand in the north and around Rom; the south comes later.

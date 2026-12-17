@@ -2,7 +2,7 @@
 // were deferred when the simulation tests were ported; see the lists at the
 // end of sim_part1.test.ts and sim_part2.test.ts). Runs in Node without a
 // canvas: text widths come from a deterministic fake measurer.
-import { describe, it } from "vitest";
+import { describe, expect, it } from "vitest";
 import * as Config from "../src/sim/config";
 import { formatFixed, maxf, minf } from "../src/sim/gdmath";
 import * as Geo from "../src/sim/geo";
@@ -11,7 +11,7 @@ import { Rng } from "../src/sim/random";
 import { Sim } from "../src/sim/sim";
 import { Geometry2D, Vec2 } from "../src/sim/vec2";
 import { simHoursForFrame } from "../src/map/demo";
-import { LINE_GAP, haloRadius, intersects, encloses, nodeExtent, BOARD, BALANCE } from "../src/map/geometry";
+import { LINE_GAP, TWIN_GAP, W_BIG, W_SMALL, haloRadius, intersects, encloses, nodeExtent, BOARD, BALANCE } from "../src/map/geometry";
 import type { FontSpec } from "../src/map/layout";
 import { LAYOUT_MIN_FRAMES, LabelLayout } from "../src/map/layout";
 import { MapView, loadColor } from "../src/map/map_view";
@@ -189,7 +189,10 @@ describe("run_tests.gd map checks (world_view.gd)", () => {
     for (const l of [l1, l2, l3]) ys.push(_yAtX(view.drawnPaths.get(l.id)!, 200.0));
     ys.sort((x, y) => x - y);
     check(ys[2] !== Infinity, `every line has a straight piece at x=200 (${ys})`);
-    check(ys[1] - ys[0] >= LINE_GAP - 0.5 && ys[2] - ys[1] >= LINE_GAP - 0.5, `three distinct tracks ${ys}`);
+    // Distinct tracks that do not overlap (l1 and l3 join the same points:
+    // play-test 4 bundles them edge to edge, see the next test).
+    const minGap = W_SMALL + TWIN_GAP - 0.5;
+    check(ys[1] - ys[0] >= minGap && ys[2] - ys[1] >= minGap, `three distinct tracks ${ys}`);
     const p2 = view.drawnPaths.get(l2.id)!;
     check(p2[p2.length - 1].distanceTo(v(400, 500)) < 0.5, "the part only l2 uses is not shifted");
     const lone = emptySim();
@@ -199,6 +202,22 @@ describe("run_tests.gd map checks (world_view.gd)", () => {
     view.sim = lone;
     view.paths.compute(lone);
     check(pathEq(view.drawnPaths.get(only.id)!, straight), "a single line stays where it is");
+  });
+
+  // Play-test 4: "two lines on the same connection should be visibly bundled".
+  it("two lines between the same points sit edge to edge, other lines keep LINE_GAP", () => {
+    const s = emptySim();
+    const a = add(s, K.HUB, 100);
+    const b = add(s, K.HUB, 300);
+    const straight = [v(100, 400), v(300, 400)];
+    const t1 = s._createLine(a.id, b.id, SMALL, { path: straight, length: 200.0 });
+    const t2 = s._createLine(b.id, a.id, BIG, { path: [...straight].reverse(), length: 200.0 });
+    const view = newView();
+    view.sim = s;
+    view.paths.compute(s);
+    const gap = Math.abs(_yAtX(view.drawnPaths.get(t1.id)!, 200.0) - _yAtX(view.drawnPaths.get(t2.id)!, 200.0));
+    expect(gap).toBeCloseTo((W_SMALL + W_BIG) / 2 + TWIN_GAP, 6);
+    expect(gap).toBeLessThan(LINE_GAP);
   });
 
   // run_tests.gd 1228-1253
