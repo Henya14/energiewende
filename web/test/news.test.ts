@@ -145,7 +145,7 @@ describe("the big release of 2026-12-17", () => {
     const all = big.items.map((i) => `${i.title} ${i.text}`).join(" ");
     expect(all).not.toMatch(/heute Abend|Heute schon/);
     // The covered entries' main points are still in it.
-    for (const fact of ["ein Viertel", "ein altes Kraftwerk pro Tag", "am Abend", "gewonnene Spiele", "mittlere Trasse", "Taste M", "F drücken", "Umspannwerk", "Offshore-Paket", "24 statt 36", "mittags am Tag davor", "Trapani", "Kärnten", "Polen", "Import/Export", "Speicher", "„Kohle“"]) {
+    for (const fact of ["ein Viertel", "2 von 8 GW", "Rechtsklick", "Pro Tag geht nur ein Kraftwerk", "eigene Leitungen", "am Abend", "gewonnene Spiele", "mittlere Trasse", "Taste M", "F drücken", "Umspannwerk", "Offshore-Paket", "24 statt 36", "mittags am Tag davor", "Trapani", "Kärnten", "Polen", "Import/Export", "Speicher", "„Kohle“"]) {
       expect(all, fact).toContain(fact);
     }
   });
