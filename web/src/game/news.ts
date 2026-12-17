@@ -36,6 +36,17 @@ export interface NewsEntry {
 /** Newest first. Add a new entry on top for the next update. */
 export const NEWS: readonly NewsEntry[] = [
   {
+    // Tester Sven: "show off my setup for a country's map" (Instagram, WhatsApp).
+    // Henrik, 2026-12-17: picture and link together (share.ts).
+    id: "2026-12-17i",
+    date: L("17. Dezember 2026", "December 17, 2026"),
+    headline: L("Zeig dein Netz", "Show off your grid"),
+    items: [
+      { title: L("Netz teilen", "Share your grid"), text: L("Am Ende der Woche und im Menü gibt es jetzt „Netz teilen“: ein Bild deiner Karte mit Land, Tag, Punkten und Ökostrom-Anteil, dazu ein Link. Auf dem Handy geht das Teilen-Menü auf, etwa für WhatsApp. Am Laptop wird das Bild geladen und der Link kopiert.", "At the end of the week and in the menu there is now \u201cShare grid\u201d: a picture of your map with country, day, points and green share, plus a link. On a phone the share menu opens, for WhatsApp for example. On a laptop the picture is downloaded and the link copied.") },
+      { title: L("Geteilte Netze anschauen", "Look at shared grids"), text: L("Wer den Link öffnet, sieht dein Netz auf der Karte und kann hineinzoomen. Nur zum Anschauen: der eigene Spielstand bleibt, wie er ist. Mit „Selbst spielen“ geht es im selben Land los.", "Whoever opens the link sees your grid on the map and can zoom in. Just for looking: their own game stays as it is. \u201cPlay it yourself\u201d starts a game in the same country.") },
+    ],
+  },
+  {
     // Sven, 2026-12-17 (feedback and WhatsApp): rewards at once, gas on/off,
     // lines back, the dark lull less of a gamble, Atomausstieg, two bugs.
     id: "2026-12-17h",

@@ -30,6 +30,7 @@ import { campaignComplete, campaignState, finaleSeen, markFinaleSeen, type Campa
 import { entryFor, loadHighscores, recordHighscore, type HighscoreEntry, type RecordResult } from "./highscores";
 import { countryName, dailyChallenge, dateText, isDailyDate, loadDaily, recordDaily, shareText, type DailyEntry } from "./daily";
 import { score, type Score } from "./score";
+import { simFromSnap, type ShareSnap } from "./share";
 import * as Geo from "../sim/geo";
 import { countryById } from "../sim/countries";
 import * as Rules from "../sim/rules";
@@ -52,6 +53,12 @@ export const MEDAL_SECONDS = 5.0;
 export const SAVE_CHANNEL = "energiewende.save";
 
 export const START_MESSAGE = L("Pausiert: schau dir die Karte an, dann Leertaste oder 1×", "Paused: look at the map, then Space or 1×");
+export const SHARE_BROKEN_MESSAGE = L("Der geteilte Link ist kaputt oder von einer anderen Version.", "The shared link is broken or from another version.");
+/** Toast when a shared grid opens (the bar below says the rest). */
+export function sharedMessage(snap: ShareSnap): string {
+  return L(`Geteiltes Netz aus ${countryName(snap.c)}`, `Shared grid from ${countryName(snap.c)}`);
+}
+export const SHARE_UNSAVED_MESSAGE = L("Dein Spiel lässt sich gerade nicht speichern: das geteilte Netz öffnet erst danach.", "Your game can't be saved right now: the shared grid opens only after that.");
 export const LOADED_MESSAGE = L("Spielstand geladen", "Game loaded");
 export const SAVE_FAILED_MESSAGE = L("Speichern geht gerade nicht", "Saving doesn't work right now");
 export const OTHER_TAB_MESSAGE = L("Spiel ist in einem anderen Tab offen: hier wird nicht mehr gespeichert", "Game is open in another tab: no more saving here");
@@ -170,6 +177,8 @@ export class Game implements GameApi {
   version = 0;
   /** Off for tests and screenshot runs that must not overwrite a real save. */
   autosave = true;
+  /** A grid someone shared, on the board read-only (openShared); null otherwise. */
+  shared: ShareSnap | null = null;
 
   selection = new Selection();
   dragFrom = -1;
@@ -312,6 +321,61 @@ export class Game implements GameApi {
     return true;
   }
 
+  /** Shows a grid someone shared (the #netz= code of a link), read-only.
+   *
+   * Writes nothing: the viewer's own save, highscores, badges and settings
+   * stay as they are. This tab gives up the save without claiming it
+   * (ownsSave false, no claim posted), so the autosave refuses and another
+   * tab with the viewer's game keeps writing. Time never runs (_advancing),
+   * so the shared sim cannot end and be recorded, and the map takes no
+   * builds (_blocked). A broken or unknown code changes nothing but a toast. */
+  openShared(snap: ShareSnap | null): boolean {
+    const s = snap === null ? null : simFromSnap(snap);
+    if (snap === null || s === null) {
+      this.toast(SHARE_BROKEN_MESSAGE, true);
+      this._changed();
+      return false;
+    }
+    // A game of this tab is written first: it leaves the board next. If that
+    // write fails the game stays (nothing of it may be lost for a look).
+    if (this.sim !== null && this.shared === null && this.deps.storage !== null && this.saveNow() === "failed") {
+      this.toast(SHARE_UNSAVED_MESSAGE, true);
+      this._changed();
+      return false;
+    }
+    this.ownsSave = false;
+    this._claim = null;
+    this.shared = snap;
+    this._useSim(s, sharedMessage(snap));
+    this.overlay = { kind: "shared" };
+    this._changed();
+    return true;
+  }
+
+  /** Leaves a shared grid. play: a new game in that country, unless a game of
+   * the viewer's own is saved (then the start screen, where Weiterspielen and
+   * a new game are both offered: a tap on "Selbst spielen" never overwrites
+   * a save). */
+  leaveShared(play: boolean): void {
+    const snap = this.shared;
+    if (snap === null) return;
+    this.shared = null;
+    this.sim = null;
+    this.view.sim = null;
+    this.overlay = { kind: "none" };
+    if (play && loadContinuable(this.deps.storage) === null) {
+      this.startGame(Config.Mode.TOKENS, undefined, snap.c);
+      return;
+    }
+    if (play && countryById(snap.c) !== null && snap.c !== this.settings.country) {
+      // The start screen shows the shared country picked.
+      this.settings = { ...this.settings, country: snap.c };
+      saveSettings(this.deps.storage, this.settings);
+    }
+    this._openStart();
+    this._changed();
+  }
+
   /** Puts a new or loaded sim on the board, paused. */
   private _useSim(s: Sim, message: string): void {
     // The map, camera and rules read the active country: the game's own, before anything draws.
@@ -369,7 +433,7 @@ export class Game implements GameApi {
   }
 
   openMenu(): void {
-    if (this.sim === null || this._isMenuOpen()) return;
+    if (this.sim === null || this._isMenuOpen() || this.shared !== null) return;
     this._pauseForMenu();
     this.overlay = { kind: "menu" };
     this._changed();
@@ -407,6 +471,11 @@ export class Game implements GameApi {
    * end card again if the game is in that state. */
   resume(): void {
     if (this.sim === null) return;
+    if (this.shared !== null) {
+      this.overlay = { kind: "shared" };
+      this._changed();
+      return;
+    }
     this.overlay = { kind: "none" };
     this.pendingCoal = -1;
     if (this._menuPaused) {
@@ -469,7 +538,7 @@ export class Game implements GameApi {
 
   /** Whether game time runs this frame (not paused, no coal choice, no menu). */
   private _advancing(sim: Sim): boolean {
-    return this.speed > 0 && sim.state === "running" && this.pendingCoal === -1 && !this._isMenuOpen();
+    return this.speed > 0 && sim.state === "running" && this.pendingCoal === -1 && !this._isMenuOpen() && this.shared === null;
   }
 
   /** How fast the power beads travel, as a factor of normal speed (play-test 4:
@@ -651,6 +720,7 @@ export class Game implements GameApi {
    * Peeking at the map from the evening card frees them: building still waits
    * for the running state, so only looking (info cards, tools) is possible. */
   private _blocked(): boolean {
+    if (this.shared !== null) return true; // a shared grid is only looked at
     return this.overlay.kind !== "none" && !this.peeking;
   }
 
@@ -909,7 +979,7 @@ export class Game implements GameApi {
     if (sim === null) return "unchanged";
     this._sinceSave = 0.0;
     this._seenActions = actionSignature(sim);
-    if (!this.ownsSave) return "not_owner";
+    if (!this.ownsSave || this.shared !== null) return "not_owner";
     const text = toJson(sim);
     if (text === this._lastWritten) return "unchanged";
     // One setItem: the whole save or (when it throws) the old one stays.
@@ -929,7 +999,7 @@ export class Game implements GameApi {
    * are saved in the same frame, the rest every AUTOSAVE_SECONDS. */
   private _autosaveTick(dt: number): void {
     const sim = this.sim;
-    if (sim === null || !this.autosave) return;
+    if (sim === null || !this.autosave || this.shared !== null) return;
     this._sinceSave += dt;
     if (sim.state !== this._seenState) {
       this._seenState = sim.state;

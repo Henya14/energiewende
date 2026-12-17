@@ -2448,3 +2448,86 @@ h4 {
   display: block;
   margin-top: 8px;
 }
+
+/* Netz teilen (share.tsx): end card and menu. */
+.share-row {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  flex-wrap: wrap;
+  margin: 8px 0;
+}
+.btn.share-btn {
+  background: var(--green);
+  color: #fff;
+  border-color: var(--green);
+  padding-left: 18px;
+  padding-right: 18px;
+}
+.btn.share-btn:hover {
+  background: #368a51;
+  border-color: #368a51;
+}
+.share-msg {
+  font-size: 13px;
+  font-weight: 700;
+  color: var(--green);
+}
+.share-msg.danger {
+  color: var(--danger);
+}
+
+/* Over a shared grid: a bar at the bottom, the map stays free above it. */
+.shared-bar {
+  position: fixed;
+  z-index: 20;
+  left: 50%;
+  bottom: 16px;
+  transform: translateX(-50%);
+  width: min(640px, calc(100vw - 20px));
+  box-sizing: border-box;
+  display: flex;
+  align-items: center;
+  gap: 14px;
+  padding: 12px 14px;
+  background: var(--card);
+  border: 1px solid var(--card-edge);
+  border-radius: 12px;
+  box-shadow: 0 6px 20px rgba(0, 0, 0, 0.18);
+}
+.shared-text {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  flex: 1;
+  min-width: 0;
+  color: var(--ink);
+}
+.shared-text b {
+  font-family: var(--head);
+  font-size: 17px;
+}
+.shared-text span {
+  font-weight: 700;
+  font-size: 14px;
+}
+.shared-text small {
+  font-size: 12px;
+  color: var(--ink-soft);
+}
+.shared-buttons {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+.portrait .shared-bar {
+  flex-direction: column;
+  align-items: stretch;
+  bottom: calc(10px + env(safe-area-inset-bottom));
+}
+.portrait .shared-buttons {
+  flex-direction: row;
+}
+.portrait .shared-buttons .btn {
+  flex: 1;
+}

@@ -8,6 +8,7 @@
 // With ?scenario=... (see map/demo.ts) the game starts on a prepared state,
 // like Godot's screenshot mode, e.g. ?scenario=play&mode=0&hours=30 ;
 // &speed=2 lets it run on, &endless=1 keeps it alive for a week (measuring).
+import { decodeSnap, hashOpener } from "./game/share";
 import "./fonts.css";
 import "./ui/style.css";
 import { h, render } from "preact";
@@ -93,6 +94,14 @@ async function main(): Promise<void> {
   const camera = new Camera(800, 600, window.devicePixelRatio || 1);
   view.camera = camera;
   const game = demo ? startDemo(args, view) : new Game(view);
+  if (!demo) {
+    // A shared grid (#netz=... link, share.ts): opened read-only. The code
+    // stays in the address bar while it is looked at (a reload shows it
+    // again); SharedBar removes it on the way out.
+    const openFromHash = hashOpener(decodeSnap, (snap) => game.openShared(snap));
+    void openFromHash(location.hash);
+    window.addEventListener("hashchange", () => void openFromHash(location.hash));
+  }
   const fullscreen = typeof document.documentElement.requestFullscreen === "function" && document.fullscreenEnabled !== false;
   const helpOpen = "barhelp" in args;
   const scheduler = new RenderScheduler();

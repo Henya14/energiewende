@@ -2,6 +2,7 @@
 // menu.gd's save logic, feedback.gd's rules) and the HTML interface (src/ui).
 // The UI only reads this state and calls these methods; it never changes the
 // sim directly. Everything here runs without a browser, so it is tested in Node.
+import type { ShareSnap } from "./share";
 import type { MapView } from "../map/map_view";
 import type { NewsEntry } from "./news";
 import type { Sim } from "../sim/sim";
@@ -79,7 +80,9 @@ export type Overlay =
   | { kind: "feedback"; back: "start" | "menu" | "game" | "end" }
   /** The campaign's jury ceremony (campaign.ts FINALE_RANK). `then`: what comes
    * back when it closes (the game's end card, or the start screen). */
-  | { kind: "finale"; then: Overlay };
+  | { kind: "finale"; then: Overlay }
+  /** Looking at a grid someone shared (Game.openShared): the map, read-only. */
+  | { kind: "shared" };
 
 /** Roadmap r7: the end of a Herausforderung des Tages. It goes only into the
  * daily list (`record` is then empty), and `share` is the text to copy. */
@@ -152,6 +155,10 @@ export interface GameApi {
   escape(): void;
   resume(): void;
   showOverlay(o: Overlay): void;
+  /** A grid someone shared, shown read-only (share.ts); null in a normal game. */
+  readonly shared?: ShareSnap | null;
+  /** Leaves a shared grid: play that country yourself, or back to the start screen. */
+  leaveShared?(play: boolean): void;
   /** The campaign's jury ceremony: replay from the campaign box, and close. */
   showFinale?(): void;
   closeFinale?(): void;

@@ -21,6 +21,7 @@ import { DAILY_PER_DATE, copyText, countryName, dailyChallenge, dateText, localD
 import { campaignComplete, countryCode, starText, thresholdText, type CampaignState } from "../game/campaign";
 import { FinaleSheet } from "./finale";
 import { startBonusRule, startBonusText } from "../sim/start_bonus";
+import { ShareButton, SharedBar } from "./share";
 
 /** Overlay card: dim layer, centred card with heading and body (hud.gd _open_overlay). */
 function Sheet(props: { title: string; body?: string; width: number; children?: ComponentChildren }) {
@@ -284,6 +285,7 @@ function MenuSheet({ game, phone, fullscreen }: { game: GameApi; phone: boolean;
   return (
     <Sheet title="Energiewende" body={sim !== null ? L("Das Spiel ist pausiert.", "The game is paused.") : L("Versorge ein Land eine Woche lang mit Strom.", "Keep a country powered for one week.")} width={440}>
       {sim !== null && <Pick title={L("Weiterspielen", "Continue")} text={L("Zurück zum Spiel", "Back to the game")} onClick={() => game.resume()} minHeight={62} />}
+      {sim !== null && <ShareButton game={game} big />}
       {sim !== null && <Pick title={saveTitle(saved)} text={L("Sichert den Spielstand (auch automatisch alle 2 s)", "Saves your game (also automatically every 2 s)")} onClick={() => setSaved(game.saveNow())} minHeight={62} />}
       {sim !== null && (
         <Pick title={L("Erfolge", "Achievements")} text={L(`${sim.achieved.length} von ${achievementsInPlay(sim).length} erreicht${game.unseenAchievements() > 0 ? ` · ${game.unseenAchievements()} neu` : ""}`, `${sim.achieved.length} of ${achievementsInPlay(sim).length} reached${game.unseenAchievements() > 0 ? ` · ${game.unseenAchievements()} new` : ""}`)} onClick={() => game.showOverlay({ kind: "achievements", back: "menu" })} minHeight={62} />
@@ -460,6 +462,7 @@ function EndSheet({ game, o }: { game: GameApi; o: Extract<Overlay, { kind: "end
   return (
     <Sheet title={`${o.won ? L("Woche geschafft!", "Week done!") : L("Spiel vorbei", "Game over")} · ${countryById(game.sim?.country ?? "de")?.name ?? ""}`} body={`${o.reason}\n\n${o.stats}`} width={520}>
       <ScoreBox o={o} />
+      <ShareButton game={game} end={{ score: o.score.total, label: o.score.label, won: o.won }} big />
       {/* Top three only: with five rows the sheet was taller than a 720 px laptop screen. */}
       {o.record.list.length > 1 && <HighscoreTable list={o.record.list.slice(0, 3)} mark={o.record.rank > 0 ? o.record.list[o.record.rank - 1].id : undefined} />}
       {o.daily !== undefined && o.daily.list.length > 1 && <HighscoreTable list={o.daily.list.slice(0, 3)} mark={o.daily.rank > 0 ? o.daily.list[o.daily.rank - 1].id : undefined} />}
@@ -763,5 +766,7 @@ export function Overlays({ game, phone = false, fullscreen = false }: { game: Ga
     case "finale":
       // Over the end card or start screen it came from (closeFinale brings it back).
       return <FinaleSheet game={game} />;
+    case "shared":
+      return <SharedBar game={game} />;
   }
 }
