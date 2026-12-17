@@ -3,7 +3,8 @@
 import { DatabaseSync } from "node:sqlite";
 import { readFileSync } from "node:fs";
 import assert from "node:assert/strict";
-import worker, { LIMIT } from "./worker.js";
+import worker from "./worker.js";
+import { LIMIT } from "./rules.js";
 
 function fakeEnv() {
   const db = new DatabaseSync(":memory:");

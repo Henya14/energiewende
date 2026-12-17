@@ -2,14 +2,11 @@
 // POST JSON { id, category, text, day, mode, version, source } -> 200 { ok: true }
 // `source` says which game sent it; Energiewende sends none and gets "energiewende".
 
-const CATEGORIES = ["bug", "idea", "balance"];
-export const SOURCES = ["energiewende", "felgen-trader"];
-const MAX_CHARS = 2000;
-// Spam limit per sender: at most this many messages in the window (raised
-// from 5 after play-tests: one eager tester hit it within a session).
-export const LIMIT = 20;
-export const WINDOW_SECONDS = 600;
+import { LIMIT, WINDOW_SECONDS, check } from "./rules.js";
 
+// The default export is the only export: `wrangler dev` refuses a worker
+// module that also exports plain values (LIMIT, check, ...), so the rules
+// the tests need live in rules.js.
 export default {
   async fetch(request, env) {
     const origin = request.headers.get("Origin") || "";
@@ -54,19 +51,6 @@ export default {
     return reply(429, { error: "Zu viele Nachrichten, bitte kurz warten" });
   },
 };
-
-export function check(d) {
-  if (!d || typeof d !== "object") return "Leere Nachricht";
-  if (typeof d.id !== "string" || !/^[0-9a-f]{32}$/.test(d.id)) return "Ungültige Nachrichten-Id";
-  if (!CATEGORIES.includes(d.category)) return "Unbekannte Kategorie";
-  if (typeof d.text !== "string" || d.text.trim().length < 3) return "Text fehlt";
-  if (d.text.length > MAX_CHARS) return `Text zu lang (höchstens ${MAX_CHARS} Zeichen)`;
-  if (d.day != null && !(Number.isInteger(d.day) && d.day >= 0 && d.day <= 99)) return "Ungültiger Tag";
-  if (d.mode != null && !["", "A", "B"].includes(d.mode)) return "Ungültiger Modus";
-  if (d.version != null && (typeof d.version !== "string" || d.version.length > 20)) return "Ungültige Version";
-  if (d.source != null && !SOURCES.includes(d.source)) return "Unbekanntes Spiel";
-  return "";
-}
 
 async function sha256(s) {
   const buf = await crypto.subtle.digest("SHA-256", new TextEncoder().encode(s));

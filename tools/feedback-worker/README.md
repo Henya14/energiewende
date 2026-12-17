@@ -3,7 +3,7 @@
 Nimmt das Feedback aus dem Spiel an (Kategorie, Text, Spieltag, Modus, Version)
 und speichert es in einer kostenlosen Cloudflare-Datenbank (D1). Keine
 Nachrichten, keine Mails. Die IP wird nie gespeichert, nur ein gesalzener
-Hash für die Spam-Bremse (höchstens 5 Nachrichten in 10 Minuten pro Absender).
+Hash für die Spam-Bremse (höchstens 20 Nachrichten in 10 Minuten pro Absender).
 
 ## Einmal einrichten (ca. 10 Minuten)
 
@@ -50,3 +50,18 @@ SELECT created_at, source, category, day, mode, version, text FROM feedback ORDE
 ```bash
 node --experimental-sqlite worker.test.mjs
 ```
+
+## Lokal ausprobieren (ohne die echte Datenbank)
+
+Eine leere Test-Datenbank anlegen, dann den Server lokal starten:
+
+```bash
+npx wrangler d1 execute energiewende-feedback --local --file=schema.sql
+```
+
+```bash
+npx wrangler dev --local --var SALT:lokal --var ALLOWED_ORIGINS:http://localhost:5173
+```
+
+Das Web-Spiel (`npm run dev`, Port 5173) darf dann an `http://localhost:8787` senden.
+`worker.js` exportiert dafür nur den Handler; die Regeln stehen in `rules.js`.
