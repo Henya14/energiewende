@@ -46,6 +46,31 @@ describe("Italy: cities keep out of the zones", () => {
     });
   }
 
+  // Henrik, 2026-12-17: Austria's solar zone lay half on the mountains,
+  // where no park can be built. Every land zone: centre off the mountains,
+  // at most a fifth of its land under them.
+  for (const c of ["de", "at", "dk", "fr", "it", "gb", "pl"]) {
+    it(`${c}: the land zones are buildable, not on the mountains`, () => {
+      Geo.withCountry(c, () => {
+        for (const z of Geo.zones()) {
+          if (z.offshore ?? false) continue;
+          expect(Geo.mountainAt(z.center), z.name).toBe("");
+          let land = 0;
+          let mountain = 0;
+          for (let dx = -z.radius; dx <= z.radius; dx += 3) {
+            for (let dy = -z.radius; dy <= z.radius; dy += 3) {
+              const p = z.center.add(new Vec2(dx, dy));
+              if (dx * dx + dy * dy > z.radius * z.radius || !Geo.isLand(p)) continue;
+              land += 1;
+              if (Geo.mountainAt(p) !== "") mountain += 1;
+            }
+          }
+          expect(mountain / land, z.name).toBeLessThanOrEqual(0.2);
+        }
+      });
+    });
+  }
+
   it("the land zones lie on land, the West Sicily wind zone at sea (offshore)", () => {
     Geo.withCountry("it", () => {
       for (const z of Geo.zones()) {

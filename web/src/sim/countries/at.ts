@@ -78,7 +78,10 @@ export const AT: Country = {
     { name: "Parndorfer Platte", kind: Kind.WIND, lon: 16.9, lat: 47.95, radius: 40.0, factor: 1.6 },
     { name: "Weinviertel", kind: Kind.WIND, lon: 16.35, lat: 48.63, radius: 42.0, factor: 1.35 },
     // Sun in the south, below the Alps.
-    { name: "Kärntner Becken", kind: Kind.SOLAR, lon: 14.07, lat: 46.93, radius: 32.0, factor: 1.4 },
+    // Henrik, 2026-12-17: the Kärntner Becken zone sat half on the Gurktaler
+    // Alpen (no solar farm there). The upper Drau valley around Spittal and
+    // the Millstätter See is free of mountains and of towns.
+    { name: "Oberkärnten", kind: Kind.SOLAR, lon: 13.4, lat: 46.79, radius: 24.0, factor: 1.4 },
     { name: "Südsteiermark", kind: Kind.SOLAR, lon: 15.45, lat: 46.73, radius: 34.0, factor: 1.35 },
   ],
   /* Places. tier 0 = start, higher tiers appear later. demand in GW.
@@ -147,7 +150,7 @@ addPlaceNames({
   "Gurktaler Alpen": "Gurktal Alps",
   "Karawanken": "Karawanks",
   "Parndorfer Platte": "Parndorf Plateau",
-  "Kärntner Becken": "Carinthian Basin",
+  "Oberkärnten": "Upper Carinthia",
   "Südsteiermark": "South Styria",
   "Wien": "Vienna",
   "Obersteiermark": "Upper Styria",
