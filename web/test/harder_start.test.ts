@@ -96,8 +96,8 @@ describe("A · old coal keeps a base load", () => {
   it("is told at the start, with the share", () => {
     const s = new Sim();
     s.start(Config.Mode.TOKENS, 3, "de");
-    const pct = Math.round(Config.COAL_BASE_SHARE * 100);
-    expect(s.events.some((e) => e.text.includes(`Lieferverträge: Ihre ersten ${pct} % gehen noch vor Wind und Sonne`))).toBe(true);
+    expect(s.events.some((e) => e.text.includes(`Jedes alte Kohlekraftwerk liefert zuerst ${Rules.coalBaseText()} seiner Leistung`))).toBe(true);
+    expect(Rules.coalBaseText()).toBe(Config.COAL_BASE_SHARE === 0.25 ? "ein Viertel" : Rules.coalBaseText());
   });
 });
 

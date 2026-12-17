@@ -1264,11 +1264,11 @@ export class Game implements GameApi {
       case K.COAL: {
         // Play-test 5: an old plant keeps a base load until it is shut down.
         const base = Rules.coalBase(sim, n);
-        const pctBase = roundi(Config.COAL_BASE_SHARE * 100);
+        const share = Rules.coalBaseText();
         body = base > 0.0
           ? L(
-              `Altes Kraftwerk mit Lieferverträgen: Seine ersten ${f1(base)} GW (${pctBase} %) gehen noch vor Wind und Sonne ins Netz, soweit sie gebraucht werden, bis du es abschaltest. Jede GWh verbraucht CO₂-Budget.\n\nLiefert ${f1(n.produced)} von ${f1(n.available)} GW`,
-              `Old plant with supply contracts: its first ${f1(base)} GW (${pctBase} %) go into the grid even before wind and sun, as far as they are needed, until you shut it down. Every GWh uses CO₂ budget.\n\nDelivers ${f1(n.produced)} of ${f1(n.available)} GW`,
+              `Altes Kraftwerk: Es liefert zuerst ${share} seiner Leistung (${f1(base)} GW), erst danach kommen Wind und Sonne zum Zug. Das endet erst, wenn du es abschaltest. Jede GWh verbraucht CO₂-Budget.\n\nLiefert ${f1(n.produced)} von ${f1(n.available)} GW`,
+              `Old plant: it supplies ${share} of its power first (${f1(base)} GW); only then do wind and sun get their turn. That only ends when you shut it down. Every GWh uses CO₂ budget.\n\nDelivers ${f1(n.produced)} of ${f1(n.available)} GW`,
             )
           : L(
               `Zuverlässig, aber jede GWh verbraucht CO₂-Budget. Läuft nur, wenn Ökostrom nicht reicht.\n\nLiefert ${f1(n.produced)} von ${f1(n.available)} GW`,

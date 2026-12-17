@@ -450,11 +450,11 @@ export class Sim {
       });
       // Play-test 5: the old plants keep a base load (rules.ts coalBase).
       if (this.oldCoalLeft() > 0) {
-        const pct = roundi(Config.COAL_BASE_SHARE * 100);
+        const share = Rules.coalBaseText();
         this.events.push({
           text: L(
-            `Die alten Kohlekraftwerke haben Lieferverträge: Ihre ersten ${pct} % gehen noch vor Wind und Sonne ins Netz, bis du sie abschaltest.`,
-            `The old coal plants have supply contracts: their first ${pct} % go into the grid even before wind and sun, until you shut them down.`,
+            `Jedes alte Kohlekraftwerk liefert zuerst ${share} seiner Leistung, erst danach kommen Wind und Sonne zum Zug. Das endet erst, wenn du es abschaltest.`,
+            `Every old coal plant supplies ${share} of its power first; only then do wind and sun get their turn. That only ends when you shut it down.`,
           ),
           pos: null,
         });

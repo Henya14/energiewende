@@ -93,6 +93,14 @@ export function coalBase(sim: RuleSim, n: PowerNode): number {
   return Config.COAL_BASE_SHARE * n.available;
 }
 
+/** The base load share in words: "ein Viertel" at 25 %, else the percent. */
+export function coalBaseText(): string {
+  const pct = Math.round(Config.COAL_BASE_SHARE * 100);
+  if (pct === 25) return L("ein Viertel", "a quarter");
+  if (pct === 50) return L("die Hälfte", "half");
+  return `${pct} %`;
+}
+
 /** Below this share of its power over a day an old coal plant counts as
  * idle (evening hint). With a base load, idle means: hardly more than the
  * base load (COAL_IDLE_SHARE of the part above it). */

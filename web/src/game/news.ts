@@ -9,6 +9,7 @@
 // next visit must not list changes this player never saw the old way of.
 import { L } from "../i18n";
 import * as Config from "../sim/config";
+import * as Rules from "../sim/rules";
 import { HIGHSCORE_KEY } from "./highscores";
 import { SAVE_KEY, SETTINGS_KEY, readText, writeText, type StorageLike } from "./storage";
 
@@ -41,7 +42,7 @@ export const NEWS: readonly NewsEntry[] = [
     date: L("17. Dezember 2026", "December 17, 2026"),
     headline: L("Ein härterer Start", "A harder start"),
     items: [
-      { title: L("Alte Kohlekraftwerke laufen weiter", "Old coal plants keep running"), text: L(`Sie haben Lieferverträge: Ihre ersten ${Math.round(Config.COAL_BASE_SHARE * 100)} % gehen noch vor Wind und Sonne ins Netz, bis du sie abschaltest. 100 % Ökostrom am ersten Tag geht nicht mehr.`, `They have supply contracts: their first ${Math.round(Config.COAL_BASE_SHARE * 100)} % go into the grid even before wind and sun, until you shut them down. 100 % green power on day one is no longer possible.`) },
+      { title: L("Alte Kohlekraftwerke laufen weiter", "Old coal plants keep running"), text: L(`Jedes alte Kohlekraftwerk liefert zuerst ${Rules.coalBaseText()} seiner Leistung, erst danach kommen Wind und Sonne zum Zug. Das endet erst, wenn du es abschaltest. 100 % Ökostrom am ersten Tag geht nicht mehr.`, `Every old coal plant supplies ${Rules.coalBaseText()} of its power first; only then do wind and sun get their turn. That only ends when you shut it down. 100 % green power on day one is no longer possible.`) },
       { title: L("Belohnungen kommen am Abend", "Rewards arrive in the evening"), text: L(`Ein Erfolg leuchtet sofort auf, seine Belohnung kommt am Abend: höchstens ${Config.REWARDS_PER_EVENING} pro Abend, die ältesten zuerst.`, `An achievement lights up at once, its reward arrives in the evening: at most ${Config.REWARDS_PER_EVENING} per evening, oldest first.`) },
       { title: L("Polen", "Poland"), text: L("Mehr CO₂-Budget für die fünf alten Kohlekraftwerke.", "More CO₂ budget for the five old coal plants.") },
     ],
