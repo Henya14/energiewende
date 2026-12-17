@@ -197,3 +197,16 @@ describe("privacy page", () => {
     expect(JSON.stringify(PRIVACY_SECTIONS)).toContain("12 Monaten");
   });
 });
+
+describe("device", () => {
+  it("a Mac is a computer even when it reports touch-like input; phones and iPads are phones", async () => {
+    const { deviceOf } = await import("../src/game/telemetry");
+    const mac = "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0 Safari/537.36";
+    expect(deviceOf({ userAgent: mac, maxTouchPoints: 0 })).toBe("desktop");
+    expect(deviceOf({ userAgent: mac, maxTouchPoints: 0, userAgentData: { mobile: false } })).toBe("desktop");
+    expect(deviceOf({ userAgent: mac, maxTouchPoints: 5 })).toBe("phone"); // iPad in desktop mode
+    expect(deviceOf({ userAgent: "Mozilla/5.0 (iPhone; CPU iPhone OS 18_0 like Mac OS X) Mobile/15E148" })).toBe("phone");
+    expect(deviceOf({ userAgent: "Mozilla/5.0 (Linux; Android 14; Pixel 8) Mobile Safari/537.36" })).toBe("phone");
+    expect(deviceOf({ userAgent: "Mozilla/5.0 (Windows NT 10.0; Win64; x64) Chrome/131.0", userAgentData: { mobile: false } })).toBe("desktop");
+  });
+});

@@ -38,7 +38,7 @@ import { activeOn, incidentNote } from "../sim/incidents";
 import * as Blackout from "../sim/blackout";
 import { COUNTRY_EN, L, placeName } from "../i18n";
 import { kindName, shownNodeName } from "./stats";
-import { Telemetry } from "./telemetry";
+import { Telemetry, deviceOf } from "./telemetry";
 import { lang } from "../i18n";
 
 /** Real seconds between autosaves while a game is open (menu.gd). Play-test 2:
@@ -154,8 +154,8 @@ function defaultDeps(): GameDeps {
     typeof globalThis.fetch === "function" ? globalThis.fetch.bind(globalThis) : () => Promise.reject(new Error("no fetch"));
   const nav = (globalThis as { navigator?: Navigator }).navigator;
   const beacon = nav !== undefined && typeof nav.sendBeacon === "function" ? (url: string, body: Blob) => nav.sendBeacon(url, body) : null;
-  const coarse = typeof globalThis.matchMedia === "function" && globalThis.matchMedia("(pointer: coarse)").matches;
-  return { storage, channel, fetch: f, feedbackUrl: Config.FEEDBACK_URL, random: Math.random, now: () => Date.now(), beacon, device: coarse ? "phone" : "desktop" };
+  const device = nav !== undefined ? deviceOf(nav as Navigator & { userAgentData?: { mobile?: boolean } }) : "desktop";
+  return { storage, channel, fetch: f, feedbackUrl: Config.FEEDBACK_URL, random: Math.random, now: () => Date.now(), beacon, device };
 }
 
 export class Game implements GameApi {

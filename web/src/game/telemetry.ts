@@ -122,6 +122,21 @@ export const PRIVACY_SECTIONS: readonly { heading: string; text: string }[] = [
 export const PRIVACY_NUMBER = L("Deine Nummer", "Your number");
 export const PRIVACY_NO_NUMBER = L("keine (Statistik aus oder noch nichts gesendet)", "none (statistics off or nothing sent yet)");
 
+// --- Device -------------------------------------------------------------------------
+
+/** Phone/tablet or computer, from what the browser says about itself.
+ * Henrik, 2026-12-17: his Mac was counted as "phone": the old test
+ * ("pointer: coarse") follows emulation, extensions and drawing tablets. The
+ * browser's mobile flag (or the user agent where it has none) does not; an
+ * iPad says "Macintosh" but has a touch screen. */
+export function deviceOf(nav: { userAgent: string; maxTouchPoints?: number; userAgentData?: { mobile?: boolean } }): "phone" | "desktop" {
+  if (nav.userAgentData?.mobile === true) return "phone";
+  const ua = nav.userAgent;
+  if (/Mobi|Android|iPhone|iPad|iPod/.test(ua)) return "phone";
+  if (/Macintosh/.test(ua) && (nav.maxTouchPoints ?? 0) > 1) return "phone"; // iPadOS
+  return "desktop";
+}
+
 // --- The sender -----------------------------------------------------------------
 
 export class Telemetry {
