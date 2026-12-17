@@ -259,9 +259,16 @@ describe("r1 · Zwischenfälle am Tag", () => {
   it("a demolished target ends the incident quietly", () => {
     const s = sim();
     runUntil(s, (x) => x.hourTotal >= 10);
+    // Each start line is an old coal plant's only way to a city and cannot be
+    // demolished (play-test 6); a second line Lausitz - Berlin frees both.
+    const byName = (n: string) => [...s.nodes.values()].find((x) => x.name === n)!.id;
+    s.inventory.line_small = (s.inventory.line_small ?? 0) + 1;
+    expect(s.buildLine(byName("Lausitz"), byName("Berlin"), Config.LineSize.SMALL).ok).toBe(true);
     const inc = inject(s, "storm", 1.0, 2.0);
     tick(s);
+    if (s.cutsOffCoal(inc.target, -1) !== "") inc.target = [...s.lines.values()].find((l) => !l.auto && s.cutsOffCoal(l.id, -1) === "")!.id;
     s.removeLine(inc.target);
+    expect(s.lines.has(inc.target)).toBe(false);
     const log = runUntil(s, (x) => x.hourTotal >= inc.endAt + 1);
     expect(inc.phase).toBe("done");
     expect(log.filter((e) => /Sturm/.test(e.text))).toEqual([]);

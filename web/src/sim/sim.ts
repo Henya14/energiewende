@@ -1726,6 +1726,7 @@ export class Sim {
     if (!this.lines.has(id)) return;
     const line = this.lines.get(id)!;
     if (line.auto) return;
+    if (this.cutsOffCoal(id, -1) !== "") return; // the screen says why (Game._demolishAt)
     const before = this._wallet();
     this._dropLine(line);
     this._record("remove_line", L(`${Config.LINE_NAMES[line.size]} abreißen`, `Remove ${Config.LINE_NAMES_EN[line.size]}`), before, { line });
@@ -1939,6 +1940,43 @@ export class Sim {
     return this.nodes.has(id) && this.nodes.get(id)!.kind in Sim.BUILD_KEYS;
   }
 
+  /** "" or why removing line `lineId` / node `nodeId` is refused: it would cut
+   * an old coal plant off from every city and industry (new rules). Henrik,
+   * play-test 6: tearing down its lines, also as a chain over an
+   * Umspannwerk, gave their tokens back and ended its base load without the
+   * one-per-day shutdown. A plant that already reaches no one stays free. */
+  cutsOffCoal(lineId: number, nodeId: number): string {
+    if (this.classicRules) return "";
+    for (const coal of this.nodes.values()) {
+      if (coal.kind !== K.COAL || coal.built || coal.id === nodeId) continue;
+      if (!this._reachesConsumer(coal.id, -1, -1) || this._reachesConsumer(coal.id, lineId, nodeId)) continue;
+      return L(
+        `${coal.name} hängt daran: Ohne diese Verbindung erreicht es keine Stadt mehr. Abschalten statt abreißen.`,
+        `${placeName(coal.name)} hangs on it: without this connection it reaches no city. Shut it down instead of demolishing.`,
+      );
+    }
+    return "";
+  }
+
+  /** Whether power from `from` can reach a city or industry over the lines,
+   * leaving out one line and one node (-1: none). */
+  _reachesConsumer(from: number, skipLine: number, skipNode: number): boolean {
+    const seen = new Set<number>([from]);
+    const todo = [from];
+    while (todo.length > 0) {
+      const at = todo.pop()!;
+      for (const line of this.lines.values()) {
+        if (line.id === skipLine || (line.a !== at && line.b !== at)) continue;
+        const next = line.a === at ? line.b : line.a;
+        if (next === skipNode || seen.has(next)) continue;
+        if (this.nodes.get(next)?.isConsumer()) return true;
+        seen.add(next);
+        todo.push(next);
+      }
+    }
+    return false;
+  }
+
   _removeLinesOf(id: number): void {
     for (const line of [...this.lines.values()]) {
       if (line.a === id || line.b === id) this._dropLine(line);
@@ -2096,6 +2134,7 @@ export class Sim {
 
   removeNode(id: number): void {
     if (!this.canRemoveNode(id)) return;
+    if (this.cutsOffCoal(-1, id) !== "") return; // the screen says why (Game._demolishAt)
     const n = this.nodes.get(id)!;
     const before = this._wallet();
     const itsLines: PowerLine[] = [];

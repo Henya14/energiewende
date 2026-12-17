@@ -1201,6 +1201,8 @@ export class Game implements GameApi {
       const node = sim.nodes.get(n)!;
       if (node.kind === K.COAL && !node.built) {
         this._askShutdown(n);
+      } else if (sim.canRemoveNode(n) && sim.cutsOffCoal(-1, n) !== "") {
+        this.toast(sim.cutsOffCoal(-1, n), true);
       } else if (sim.canRemoveNode(n)) {
         sim.removeNode(n);
       } else if (node.kind === K.HOUSING && node.rooftopPv > 0.001) {
@@ -1213,6 +1215,7 @@ export class Game implements GameApi {
     const l = this.view.lineAt(pos);
     if (l !== -1) {
       if (sim.lines.get(l)!.auto) this.toast(L("Parkverbindung: verschwindet mit dem Park", "Park connection: goes away with the park"), true);
+      else if (sim.cutsOffCoal(l, -1) !== "") this.toast(sim.cutsOffCoal(l, -1), true);
       sim.removeLine(l);
     }
   }

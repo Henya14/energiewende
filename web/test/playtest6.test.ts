@@ -9,7 +9,7 @@ import { campaignState } from "../src/game/campaign";
 import { entryFor, recordHighscore } from "../src/game/highscores";
 import { mixName } from "../src/game/game";
 import type { Score } from "../src/game/score";
-import { add, BIG, K } from "./gd_helpers";
+import { add, BIG, emptySim, K } from "./gd_helpers";
 import { FakeStorage } from "./fakes";
 
 function started(country = "de"): Sim {
@@ -77,6 +77,69 @@ describe("shutting coal down costs something", () => {
     const hint = s.events.find((e) => e.text.includes("lief heute nur"))!;
     expect(hint.text).toContain("am meisten 6.8 GW");
     expect(hint.text).toContain("Reserve fehlt dann");
+  });
+});
+
+describe("an old coal plant cannot be cut off by demolishing (Henrik)", () => {
+  /** Old coal -> Umspannwerk -> town, plus a second town on its own. */
+  function chain() {
+    const s = emptySim();
+    s.classicRules = false;
+    s.inventory.line_small = 5;
+    s.inventory.hub = 1;
+    const coal = add(s, K.COAL, 100);
+    const hub = add(s, K.HUB, 300);
+    const town = add(s, K.INDUSTRY, 500, 2.0);
+    const other = add(s, K.INDUSTRY, 700, 1.0);
+    const c1 = s.buildLine(coal.id, hub.id, Config.LineSize.SMALL);
+    const c2 = s.buildLine(hub.id, town.id, Config.LineSize.SMALL);
+    expect(c1.ok && c2.ok).toBe(true);
+    const lineBetween = (a: number, b: number) => [...s.lines.values()].find((l) => (l.a === a && l.b === b) || (l.a === b && l.b === a))!;
+    return { s, coal, hub, town, other, first: lineBetween(coal.id, hub.id), second: lineBetween(hub.id, town.id) };
+  }
+
+  it("neither line of the chain goes, nor the Umspannwerk in it; nothing changes and the reason names the plant", () => {
+    const { s, coal, hub, first, second } = chain();
+    const tokens = s.inventory.line_small;
+    const hubs = s.inventory.hub;
+    for (const l of [first, second]) {
+      expect(s.cutsOffCoal(l.id, -1)).toContain(coal.name);
+      s.removeLine(l.id);
+      expect(s.lines.has(l.id)).toBe(true);
+    }
+    expect(s.cutsOffCoal(-1, hub.id)).toContain("Abschalten statt abreißen");
+    s.removeNode(hub.id);
+    expect(s.nodes.has(hub.id)).toBe(true);
+    expect(s.inventory.line_small).toBe(tokens);
+    expect(s.inventory.hub).toBe(hubs); // no token came back
+  });
+
+  it("with a second way to a city, one line can go; a self-built plant and the classic rules are free", () => {
+    const { s, coal, other, first } = chain();
+    expect(s.buildLine(coal.id, other.id, Config.LineSize.SMALL).ok).toBe(true);
+    s.removeLine(first.id);
+    expect(s.lines.has(first.id)).toBe(false);
+    const own = chain();
+    own.coal.built = true;
+    expect(own.s.cutsOffCoal(own.first.id, -1)).toBe("");
+    const classic = chain();
+    classic.s.classicRules = true;
+    expect(classic.s.cutsOffCoal(classic.first.id, -1)).toBe("");
+  });
+
+  it("on the real map, the line from Lausitz to Berlin cannot be torn down, the game says why", () => {
+    const s = started();
+    const lausitz = [...s.nodes.values()].find((n) => n.name === "Lausitz")!;
+    const its = [...s.lines.values()].filter((l) => l.a === lausitz.id || l.b === lausitz.id);
+    expect(its.length).toBeGreaterThan(0);
+    const blocked = its.filter((l) => s.cutsOffCoal(l.id, -1) !== "");
+    if (its.length === 1) expect(blocked).toHaveLength(1);
+    for (const l of blocked) {
+      s.removeLine(l.id);
+      expect(s.lines.has(l.id)).toBe(true);
+    }
+    // Shutting it down is still the way out.
+    expect(s.shutdownCoal(lausitz.id)).toBe(true);
   });
 });
 
