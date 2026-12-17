@@ -2532,25 +2532,44 @@ h4 {
   flex: 1;
 }
 
-/* Play statistics: the one-time question on the start screen. */
+/* Play statistics: the one-time question, a slim bar at the bottom of the
+   start screen (cookie-banner style), so the menu keeps its place. */
 .stats-ask {
-  width: 100%;
-  margin-bottom: 10px;
-  text-align: left;
+  position: fixed;
+  left: 50%;
+  bottom: calc(12px + env(safe-area-inset-bottom));
+  transform: translateX(-50%);
+  z-index: 60;
+  width: min(760px, calc(100vw - 24px));
+  box-sizing: border-box;
+  display: flex;
+  align-items: center;
+  gap: 14px;
   color: var(--ink);
   background: var(--card-in);
   border: 2px solid var(--amber);
   border-radius: 12px;
   padding: 10px 14px;
+  box-shadow: 0 4px 18px rgba(0, 0, 0, 0.18);
 }
 .stats-ask p {
-  margin: 4px 0 8px;
-  font-size: 0.9em;
+  margin: 0;
+  flex: 1;
+  font-size: 0.88em;
   line-height: 1.35;
 }
 .stats-ask-row {
   display: flex;
+  align-items: center;
   gap: 8px;
+  flex-shrink: 0;
+}
+.portrait .stats-ask {
+  flex-direction: column;
+  align-items: stretch;
+}
+.portrait .stats-ask-row {
+  flex-wrap: wrap;
 }
 .privacy-number {
   font-family: ui-monospace, Menlo, monospace;

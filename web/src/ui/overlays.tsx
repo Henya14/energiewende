@@ -119,9 +119,10 @@ function StatsButton({ game }: { game: GameApi }) {
 function StatsAsk({ game }: { game: GameApi }) {
   if (game.statsConsent?.() !== "ask" || game.setStatsConsent === undefined) return null;
   return (
-    <div class="stats-ask" role="group" aria-label={Stats.ASK_TITLE}>
-      <strong>{Stats.ASK_TITLE}</strong>
-      <p>{Stats.ASK_TEXT}</p>
+    <div class="stats-ask" role="region" aria-label={Stats.ASK_TITLE}>
+      <p>
+        <strong>{Stats.ASK_TITLE}.</strong> {Stats.ASK_TEXT}
+      </p>
       <div class="stats-ask-row">
         <button class="btn" onClick={() => game.setStatsConsent!(true)}>{Stats.ASK_YES}</button>
         <button class="btn" onClick={() => game.setStatsConsent!(false)}>{Stats.ASK_NO}</button>
@@ -158,7 +159,6 @@ function StartSheet({ game, o, phone }: { game: GameApi; o: Extract<Overlay, { k
           "lines have limited capacity, coal eats into the CO₂ budget. Every country has its own rule.\n\n" +
           "Pick a country:",
       )}>
-      <StatsAsk game={game} />
       {o.canContinue && <Pick title={L("Weiterspielen", "Continue")} text={o.saveText} onClick={() => game.continueGame()} minHeight={62} />}
       <DailyBlock game={game} />
       <div class="country-grid">
@@ -796,7 +796,23 @@ function FeedbackSheet({ game }: { game: GameApi }) {
   );
 }
 
+/** Screens where the statistics question shows until it is answered: every
+ * menu screen, so returning players meet it too (after an update "Was ist
+ * neu?" comes first). Never over the running map or the evening cards. */
+const ASK_ON: ReadonlySet<Overlay["kind"]> = new Set(["start", "menu", "news", "end", "achievements", "highscores", "credits"]);
+
 export function Overlays({ game, phone = false, fullscreen = false }: { game: GameApi; phone?: boolean; fullscreen?: boolean }) {
+  const sheet = OverlaySheet({ game, phone, fullscreen });
+  if (sheet === null || !ASK_ON.has(game.overlay.kind)) return sheet;
+  return (
+    <Fragment>
+      {sheet}
+      <StatsAsk game={game} />
+    </Fragment>
+  );
+}
+
+function OverlaySheet({ game, phone, fullscreen }: { game: GameApi; phone: boolean; fullscreen: boolean }) {
   const o = game.overlay;
   switch (o.kind) {
     case "none":
