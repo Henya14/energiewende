@@ -73,10 +73,17 @@ describe("storm on a line (r1) in the line's info card", () => {
     s.co2Budget = 1e9;
     while (s.hourTotal < 10) tick(s);
     s.incidentDay = s.day();
+    // A storm never cuts a town's only line (Henrik, luck): at the start every
+    // line is one, so two towns get a line between them first.
+    const towns = [...s.nodes.values()].filter((n) => n.isConsumer()).sort((a, b) => b.baseDemand - a.baseDemand);
+    const inv = s.inventory as Record<string, number>;
+    inv.line_big = (inv.line_big ?? 0) + 1;
+    expect(s.buildLine(towns[0].id, towns[1].id, Config.LineSize.BIG).ok).toBe(true);
     const h = s.hourTotal;
     const inc: Incident = { kind: "storm", phase: "plan", announceAt: h + 0.01, startAt: h + 1.0, endAt: h + 3.0, target: -1, factor: 1.0, roll: 0 };
     s.incidents.push(inc);
-    while (inc.phase !== "on") tick(s);
+    for (let i = 0; i < 200 && inc.phase !== "on" && inc.phase !== "done"; i++) tick(s);
+    expect(inc.phase).toBe("on");
     const line = s.lines.get(inc.target)!;
     expect(line.capacity).toBe(0);
     const info = (g as unknown as { _lineInfo(l: PowerLine): Info })._lineInfo(line);

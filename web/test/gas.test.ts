@@ -48,10 +48,13 @@ describe("gas plant", () => {
     expect(small.s.nowGasReserve).toBeCloseTo(Config.RATED[K.GAS] - 1.0, 6);
   });
 
-  it("is built from a token, demolished back into it, and every country starts with one", () => {
+  it("is built from a token and demolished back into it; the start brings none (Config.START_GAS)", () => {
     const s = new Sim();
     s.start(Config.Mode.TOKENS, 2);
-    expect(s.inventory.gas).toBe(1);
+    // Balance 2026-12-17: no gas plant at the start; it comes from the cards.
+    expect(Config.START_GAS).toBe(0);
+    expect(s.inventory.gas ?? 0).toBe(0);
+    s.inventory.gas = 1;
     const spot = [...s.nodes.values()].find((n) => n.name === "Berlin")!.pos.add(new Vec2(0, 60));
     const r = s.place(K.GAS, spot);
     expect(r.ok, r.reason).toBe(true);

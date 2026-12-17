@@ -27,7 +27,12 @@ describe("Dunkelflaute", () => {
     const calm = game(true); // same seed, no Dunkelflaute: the plain weather
     for (const h of [FROM - 1, FROM, FROM + 20, FROM + Config.LULL_HOURS - 0.5, FROM + Config.LULL_HOURS]) {
       const inside = h >= FROM && h < FROM + Config.LULL_HOURS;
-      expect(s.windAt(h)).toBeCloseTo(calm.windAt(h) * (inside ? Config.LULL_WIND : 1), 12);
+      // Inside, the wind is even (luck fix 2026-12-17): LULL_WIND_EVEN, moved
+      // only a little (LULL_WIND_WOBBLE) by the seed's weather.
+      const w = calm.windAt(h);
+      const wobble = ((w - Config.WIND_MIN) / (Config.WIND_MAX - Config.WIND_MIN)) * 2 - 1;
+      expect(s.windAt(h)).toBeCloseTo(inside ? Config.LULL_WIND_EVEN + wobble * Config.LULL_WIND_WOBBLE : w, 12);
+      if (inside) expect(Math.abs(s.windAt(h) - Config.LULL_WIND_EVEN)).toBeLessThanOrEqual(Config.LULL_WIND_WOBBLE + 1e-9);
     }
     s.hourTotal = FROM + 6; // 12:00 on day 5
     calm.hourTotal = FROM + 6;

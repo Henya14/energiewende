@@ -205,7 +205,10 @@ describe("Polen: Kohleausstieg", () => {
     const s = game("pl");
     // The rule takes 30 % off Poland's own budget (r9: the country balance sets that base).
     const base = countryById("pl")?.balance?.co2Budget ?? Config.CO2_BUDGET_GWH;
-    expect(s.co2Budget).toBeCloseTo(base * Rules.COAL_EXIT_BUDGET, 6);
+    // Balance 2026-12-17: the new rules tighten it once more (co2NewRules).
+    const tighter = countryById("pl")?.balance?.co2NewRules ?? 1;
+    expect(tighter).toBeLessThan(1);
+    expect(s.co2Budget).toBeCloseTo(base * Rules.COAL_EXIT_BUDGET * tighter, 6);
     expect(s.co2Budget).toBeLessThan(base);
     const coal = [...s.nodes.values()].find((n) => n.kind === K.COAL && !n.built)!;
     const before = { ...s.inventory };

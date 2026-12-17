@@ -1,10 +1,11 @@
 // Roadmap r1: Zwischenfälle am Tag (src/sim/incidents.ts). From day 2 a storm
 // cuts a line, a plant fails or a city needs more power, announced 1-2 hours
-// ahead on the map and by a toast.
+// ahead on the map and by a toast (since 2026-12-17 Config.INCIDENT_EXTRA_LEAD
+// hours more, and none in the dark lull: incidents.ts fairPlan).
 import { afterAll, describe, expect, it } from "vitest";
 import * as Config from "../src/sim/config";
 import * as Geo from "../src/sim/geo";
-import { type Incident, incidentText, incidentNote, planDay } from "../src/sim/incidents";
+import { type Incident, fairPlan, incidentText, incidentNote, planDay } from "../src/sim/incidents";
 import { fromJson, toJson } from "../src/sim/save";
 import { Sim } from "../src/sim/sim";
 import { K } from "./gd_helpers";
@@ -47,8 +48,18 @@ function runUntil(s: Sim, done: (s: Sim) => boolean, log: Logged[] = [], maxHour
 
 const INCIDENT_TOAST = /Sturmwarnung|Sturm:|Sturm vorbei|Störung:|Ausfall:|läuft wieder|Fußballspiel|Hitzetag|Bedarfsspitze|wieder normal/;
 
+/** A big line between the two biggest towns. A storm never cuts a town's only
+ * line (luck fix 2026-12-17), and at the start every line is one. */
+function meshTwoTowns(s: Sim): void {
+  const towns = [...s.nodes.values()].filter((n) => n.isConsumer()).sort((a, b) => b.baseDemand - a.baseDemand);
+  const inv = s.inventory as Record<string, number>;
+  inv.line_big = (inv.line_big ?? 0) + 1;
+  expect(s.buildLine(towns[0].id, towns[1].id, Config.LineSize.BIG).ok).toBe(true);
+}
+
 /** A hand-made incident on the running day (planning of the day is done). */
 function inject(s: Sim, kind: Incident["kind"], startIn = 1.0, hours = 2.0, factor = 1.4): Incident {
+  if (kind === "storm") meshTwoTowns(s);
   s.incidentDay = s.day();
   const h = s.hourTotal;
   const inc: Incident = { kind, phase: "plan", announceAt: h + 0.01, startAt: h + startIn, endAt: h + startIn + hours, target: -1, factor, roll: 0 };
@@ -107,15 +118,16 @@ describe("r1 · Zwischenfälle am Tag", () => {
     const log = runUntil(s, (x) => x.day() >= 6);
     const seen = new Set<string>();
     for (const day of [2, 3, 4, 5]) {
-      for (const inc of planDay(s.rng.getSeed(), day)) {
+      // The game plays the fair plan: nothing in the dark lull, warned earlier.
+      for (const inc of fairPlan(s, planDay(s.rng.getSeed(), day))) {
         const warn = log.find((e) => e.hour >= inc.announceAt && e.hour < inc.announceAt + Config.TICK_HOURS + 1e-9 && /Sturmwarnung|Störung:|Fußballspiel|Hitzetag/.test(e.text));
         if (warn === undefined) continue; // no target fitted (e.g. no line yet)
         const start = log.find((e) => e.hour >= inc.startAt && e.hour < inc.startAt + Config.TICK_HOURS + 1e-9 && /Sturm:|Ausfall:|Bedarfsspitze/.test(e.text));
         const end = log.find((e) => e.hour >= inc.endAt && e.hour < inc.endAt + Config.TICK_HOURS + 1e-9 && /Sturm vorbei|läuft wieder|wieder normal/.test(e.text));
         expect(start, `start of ${inc.kind} on day ${day}`).toBeDefined();
         expect(end, `end of ${inc.kind} on day ${day}`).toBeDefined();
-        expect(start!.hour - warn.hour).toBeGreaterThanOrEqual(1 - 1e-9);
-        expect(start!.hour - warn.hour).toBeLessThanOrEqual(2 + 1e-9);
+        expect(start!.hour - warn.hour).toBeGreaterThanOrEqual(1 + Config.INCIDENT_EXTRA_LEAD - 1e-9);
+        expect(start!.hour - warn.hour).toBeLessThanOrEqual(2 + Config.INCIDENT_EXTRA_LEAD + 1e-9);
         seen.add(inc.kind);
       }
     }

@@ -414,6 +414,10 @@ export class Sim {
       // One revision day per AKW, never two on the same day, never day 1.
       let d = this.rng.randiRange(2, Config.DAYS_TO_WIN);
       for (let i = 0; i < 10 && offDays.includes(d); i++) d = this.rng.randiRange(2, Config.DAYS_TO_WIN);
+      // Henrik, 2026-12-17 (luck): never on the Dunkelflaute day. It moves to
+      // the next free day without a new draw, so the rest of the game (towns,
+      // cards, weather) stays the same. Only France has AKWs.
+      if (d === Config.LULL_DAY) d = Sim._freeOffDay(d, offDays);
       n.offDay = d;
       offDays.push(d);
     }
@@ -421,7 +425,14 @@ export class Sim {
     if (text !== "") this.events.push({ text, pos: null });
     if (!this.classicRules) {
       // One gas plant to start with (play-test 4); more from the evening card.
-      if (this.mode === Mode.TOKENS) this.inventory.gas = get(this.inventory, "gas") + 1;
+      if (this.mode === Mode.TOKENS) this.inventory.gas = get(this.inventory, "gas") + Config.START_GAS;
+      // Henrik, 2026-12-17: keeping all coal through the week must cost
+      // something; a tighter CO₂ budget per country (types.ts co2NewRules).
+      this.co2Budget *= c?.balance?.co2NewRules ?? 1.0;
+      // The difficulty for a smart player, per country (types.ts newRulesInventory).
+      for (const [key, more] of Object.entries(c?.balance?.newRulesInventory ?? {})) {
+        if (this.mode === Mode.TOKENS) this.inventory[key] = Math.max(0, get(this.inventory, key) + (more ?? 0));
+      }
       // Roadmap r3: one Elektrolyseur to start with, in every country.
       if (this.mode === Mode.TOKENS) this.inventory.electrolyser = get(this.inventory, "electrolyser") + Config.H2_START;
       // Play-test 4: the middle line. Two to start with, in place of two small
@@ -585,6 +596,14 @@ export class Sim {
     return this.lullFrom >= 0.0 && h >= this.lullFrom && h < this.lullFrom + Config.LULL_HOURS;
   }
 
+  /** Henrik, 2026-12-17 ("harder, until the smart bot wins 6 of 8"): the
+   * Dunkelflaute is cold, homes need more power while it lasts. New rules
+   * only; Config.LULL_COLD, per country balance.lullCold. */
+  lullCold(): number {
+    if (this.classicRules || !this.inLull(this.hourTotal)) return 1.0;
+    return countryById(this.country)?.balance?.lullCold ?? Config.LULL_COLD;
+  }
+
   /** Index of the small wind dip at hour h, or -1. */
   dipAt(h: number): number {
     return this.dipsFrom.findIndex((from, i) => h >= from && h < from + Config.WIND_DIPS[i].hours);
@@ -614,7 +633,12 @@ export class Sim {
   windAt(h: number): number {
     const v = this.noise.getNoise1d(h);
     const w = clampf(0.5 + v * Config.WIND_SWING, Config.WIND_MIN, Config.WIND_MAX);
-    if (this.inLull(h)) return w * Config.LULL_WIND;
+    if (this.inLull(h)) {
+      if (this.classicRules) return w * Config.LULL_WIND;
+      // Even lull (Config.LULL_WIND_EVEN): the same hardship in every game.
+      const wobble = ((w - Config.WIND_MIN) / (Config.WIND_MAX - Config.WIND_MIN)) * 2.0 - 1.0;
+      return Config.LULL_WIND_EVEN + wobble * Config.LULL_WIND_WOBBLE;
+    }
     return this.dipAt(h) >= 0 ? w * Config.WIND_DIP : w;
   }
 
@@ -691,7 +715,7 @@ export class Sim {
           n.demand = n.baseDemand * g;
           break;
         case K.HOUSING: {
-          const net = n.baseDemand * g * Sim.housingCurve(h) * Rules.demandFactor(this, K.HOUSING, h) - n.rooftopPv * s * this.solarMult;
+          const net = n.baseDemand * g * Sim.housingCurve(h) * Rules.demandFactor(this, K.HOUSING, h) * this.lullCold() - n.rooftopPv * s * this.solarMult;
           n.demand = maxf(0.0, net);
           n.available = maxf(0.0, -net);
           break;
@@ -1011,7 +1035,25 @@ export class Sim {
       pos: n.pos,
     });
     const progress = clampf((this.hourTotal - Config.START_HOUR) / (24.0 * Config.DAYS_TO_WIN), 0.0, 1.0);
-    this.nextSpawnAt = this.hourTotal + Sim.spawnInterval(progress);
+    this.nextSpawnAt = this._spawnTimeAfterLull(this.hourTotal + Sim.spawnInterval(progress));
+  }
+
+  /** The next day after `d` (wrapping to day 2) that is neither the lull day
+   * nor taken; `d` itself if none is free. */
+  private static _freeOffDay(d: number, taken: readonly number[]): number {
+    for (let k = 1; k < Config.DAYS_TO_WIN; k++) {
+      const c = 2 + ((d - 2 + k) % (Config.DAYS_TO_WIN - 1));
+      if (c !== Config.LULL_DAY && !taken.includes(c)) return c;
+    }
+    return d;
+  }
+
+  /** Henrik, 2026-12-17 (luck): no new area appears during the Dunkelflaute
+   * (which one came there, near or far, was chance); one due then comes at its
+   * end. Applied when the time is set, so the "Bald" warning stays right. */
+  private _spawnTimeAfterLull(t: number): number {
+    if (this.classicRules || !this.inLull(t)) return t;
+    return this.lullFrom + Config.LULL_HOURS;
   }
 
   /** Where a new area appears: its real spot, or the nearest free spot within
@@ -2065,7 +2107,11 @@ export class Sim {
         out.push(o.id);
       }
     }
-    return this.classicRules || kind === K.HUB || consumer || plant ? out : this._skipDetours(p, out);
+    // Agents' balance check, 2026-12-17: in Denmark a free link crossed the
+    // sea (a 6 GW middle line over 17 px of water, where only HVDC may go).
+    // A free link over too much water is no partner (Rules.lineNeedsBig).
+    const dry = this.classicRules ? out : out.filter((id) => !Rules.lineNeedsBig(this, [p, this.nodes.get(id)!.pos], LineSize.MEDIUM));
+    return this.classicRules || kind === K.HUB || consumer || plant ? dry : this._skipDetours(p, dry);
   }
 
   /** Play-test 4: "neighbouring solar or wind parks get connected on top of each

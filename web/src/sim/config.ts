@@ -156,7 +156,15 @@ export const LULL_HOURS = 24.0;
 /** Play-test 4 ("the Dunkelflaute is too hard"): 25 % weaker. Wind drops by
  * 60 % instead of 80 %, sun by 50 % instead of 65 %. */
 export const LULL_WIND = 0.4;
-export const LULL_SUN = 0.5;
+export const LULL_SUN = 0.4;
+/** Henrik, 2026-12-17 ("I don't want it to be luck"): under the new rules the
+ * lull's wind no longer follows the seed's weather (that made it 3× weaker or
+ * stronger by chance, the biggest single luck source the agents found). It
+ * sits at LULL_WIND_EVEN with only a small wobble of ±LULL_WIND_WOBBLE. */
+export const LULL_WIND_EVEN = 0.12;
+export const LULL_WIND_WOBBLE = 0.035;
+/** Homes need this much more power during the (cold) Dunkelflaute. */
+export const LULL_COLD = 1.1;
 /** Play-test 4: instead, smaller wind dips spread over the week (in the wind
  * forecast like all weather, told at the start). Start day and hour, hours. */
 export const WIND_DIPS: readonly { day: number; from: number; hours: number }[] = [
@@ -240,6 +248,8 @@ export const START_INVENTORY_TOKENS: Readonly<Inventory> = {
 /** Middle lines every new game starts with, in place of as many small ones
  * (new rules, play-test 4). */
 export const MEDIUM_START = 2;
+/** Gas plants in stock at the start (new rules; play-test 4 gave one). */
+export const START_GAS = 0;
 
 /** Reward when the player shuts a coal plant down. */
 /** Roadmap 6: an old coal plant that ran below this share of its full power
@@ -283,7 +293,7 @@ export const UNDO_MAX = 20;
 export const NEW_AREA_GIFT: Readonly<Inventory> = { line_small: 1 };
 /** Play-test 4 ("too many free lines"): new rules give the gift to every
  * NEW_AREA_GIFT_EVERY-th new area only (the 1st, 3rd, ...). */
-export const NEW_AREA_GIFT_EVERY = 2;
+export const NEW_AREA_GIFT_EVERY = 3;
 /** Play-test 4: a new area is not counted short for this many game hours. */
 export const NEW_PLACE_GRACE_HOURS = 1.0;
 /** A new area keeps this far from lines (px) and moves at most SPAWN_SHIFT_MAX
@@ -530,6 +540,9 @@ export const INCIDENT_SLOTS: readonly (readonly [number, number])[] = [
 ];
 /** Hours of warning before an incident starts: [from, to]. */
 export const INCIDENT_LEAD_HOURS: readonly [number, number] = [1, 2];
+/** Henrik, 2026-12-17 (luck): extra warning hours on top, so there is time
+ * to react; and no incident overlaps the Dunkelflaute (incidents.ts). */
+export const INCIDENT_EXTRA_LEAD = 2;
 /** How long each kind lasts (hours): [from, to]. */
 export const STORM_HOURS: readonly [number, number] = [2, 4];
 export const OUTAGE_HOURS: readonly [number, number] = [3, 5];

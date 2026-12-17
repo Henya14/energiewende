@@ -79,5 +79,12 @@ export interface Country {
     sharedDayPoints?: number;
     /** Added to Config.START_INVENTORY_TOKENS (e.g. more HGÜ for islands). */
     startInventory?: Partial<Record<string, number>>;
+    /** Henrik, 2026-12-17: the smart bot should win about 6 of 8. Added on
+     * top under the new rules only, so the classic golden traces stay. */
+    newRulesInventory?: Partial<Record<string, number>>;
+    /** Homes' demand factor in the Dunkelflaute (new rules); default Config.LULL_COLD. */
+    lullCold?: number;
+    /** Factor on the CO₂ budget under the new rules (default 1). */
+    co2NewRules?: number;
   };
 }

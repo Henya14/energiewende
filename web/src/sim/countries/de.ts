@@ -108,7 +108,7 @@ export const DE: Country = {
   regions: { northFromLat: 52.0, southBelowLat: 50.0 },
   climate: { northLat: 54.9, southLat: 47.4, windSouth: 0.45, windNorth: 1.0, sunSouth: 1.05, sunNorth: 0.7 },
   // Four border points share what the two old ones brought (Henrik: same difficulty).
-  balance: { sharedDayPoints: 2 },
+  balance: { co2NewRules: 0.5, lullCold: 1.6, newRulesInventory: { battery: -1, line_small: -1 }, sharedDayPoints: 2 },
 };
 
 // English names for the German zone, region and place names on the map.

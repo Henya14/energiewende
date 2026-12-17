@@ -83,7 +83,7 @@ describe("the big release of 2026-12-16", () => {
     st.setItem(HIGHSCORE_KEY, "[]");
     st.setItem(NEWS_KEY, "2026-12-15");
     // The big release of 2026-12-17 comes on top of it; the covered ones never show.
-    expect(unseenNews(st).map((e) => e.id)).toEqual(["2026-12-17e", "2026-12-16c"]);
+    expect(unseenNews(st).map((e) => e.id)).toEqual(["2026-12-17f", "2026-12-17e", "2026-12-16c"]);
     // Every item of the covered entries is in the big one (the drag hint only once).
     const big = NEWS.find((e) => e.id === "2026-12-16c")!;
     expect(big.headline).toBeTruthy();
@@ -101,7 +101,7 @@ describe("the big release of 2026-12-16", () => {
     const st = new FakeStorage();
     st.setItem(HIGHSCORE_KEY, "[]");
     st.setItem(NEWS_KEY, "2026-12-16b");
-    expect(unseenNews(st).map((e) => e.id)).toEqual(["2026-12-17e", "2026-12-16c"]);
+    expect(unseenNews(st).map((e) => e.id)).toEqual(["2026-12-17f", "2026-12-17e", "2026-12-16c"]);
   });
 
   it("every line exists in English too", async () => {
@@ -133,7 +133,7 @@ describe("the big release of 2026-12-17", () => {
       const st = new FakeStorage();
       st.setItem(HIGHSCORE_KEY, "[]");
       st.setItem(NEWS_KEY, seen);
-      expect(unseenNews(st).map((e) => e.id), seen).toEqual(["2026-12-17e"]);
+      expect(unseenNews(st).map((e) => e.id), seen).toEqual(["2026-12-17f", "2026-12-17e"]);
     }
   });
 
@@ -165,6 +165,36 @@ describe("the big release of 2026-12-17", () => {
         expect(it.text).not.toMatch(/[äöüß]| und | der | die | das /);
         expect(["A harder start", "Building", "Weather", "Countries and maps", "Easier to see"]).toContain(it.group);
       });
+    } finally {
+      i18n.setLangForTest("de");
+      vi.resetModules();
+    }
+  });
+});
+
+describe("the balance release of 2026-12-17 (less luck, more skill)", () => {
+  it("comes after the big release and names what changed for the player", () => {
+    const st = new FakeStorage();
+    st.setItem(HIGHSCORE_KEY, "[]");
+    st.setItem(NEWS_KEY, "2026-12-17e");
+    expect(unseenNews(st).map((e) => e.id)).toEqual(["2026-12-17f"]);
+    const text = JSON.stringify(NEWS.find((e) => e.id === "2026-12-17f"));
+    for (const fact of ["Dunkelflaute", "2 Stunden früher", "einzige Trasse", "★★★ ab 92", "★★★ ab 75", "jedes dritte", "HGÜ"]) expect(text, fact).toContain(fact);
+  });
+
+  it("every line exists in English too", async () => {
+    const { vi } = await import("vitest");
+    const de = NEWS.find((e) => e.id === "2026-12-17f")!;
+    vi.resetModules();
+    const i18n = await import("../src/i18n");
+    i18n.setLangForTest("en");
+    try {
+      const en = (await import("../src/game/news")).NEWS.find((e) => e.id === "2026-12-17f")!;
+      expect(en.items).toHaveLength(de.items.length);
+      expect(en.headline).toBe("Less luck, more skill");
+      const text = JSON.stringify(en);
+      expect(text).not.toMatch(/[äöüß]| und | der | die | das /);
+      for (const fact of ["dark lull", "2 hours earlier", "only line", "★★★ from 92", "★★★ from 75", "every third", "HVDC"]) expect(text, fact).toContain(fact);
     } finally {
       i18n.setLangForTest("de");
       vi.resetModules();

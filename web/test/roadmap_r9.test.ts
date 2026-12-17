@@ -1,7 +1,8 @@
 // Roadmap r9, "Balance je Land, gemessen": the smart bot (test/bot_smart.ts)
-// plays every country with seeds 1-8. Alarm when a country's median score is
-// further than TOLERANCE points from the median of all countries, when the
-// bot wins a country less than half the time, or when doing nothing survives
+// plays every country with seeds 1-8. Alarm when its typical score does not
+// fit the country's stars, when it wins a country less than MIN_WIN_SHARE,
+// when the benchmark bot (test/bot_smart_v1.ts, the first smart bot) wins a
+// country less than BENCHMARK_MIN_WIN_SHARE, or when doing nothing survives
 // past day 3.
 //
 // After a merge, rerun the measurement and look at the table:
@@ -13,15 +14,23 @@ import { afterAll, describe, expect, it } from "vitest";
 import { COUNTRIES } from "../src/sim/countries";
 import * as Geo from "../src/sim/geo";
 import { balanceReport, median, parseSeeds, reportMarkdown } from "./balance_report";
+import { thresholdsFor } from "../src/game/campaign";
 import { playBot } from "./bot";
+import { playSmart as playBenchmark } from "./bot_smart_v1";
 
-/** The goal is ±10 (the report marks it); the alarm is a little looser, so
- * gameplay changes in other branches do not trip it at once. */
+/** The report marks countries further than this from the overall median. */
 const GOAL = 10;
-const TOLERANCE = 12;
 const IDLE_LOST_BY = 3;
-/** The smart bot wins every country at least this often. */
-const MIN_WIN_SHARE = 0.5;
+/** Henrik, 2026-12-17: "harder, for smart players, and not luck", tuned with
+ * the countries' lullCold, co2NewRules and newRulesInventory on seeds 1-32:
+ * the smart bot wins about 7 of 8 games in every country, the benchmark bot
+ * ("smart, but the game should not be impossible") about 3 of 8. */
+const MIN_WIN_SHARE = 0.625;
+const BENCHMARK_MIN_WIN_SHARE = 0.25;
+/** The smart bot's typical game earns at least one star and stays below three
+ * stars plus this; the stars (campaign.ts) carry each country's own score
+ * scale (France without coal scores about 20 points more, Denmark less). */
+const ABOVE_THREE_STARS = 5;
 
 afterAll(() => Geo.setCountry("de"));
 
@@ -46,17 +55,27 @@ describe("r9 · balance per country, measured", () => {
     }
   }, 60000);
 
-  it(`every country's median score is within ±${TOLERANCE} of the overall median`, () => {
+  it("the smart bot wins every country often, and its typical score fits the country's stars", () => {
     const env = import.meta.env as Record<string, string | undefined>;
     const rep = balanceReport(parseSeeds(env.BALANCE_SEEDS, [1, 2, 3, 4, 5, 6, 7, 8]));
     const table = reportMarkdown(rep, GOAL);
     console.log(table);
     if (env.BALANCE_REPORT) writeFileSync(env.BALANCE_REPORT, table);
     for (const r of rep.rows) {
-      expect(Math.abs(r.median - rep.overall), `${r.name}: median ${r.median}, all ${rep.overall}\n${table}`).toBeLessThanOrEqual(TOLERANCE);
-      // Henrik, 2026-12-17: a smart player wins every country at least as
-      // often as a coin flip; harder must mean more skill, not more luck.
+      const [one, , three] = thresholdsFor(r.id);
+      expect(r.median, `${r.name}: median ${r.median}, one star from ${one}\n${table}`).toBeGreaterThanOrEqual(one);
+      expect(r.median, `${r.name}: median ${r.median}, three stars from ${three}\n${table}`).toBeLessThanOrEqual(three + ABOVE_THREE_STARS);
       expect(r.wins, `${r.name}: ${r.wins} of ${r.games.length} won\n${table}`).toBeGreaterThanOrEqual(Math.ceil(r.games.length * MIN_WIN_SHARE));
     }
-  }, 400000); // the smart bot looks ahead a lot: about 110 s for 7 × 8 games
+  }, 400000); // about 100 s for 7 × 8 games
+
+  it("the benchmark bot (the first smart bot) still wins every country now and then", () => {
+    const env = import.meta.env as Record<string, string | undefined>;
+    const rep = balanceReport(parseSeeds(env.BALANCE_SEEDS, [1, 2, 3, 4, 5, 6, 7, 8]), undefined, playBenchmark);
+    const table = reportMarkdown(rep, GOAL);
+    console.log(table);
+    for (const r of rep.rows) {
+      expect(r.wins, `${r.name}: ${r.wins} of ${r.games.length} won\n${table}`).toBeGreaterThanOrEqual(Math.ceil(r.games.length * BENCHMARK_MIN_WIN_SHARE));
+    }
+  }, 400000);
 });

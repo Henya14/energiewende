@@ -79,6 +79,30 @@ export function planDay(seed: number, day: number): Incident[] {
   return out;
 }
 
+/** Henrik, 2026-12-17 ("I don't want it to be luck"): an incident in the
+ * Dunkelflaute decided games no skill could save, so none overlaps it; and
+ * each comes Config.INCIDENT_EXTRA_LEAD hours earlier, time enough to react.
+ * Applied after planDay, so its random draws (and every later day) stay. */
+export function fairPlan(sim: Sim, plan: Incident[]): Incident[] {
+  const from = sim.lullFrom;
+  const to = from + Config.LULL_HOURS;
+  return plan
+    .filter((i) => from < 0.0 || i.endAt <= from || i.startAt >= to)
+    .map((i) => ({ ...i, announceAt: i.announceAt - Config.INCIDENT_EXTRA_LEAD }));
+}
+
+/** A town's only line: cutting it would black the town out at once. */
+function onlyLineOfPlace(sim: Sim, l: PowerLine): boolean {
+  for (const end of [l.a, l.b]) {
+    const n = sim.nodes.get(end);
+    if (n === undefined || !n.isConsumer()) continue;
+    let count = 0;
+    for (const o of sim.lines.values()) if (o.a === end || o.b === end) count += 1;
+    if (count <= 1) return true;
+  }
+  return false;
+}
+
 const live = (i: Incident) => i.phase === "soon" || i.phase === "on";
 
 /** Nodes an announced or running incident already uses (a storm: both ends). */
@@ -105,7 +129,8 @@ function pickTop<T>(items: T[], value: (x: T) => number, id: (x: T) => number, r
 export function pickTarget(sim: Sim, inc: Incident): number {
   const busy = busyNodes(sim, inc);
   if (inc.kind === "storm") {
-    const lines = [...sim.lines.values()].filter((l) => !l.auto && l.capacity > 0.0 && !busy.has(l.a) && !busy.has(l.b));
+    // Henrik, 2026-12-17 (luck): never a town's only line.
+    const lines = [...sim.lines.values()].filter((l) => !l.auto && l.capacity > 0.0 && !busy.has(l.a) && !busy.has(l.b) && !onlyLineOfPlace(sim, l));
     const flowing = lines.filter((l) => Math.abs(l.flow) > 0.05);
     const l = pickTop(flowing.length > 0 ? flowing : lines, (x) => Math.abs(x.flow), (x) => x.id, inc.roll);
     return l === null ? -1 : l.id;
@@ -219,7 +244,7 @@ export function incidentTick(sim: Sim): void {
     sim.incidentDay = day;
     // Yesterday's incidents are over: keep the list (and the save) small.
     sim.incidents = sim.incidents.filter((i) => i.phase === "soon" || i.phase === "on");
-    sim.incidents.push(...planDay(sim.rng.getSeed(), day));
+    sim.incidents.push(...fairPlan(sim, planDay(sim.rng.getSeed(), day)));
   }
   const h = sim.hourTotal;
   for (const inc of sim.incidents) {

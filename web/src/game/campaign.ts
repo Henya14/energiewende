@@ -26,8 +26,10 @@ export const CAMPAIGN_ORDER: readonly string[] = ["de", "at", "dk", "fr", "it", 
 export const STAR_THRESHOLDS: Readonly<Record<string, readonly [number, number, number]>> = {
   de: [40, 60, 80],
   at: [45, 65, 85],
-  dk: [45, 65, 85],
-  fr: [40, 60, 80],
+  // Balance 2026-12-17: the smart bot's typical Denmark game scores about 52
+  // (the sea makes the dark-lull evening the hardest), so its stars are lower.
+  dk: [35, 55, 75],
+  fr: [60, 78, 92],
   it: [35, 55, 75],
   pl: [35, 55, 75],
   gb: [35, 55, 75],

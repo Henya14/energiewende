@@ -36,6 +36,21 @@ export interface NewsEntry {
 /** Newest first. Add a new entry on top for the next update. */
 export const NEWS: readonly NewsEntry[] = [
   {
+    // Henrik, 2026-12-17: "every country at least a coin flip, harder for
+    // smart players, and not luck". Measured with a smarter, fair bot.
+    id: "2026-12-17f",
+    date: L("17. Dezember 2026", "December 17, 2026"),
+    headline: L("Weniger Glück, mehr Können", "Less luck, more skill"),
+    items: [
+      { title: L("Die Dunkelflaute ist überall gleich", "The dark lull is the same for everyone"), text: L("Bisher war sie je nach Spiel mal schwach, mal dreimal so stark. Jetzt ist sie in jedem Spiel gleich stark, und kälter: Wohnungen brauchen in ihr mehr Strom. Wer Speicher und Reserven plant, kommt durch.", "Until now it was weak in one game and three times as strong in another. Now it is equally strong in every game, and colder: homes need more power during it. Plan storage and reserves and you get through.") },
+      { title: L("Faire Zwischenfälle", "Fair incidents"), text: L("Stürme, Ausfälle und Bedarfsspitzen werden 2 Stunden früher angekündigt und kommen nie in der Dunkelflaute. Ein Sturm trifft nie die einzige Trasse einer Stadt.", "Storms, outages and demand peaks are announced 2 hours earlier and never come during the dark lull. A storm never hits a city's only line.") },
+      { title: L("Keine neue Stadt in der Dunkelflaute", "No new city during the dark lull"), text: L("Ein neues Gebiet, das in die Dunkelflaute fallen würde, kommt erst danach.", "A new area that would arrive during the dark lull comes after it.") },
+      { title: L("Frankreich: keine Revision am Tag 5", "France: no maintenance on day 5"), text: L("Kein Atomkraftwerk geht am Tag der Dunkelflaute in Revision. Dafür sind Frankreichs Sterne höher: ★ ab 60, ★★ ab 78, ★★★ ab 92 Punkten, weil es ohne Kohle viele Punkte leicht bekommt.", "No nuclear plant goes into maintenance on the dark-lull day. In return France's stars are higher: ★ from 60, ★★ from 78, ★★★ from 92 points, because without coal it earns many points easily.") },
+      { title: L("Knapper Vorrat", "Tighter stock"), text: L("Nur jedes dritte neue Gebiet bringt eine Trasse mit, und es gibt kein Gaskraftwerk mehr zum Start. In Deutschland, Polen und Italien ist das CO₂-Budget kleiner: alle Kohle durchlaufen lassen geht nicht mehr.", "Only every third new area brings a line, and there is no gas plant at the start any more. Germany, Poland and Italy have a smaller CO₂ budget: running all the coal all week no longer works.") },
+      { title: L("Dänemark: kein Gratis-Kabel übers Meer", "Denmark: no free cable across the sea"), text: L("Ein Umspannwerk verbindet sich nicht mehr kostenlos über Wasser. Übers Meer geht nur die HGÜ-Trasse. Dafür ist die Dunkelflaute in Dänemark milder, und die Sterne sind niedriger: ★ ab 35, ★★ ab 55, ★★★ ab 75 Punkten.", "A substation no longer links for free across water. Only the HVDC line crosses the sea. In return the dark lull in Denmark is milder, and the stars are lower: ★ from 35, ★★ from 55, ★★★ from 75 points.") },
+    ],
+  },
+  {
     // Henrik, 2026-12-17: again one big release note with everything from
     // today. It covers today's four earlier entries (unseenNews drops them).
     // Grouped by what the player meets (Henrik: "New tonight" / "Earlier

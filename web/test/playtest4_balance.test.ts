@@ -40,16 +40,17 @@ describe("small wind dips", () => {
 });
 
 describe("new areas", () => {
-  it("bring a small line every second time (new rules), every time in classic games", () => {
+  it("bring a small line every third time (new rules, Config.NEW_AREA_GIFT_EVERY), every time in classic games", () => {
     for (const classic of [false, true]) {
       const s = game(classic);
       const gifts: number[] = [];
-      for (let i = 0; i < 4 && s.spawnPool.length > 0; i++) {
+      for (let i = 0; i < 6 && s.spawnPool.length > 0; i++) {
         const before = s.inventory.line_small ?? 0;
         s._spawnNext();
         gifts.push((s.inventory.line_small ?? 0) - before);
       }
-      expect(gifts).toEqual(classic ? [1, 1, 1, 1] : [1, 0, 1, 0]);
+      expect(Config.NEW_AREA_GIFT_EVERY).toBe(3);
+      expect(gifts).toEqual(classic ? [1, 1, 1, 1, 1, 1] : [1, 0, 0, 1, 0, 0]);
     }
   });
 

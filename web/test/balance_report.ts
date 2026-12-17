@@ -49,12 +49,17 @@ export function parseSeeds(text: string | undefined, fallback: number[]): number
   return list.every((x) => Number.isInteger(x) && x > 0) ? list : fallback;
 }
 
-export function balanceReport(seeds: number[], countries: readonly string[] = COUNTRIES.map((c) => c.id)): BalanceReport {
+/** `play` is the smart bot by default; roadmap_r9 also runs the benchmark bot (bot_smart_v1). */
+export function balanceReport(
+  seeds: number[],
+  countries: readonly string[] = COUNTRIES.map((c) => c.id),
+  play: (country: string, seed: number) => SmartResult = playSmart,
+): BalanceReport {
   const t0 = Date.now();
   const rows: CountryRow[] = [];
   try {
     for (const id of countries) {
-      const games = seeds.map((seed) => playSmart(id, seed));
+      const games = seeds.map((seed) => play(id, seed));
       const causes: Record<string, number> = {};
       for (const g of games) causes[g.cause] = (causes[g.cause] ?? 0) + 1;
       rows.push({
