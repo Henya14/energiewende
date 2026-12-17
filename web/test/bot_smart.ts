@@ -1,31 +1,38 @@
-// Roadmap r9: a smarter player for measuring the balance of each country.
-// test/bot.ts stays the simple one ("if it lasts, a person will too"); this
-// one plays like a careful player, so the scores of the countries can be
-// compared (test/balance_report.ts, test/roadmap_r9.test.ts). Each game hour:
-//   1. connect places without a line, the short way first,
-//   2. every 3 hours (and whenever a place is short) look 14 hours ahead on a
-//      copy of the game, through the Dunkelflaute when it is near; if a place
-//      would go short, try fixes there (upgrade a full line, one more line, a
-//      gas plant or a Speicher next to it, if needed freeing a border line) and
-//      keep the one that helps most for the tokens it costs,
-//   3. wind and sun in the best free zone close to the towns (two lines stay
-//      in stock for new towns), Speicher next to the parks (so they charge
-//      without a line), gas only for a fix or the Dunkelflaute,
-//   4. twice a day shut down an old coal plant when a copy of the game shows
-//      the next 30 hours stay safe without it; before the Dunkelflaute only an
-//      idle one (the game's evening hint) and only with firm power to spare,
-//   5. in the evening a card that fits the map: storage and gas before the
-//      Dunkelflaute, wind where there is good wind, a deal only when its catch
-//      does not hurt (never the CO₂ deals).
-// It looks ahead on a copy of the game (save.ts), which a person cannot, but
-// only to judge its own moves; it never changes the sim's rules.
+// Roadmap r9: a smart player for measuring the balance of each country
+// (test/bot.ts stays the simple one). Henrik, 2026-12-17: "make the robots
+// smarter ... it should be for smart players"; rebuilt from three agents'
+// diagnoses of France, Denmark and the general play. Each game hour:
+//   1. a town without power gets connected: an Umspannwerk first (its links
+//      are free; never over water or through mountains), else a line, else a
+//      line taken back from where it carries least (look-ahead picks),
+//   2. Lastabwurf (the game's own hint): a red town, or a loss in the look-
+//      ahead around the Dunkelflaute evening, sheds an industry for 3 hours,
+//   3. every 3 hours look 14 hours ahead on a copy of the game (through the
+//      Dunkelflaute when it is near); a place that would go short gets the
+//      best fix: line upgrade, one more line, gas / Speicher next to it, an
+//      Umspannwerk joining its part of the grid, gas / Speicher at a hub,
+//   4. wind, sun and Speicher from the stock; lines are kept for the next
+//      new town (every 2nd one brings its own line; the rhythm is known),
+//   5. twice a day shut down an old coal plant when the next 30 hours stay
+//      safe; if not, rewire first (shutdown + the best fix, paid with the
+//      Strukturhilfe). Before the Dunkelflaute only with firm power for its
+//      evening peak (demand growth and the towns still to come counted),
+//   6. evening cards: before the Dunkelflaute every pair of cards is played
+//      out on a copy (the bot building as it would) through its end; else a
+//      rule of thumb that keeps lines in stock for new towns.
+// Fair look-ahead: the copy knows only what a player has been told. Incidents
+// not yet announced, towns not yet announced, heat waves / AKW revisions not
+// yet announced, card offers to come and the wind past the 24-hour forecast
+// are removed or replaced by a careful guess (copy()). It never changes the
+// sim's rules.
 import * as Config from "../src/sim/config";
 import * as Geo from "../src/sim/geo";
 import * as Rules from "../src/sim/rules";
 import type { PowerNode } from "../src/sim/power_node";
 import * as Save from "../src/sim/save";
+import * as Blackout from "../src/sim/blackout";
 import { Sim } from "../src/sim/sim";
-import { Vec2 } from "../src/sim/vec2";
+import { Geometry2D, Vec2 } from "../src/sim/vec2";
 import { score } from "../src/game/score";
 
 const K = Config.Kind;
@@ -157,11 +164,181 @@ function reachesConsumer(s: Sim, id: number): boolean {
   return false;
 }
 
+function lines(s: Sim): number {
+  return inv(s, "line_small") + inv(s, "line_medium") + inv(s, "line_big");
+}
+
+/** Lines kept for new towns: the next one without the gift line needs one,
+ * and one more for a storm or a short place (every 2nd new area brings a
+ * line; a player learns the rhythm). */
+function townReserve(s: Sim): number {
+  if (!on(F.RESERVE)) return 0;
+  const nextGift = s.areasSpawned % Config.NEW_AREA_GIFT_EVERY === 0;
+  return s.spawnPool.length === 0 ? 0 : nextGift ? 1 : 2;
+}
+
+/** True when the part of the grid `id` is in has a power source. */
+function powered(s: Sim, id: number): boolean {
+  for (const o of component(s, id)) if (SOURCES.has(s.nodes.get(o)!.kind)) return true;
+  return false;
+}
+
+const HUB_REACH = Config.HUB_LINK_PX - 2.0;
+const PARK_REACH = Config.AUTO_LINK_PX - 2.0;
+const TOWNLIKE = (n: PowerNode): boolean => n.isConsumer() || n.kind === K.GAS || n.kind === K.COAL;
+const PARKLIKE = (n: PowerNode): boolean => n.kind === K.WIND || n.kind === K.SOLAR || n.kind === K.BATTERY || n.kind === K.ELECTROLYSER;
+
+/** Spots for an Umspannwerk that reaches `p` (HUB_REACH) and a powered part
+ * of the grid: a town or plant (HUB_REACH), a park or Speicher (PARK_REACH),
+ * or a line it is put into. Best first: closest to p. */
+function hubSpots(s: Sim, p: Vec2, except: Set<number>): Vec2[] {
+  const out: { p: Vec2; v: number }[] = [];
+  for (const m of s.nodes.values()) {
+    if (except.has(m.id)) continue;
+    const r = TOWNLIKE(m) ? HUB_REACH : PARKLIKE(m) ? PARK_REACH : 0.0;
+    const d = m.pos.distanceTo(p);
+    if (r === 0.0 || d > HUB_REACH + r || !powered(s, m.id)) continue;
+    for (const t of [0.5, 0.35, 0.65, 0.2, 0.8]) {
+      const q = p.lerp(m.pos, t);
+      if (q.distanceTo(p) <= HUB_REACH && q.distanceTo(m.pos) <= r && Geo.waterLength([q, m.pos]) <= 12.0 && Geo.routeBlockedBy([q, m.pos]) === "") out.push({ p: q, v: q.distanceTo(p) });
+      // a little to the side, in case the straight spot is taken
+      const side = m.pos.sub(p).normalized().rotated(Math.PI / 2).mul(14.0);
+      for (const o of [side, side.neg()]) {
+        const q2 = q.add(o);
+        if (q2.distanceTo(p) <= HUB_REACH && q2.distanceTo(m.pos) <= r && Geo.waterLength([q2, m.pos]) <= 12.0 && Geo.routeBlockedBy([q2, m.pos]) === "") out.push({ p: q2, v: q2.distanceTo(p) + 5.0 });
+      }
+    }
+  }
+  for (const l of s.lines.values()) {
+    if (l.auto || except.has(l.a) || except.has(l.b) || !powered(s, l.a)) continue;
+    for (let i = 0; i < l.path.length - 1; i++) {
+      const q = Geometry2D.getClosestPointToSegment(p, l.path[i], l.path[i + 1]);
+      if (q.distanceTo(p) <= HUB_REACH) out.push({ p: q, v: q.distanceTo(p) + 2.0 });
+    }
+  }
+  // No free link over water or through mountains: the game draws them
+  // straight and does not check (a loophole a fair player leaves alone).
+  const fair = (q: Vec2, x: Vec2): boolean => Geo.waterLength([q, x]) <= 12.0 && Geo.routeBlockedBy([q, x]) === "";
+  return out
+    .filter((x) => fair(x.p, p))
+    .sort((a, b) => a.v - b.v)
+    .map((x) => x.p);
+}
+
+/** An Umspannwerk that joins the part of the grid `id` is in to another
+ * part with power (free links). */
+function hubJoin(s: Sim, id: number): boolean {
+  const n = s.nodes.get(id);
+  if (n === undefined || inv(s, "hub") <= 0) return false;
+  const part = component(s, id);
+  for (const q of hubSpots(s, n.pos, part).slice(0, 12)) {
+    if (!s.placePreview(K.HUB, q).ok) continue;
+    const r = s.place(K.HUB, q);
+    if (!r.ok || r.nodeId === undefined) continue;
+    if (component(s, id).size > part.size + 1) return true;
+    s.removeNode(r.nodeId);
+  }
+  return false;
+}
+
+/** A gas plant (links to a hub in HUB_LINK_PX) or a Speicher (in
+ * AUTO_LINK_PX) next to an Umspannwerk in the part of the grid of `id`; with
+ * a hub in stock, a new hub next to `id` first. */
+function plantAtHub(s: Sim, id: number, kind: number): boolean {
+  const n = s.nodes.get(id);
+  const key = Sim.BUILD_KEYS[kind];
+  if (n === undefined || inv(s, key) <= 0) return false;
+  const reach = kind === K.GAS ? HUB_REACH : PARK_REACH;
+  const part = component(s, id);
+  let hubs = [...s.nodes.values()].filter((h) => h.kind === K.HUB && part.has(h.id) && h.pos.distanceTo(n.pos) < 160.0);
+  if (hubs.length === 0 && inv(s, "hub") > 0) {
+    const h = placeAt(s, K.HUB, ring(n.pos, [30, 42, 52]));
+    if (h === null) return false;
+    if (!component(s, id).has(h.id)) {
+      s.removeNode(h.id);
+      return false;
+    }
+    hubs = [h];
+  }
+  for (const h of hubs) {
+    const p = placeAt(s, kind, ring(h.pos, [reach * 0.6, reach * 0.9]));
+    if (p !== null && component(s, id).has(p.id)) return true;
+    if (p !== null) s.removeNode(p.id);
+  }
+  return false;
+}
+
+/** Connects consumer `n` for free with an Umspannwerk (its links cost no
+ * line). True when n is in a powered grid afterwards. */
+function hubConnect(s: Sim, n: PowerNode): boolean {
+  if (!on(F.HUBCONN) || inv(s, "hub") <= 0) return false;
+  const part = component(s, n.id);
+  let tries = 0;
+  for (const q of hubSpots(s, n.pos, part)) {
+    if (tries >= 8) break;
+    if (!s.placePreview(K.HUB, q).ok) continue;
+    tries += 1;
+    const r = s.place(K.HUB, q);
+    if (!r.ok || r.nodeId === undefined) continue;
+    if (powered(s, n.id)) return true;
+    s.removeNode(r.nodeId);
+  }
+  return false;
+}
+
 // --- Looking ahead on a copy -------------------------------------------------------
 
+/** Hours of exact wind forecast a player sees (the left panel: 24 h). */
+const FORECAST_HOURS = 24.0;
+/** Wind assumed past the forecast: a bit under the average, as a careful player would. */
+const WIND_GUESS = 0.45;
+/** Fair look-ahead: the copy knows only what the player has been told. */
+let FAIR = 63;
+export function setFair(mask: number): void {
+  FAIR = mask;
+}
+
+/** Improvements, one bit each (all on by default; the probes switch them). */
+export const F = { HUBCONN: 1, RESERVE: 2, RECLAIM: 4, SHED: 8, LULL: 32, CARDS: 64, SHUTLULL: 512, HUBFIX: 1024, REWIRE: 2048 } as const;
+let FEAT = 0xffff;
+export function setFeatures(mask: number): void {
+  FEAT = mask;
+}
+const on = (f: number): boolean => (FEAT & f) !== 0;
+/** Tunable numbers (the probes set them). */
+const P: Record<string, number> = { shutFirm: 1.1, lullWind: 1, shutGain: 4, cardHorizon: 60, cardW: 3, idleOnly: 1, rewireMargin: 10 };
+export function setParams(text: string): void {
+  for (const kv of text.split(",")) {
+    const [k, v] = kv.split("=");
+    if (k && v !== undefined) P[k.trim()] = Number(v);
+  }
+}
+
+/** A copy of the game to try moves on. FAIR: it drops what a player cannot
+ * know yet - incidents not announced (and the plans of later days), towns not
+ * announced ("Bald", 3 h ahead), heat waves and AKW revisions not announced
+ * (the evening before) and the wind past the 24-hour forecast. */
 function copy(s: Sim): Sim {
   const c = Save.fromJson(Save.toJson(s));
   if (c === null) throw new Error("bot_smart: save copy failed");
+  if (FAIR & 1) {
+    c.incidents = c.incidents.filter((i) => i.phase !== "plan");
+    c.incidentDay = 1 << 20; // no new day plans in the copy
+  }
+  // The evening offers to come are not known either: a fresh shuffle.
+  if (FAIR & 32) c.rng.seed((Math.floor(s.hourTotal * 16) * 7919 + 12345) >>> 0);
+  if (FAIR & 2) c.spawnPool = s.upcoming() !== null ? c.spawnPool.slice(0, 1) : [];
+  const today = s.day();
+  if (FAIR & 4) c.ruleDays = c.ruleDays.filter((d) => d <= today);
+  if (FAIR & 8) for (const n of c.nodes.values()) if (n.offDay > today) n.offDay = 0;
+  if (!(FAIR & 16)) return c;
+  const known = Math.floor(s.hourTotal) + FORECAST_HOURS;
+  const real = c.windAt.bind(c);
+  c.windAt = (h: number): number => {
+    if (h < known) return real(h);
+    const f = c.inLull(h) ? Config.LULL_WIND : c.dipAt(h) >= 0 ? Config.WIND_DIP : 1.0;
+    return WIND_GUESS * f;
+  };
   return c;
 }
 
@@ -182,11 +359,16 @@ const OUTLOOK_STEP = Config.TICK_HOURS * 16;
 /** What a token is worth when a fix uses it, in GWh of missing power. */
 const TOKEN_COST: Readonly<Record<string, number>> = { line_small: 1.0, line_medium: 1.7, line_big: 2.5, gas: 2.0, battery: 2.0, coal: 4.0, wind: 3.0, solar: 3.0, hub: 0.5 };
 
-function outlook(s: Sim, hours: number, act?: Action): Outlook | null {
+function outlook(s: Sim, hours: number, act?: Action, build = false): Outlook | null {
   const c = copy(s);
   if (act !== undefined && !act(c)) return null;
   let spent = 0.0;
+  let hour = Math.floor(c.hourTotal);
   for (const key in TOKEN_COST) spent += Math.max(0, inv(s, key) - inv(c, key)) * TOKEN_COST[key];
+  // A line the next town will need is worth much more than its plain cost.
+  const reserve = townReserve(s);
+  if (on(F.RESERVE) && lines(c) < reserve && lines(c) < lines(s)) spent += (Math.min(lines(s), reserve) - lines(c)) * 4.0;
+  const shed0 = c.totalShed;
   const until = c.hourTotal + hours;
   const unserved0 = c.totalUnserved;
   const co20 = c.co2Used;
@@ -196,16 +378,23 @@ function outlook(s: Sim, hours: number, act?: Action): Outlook | null {
   let full: number[] = [];
   while (c.hourTotal < until && (c.state === "running" || c.state === "upgrade")) {
     if (c.state === "upgrade") {
-      c.chooseUpgrade(0, 0);
+      if (build) chooseEveningPlain(c);
+      else c.chooseUpgrade(0, 0);
       continue;
+    }
+    // A card rollout plays the bot's own building (no look-ahead inside).
+    if (build && Math.floor(c.hourTotal) !== hour) {
+      hour = Math.floor(c.hourTotal);
+      for (const n of consumers(c)) if (!powered(c, n.id)) connectTown(c, n, false);
+      buildStock(c);
     }
     // Coarse steps (half an hour): 8× faster, close enough to judge a move.
     const before = c.nodes.size;
     c._step(OUTLOOK_STEP);
     // A new town in the meantime gets its line, as the bot would do it.
     if (c.nodes.size !== before) {
-      const on = linked(c);
-      for (const n of consumers(c)) if (!on.has(n.id)) connect(c, n, n.demand);
+      const tied = linked(c);
+      for (const n of consumers(c)) if (!tied.has(n.id)) connect(c, n, n.demand);
     }
     for (const n of c.nodes.values()) {
       if (!n.isConsumer()) continue;
@@ -218,7 +407,8 @@ function outlook(s: Sim, hours: number, act?: Action): Outlook | null {
       }
     }
   }
-  return { lost: c.state === "lost", unserved: c.totalUnserved - unserved0, co2: c.co2Used - co20, pressure, worst, full, spent };
+  if (build) spent = 0.0;
+  return { lost: c.state === "lost", unserved: c.totalUnserved - unserved0 + (c.totalShed - shed0), co2: c.co2Used - co20, pressure, worst, full, spent };
 }
 
 /** Blackout first, then missing power, then CO₂ (about what the score weighs). */
@@ -274,6 +464,16 @@ function fixesFor(s: Sim, o: Outlook): Action[] {
     for (const size of [SMALL, MEDIUM, BIG]) {
       if (inv(s, Sim.lineKey(size)) <= 0) continue;
       out.push((c) => c.buildLine(id, m.id, size).ok);
+    }
+  }
+  // Umspannwerk moves (free links): join its part of the grid to a powered
+  // one, or put a gas plant / Speicher next to a hub that reaches it.
+  if (on(F.HUBFIX)) {
+    if (inv(s, "hub") > 0) out.push((c) => hubJoin(c, id));
+    for (const kind of [K.GAS, K.BATTERY]) {
+      const key = Sim.BUILD_KEYS[kind];
+      if (inv(s, key) <= 0) continue;
+      out.push((c) => plantAtHub(c, id, kind));
     }
   }
   // A gas plant, a Speicher or (last) a coal plant right next to it.
@@ -470,7 +670,34 @@ function peakGw(s: Sim): number {
   return gw;
 }
 
+/** How much more the evening peak of the Dunkelflaute day will be than today's:
+ * demand growth plus the towns still to come by then (about 2.5 GW each; the
+ * rhythm of new areas is known). 1 without LULL. */
+function lullGrowth(s: Sim): number {
+  if (!on(F.SHUTLULL) || s.lullFrom < 0.0 || s.hourTotal >= s.lullFrom) return 1.0;
+  const lullEvening = s.lullFrom + 14.0;
+  const g = 1.0 + (Config.DEMAND_GROWTH_PER_DAY * (lullEvening - Config.START_HOUR)) / 24.0;
+  const towns = Math.max(0, Math.floor((lullEvening - s.nextSpawnAt) / 13.0) + 1);
+  const now = peakGw(s);
+  return (now * (g / s.growth()) + towns * 2.5 * 1.3) / Math.max(1.0, now);
+}
+
+/** Evenings (cards) left before the Dunkelflaute starts. */
+function eveningsToLull(s: Sim): number {
+  if (s.lullFrom < 0.0 || s.hourTotal >= s.lullFrom) return 0;
+  return Math.max(0, Math.floor(s.lullFrom / 24.0) - Math.floor(s.hourTotal / 24.0));
+}
+
+/** Wind GW to count on at the evening peak of the Dunkelflaute (a careful guess). */
+function lullWind(s: Sim): number {
+  if (!on(F.SHUTLULL) || P.lullWind === 0) return 0.0;
+  let gw = 0.0;
+  for (const n of s.nodes.values()) if (n.kind === K.WIND) gw += Config.RATED[K.WIND] * n.siteFactor * s.windMult * WIND_GUESS * Config.LULL_WIND;
+  return gw * P.lullWind;
+}
+
 export function tryShutdown(s: Sim): void {
+  if (s.shutdownBlocked() !== "") return;
   // Not on the eve of the Dunkelflaute or during it; else 30 hours ahead (never past the week).
   const lullEnd = s.lullFrom >= 0.0 ? s.lullFrom + Config.LULL_HOURS : 0.0;
   if (s.hourTotal > s.lullFrom - 36.0 && s.hourTotal < lullEnd) return;
@@ -478,20 +705,41 @@ export function tryShutdown(s: Sim): void {
   // Before the Dunkelflaute only plants the game itself calls idle (the evening hint).
   const afterLull = s.hourTotal >= lullEnd;
   const old = [...s.nodes.values()]
-    .filter((n) => n.kind === K.COAL && !n.built && (afterLull || n.lastDayShare < Rules.coalIdleShare(s)))
+    .filter((n) => n.kind === K.COAL && !n.built && (afterLull || P.idleOnly === 0 || n.lastDayShare < Rules.coalIdleShare(s)))
     .sort((a, b) => a.lastDayShare - b.lastDayShare);
   if (old.length === 0 || hours <= 0.0) return;
   const base = outlook(s, hours);
   // Only from a safe grid: when the next hours go wrong anyway, a copy that
   // loses earlier would look "better" (less time to miss power).
   if (base === null || base.lost || base.pressure > 0.4) return;
+  const safe = (o: Outlook | null): boolean => o !== null && !o.lost && o.unserved <= base.unserved + 0.5 && o.pressure <= Math.max(0.4, base.pressure + 0.1);
   for (const n of old) {
-    if (!afterLull && firmGw(s) - (n.rated > 0.0 ? n.rated : Config.RATED[K.COAL]) < 1.1 * peakGw(s)) continue;
-    const without = outlook(s, hours, (c) => c.shutdownCoal(n.id));
-    if (without === null || without.lost) continue;
-    if (without.unserved > base.unserved + 0.5 || without.pressure > Math.max(0.4, base.pressure + 0.1)) continue;
-    s.shutdownCoal(n.id);
-    return; // one at a time: the grid settles first
+    const id = n.id;
+    const margin = firmGw(s) + eveningsToLull(s) * P.shutGain - (n.rated > 0.0 ? n.rated : Config.RATED[K.COAL]) - (P.shutFirm * peakGw(s) * lullGrowth(s) - lullWind(s));
+    if (!afterLull && margin < 0.0) continue;
+    const without = outlook(s, hours, (c) => c.shutdownCoal(id));
+    if (safe(without)) {
+      s.shutdownCoal(id);
+      return; // one at a time: the grid settles first
+    }
+    // A player rewires first: shut it down and fix the place that goes short
+    // (with the Strukturhilfe it pays), if that keeps the next hours safe.
+    if (!on(F.REWIRE) || without === null || (!afterLull && margin < P.rewireMargin)) continue;
+    const after = copy(s);
+    if (!after.shutdownCoal(id)) continue;
+    let best: Action | null = null;
+    let bestBad = Infinity;
+    for (const fix of withReclaim(after, without, fixesFor(after, without))) {
+      const act: Action = (c) => c.shutdownCoal(id) && fix(c);
+      const o = outlook(s, hours, act);
+      if (!safe(o)) continue;
+      const b = badness(o!);
+      if (b < bestBad) {
+        bestBad = b;
+        best = act;
+      }
+    }
+    if (best !== null && best(s)) return;
   }
 }
 
@@ -543,6 +791,7 @@ function upgradeValue(s: Sim, u: Config.Upgrade): number {
     case "buerger_pv":
       return 2;
     case "deal_offshore":
+      if (on(F.RESERVE) && lines(s) - 2 < townReserve(s) + 1) return 0;
       return offshore && windRoom >= 3 ? 7 : windRoom >= 3 ? 5 : 2;
     case "deal_lease":
       return lullSoon ? 7.5 : 5;
@@ -558,7 +807,8 @@ function upgradeValue(s: Sim, u: Config.Upgrade): number {
   }
 }
 
-export function chooseEvening(s: Sim): void {
+/** The evening pick by rule of thumb: [upgrade, supply]. */
+function plainPick(s: Sim): [number, number] {
   let best = 0;
   let bestV = -1;
   s.upgradeChoices.forEach((u, i) => {
@@ -571,19 +821,135 @@ export function chooseEvening(s: Sim): void {
   const want = (id: string): number => s.supplyChoices.findIndex((x) => x.id === id);
   const lullSoon = s.day() >= Config.LULL_DAY - 2 && s.day() <= Config.LULL_DAY;
   let sup = -1;
-  if (inv(s, "line_small") < 2) sup = want("s_lines");
+  if (inv(s, "line_small") < 2 || (on(F.RESERVE) && lines(s) < 3 + townReserve(s))) sup = want("s_lines");
   else if (lullSoon || count(s, K.BATTERY) * 2 < count(s, K.WIND) + count(s, K.SOLAR)) sup = want("s_battery");
   else if (freeZoneSlots(s, K.WIND) > 0) sup = want("s_wind");
   else sup = want("s_solar");
-  s.chooseUpgrade(best, Math.max(0, sup));
+  return [best, Math.max(0, sup)];
+}
+
+function chooseEveningPlain(s: Sim): void {
+  const [u, sup] = plainPick(s);
+  s.chooseUpgrade(u, sup);
+}
+
+/** Rough worth of a supply card, in the units of upgradeValue. */
+function supplyValue(s: Sim, id: string): number {
+  if (id === "s_lines") return lines(s) < 3 + townReserve(s) ? 5 : 2.5;
+  if (id === "s_battery") return 4;
+  if (id === "s_wind") return freeZoneSlots(s, K.WIND) > 0 ? 3.5 : 1.5;
+  if (id === "s_solar") return freeZoneSlots(s, K.SOLAR) > 0 ? 3 : 1.5;
+  return 1;
+}
+
+/** Before the Dunkelflaute (it is announced from the start) every pair of
+ * cards is played out on a copy, the bot building as it would, through the
+ * end of the Dunkelflaute; the pair that comes through best wins, the rule
+ * of thumb breaks ties. Other evenings: the rule of thumb. */
+export function chooseEvening(s: Sim): void {
+  const plain = plainPick(s);
+  const toLull = s.lullFrom - s.hourTotal;
+  if (!on(F.CARDS) || s.lullFrom < 0.0 || toLull <= 0.0 || toLull > P.cardHorizon) {
+    s.chooseUpgrade(plain[0], plain[1]);
+    return;
+  }
+  const hours = toLull + Config.LULL_HOURS + 1.0;
+  let best = plain;
+  let bestB = Infinity;
+  for (let i = 0; i < s.upgradeChoices.length; i++) {
+    for (let j = 0; j < s.supplyChoices.length; j++) {
+      const u = s.upgradeChoices[i];
+      const o = outlook(s, hours, (c) => {
+        c.chooseUpgrade(i, j);
+        return c.state === "running";
+      }, true);
+      if (o === null) continue;
+      const cut = (u.co2BudgetCut ?? 0) * s.co2Budget * 0.25;
+      const b = badness(o) + cut - P.cardW * (upgradeValue(s, u) + supplyValue(s, s.supplyChoices[j].id)) + (i === plain[0] && j === plain[1] ? -0.01 : 0);
+      if (b < bestB) {
+        bestB = b;
+        best = [i, j];
+      }
+    }
+  }
+  s.chooseUpgrade(best[0], best[1]);
+}
+
+// --- New towns and short towns --------------------------------------------------------
+
+/** A town without power: an Umspannwerk (free), else a line, else a line
+ * taken back from where it helps least. */
+function connectTown(s: Sim, n: PowerNode, reclaim = true): boolean {
+  if (hubConnect(s, n)) return true;
+  if (connect(s, n, n.demand) && powered(s, n.id)) return true;
+  if (reclaim && on(F.RECLAIM)) return reclaimConnect(s, n);
+  return false;
+}
+
+/** Out of lines: take one back (the one that carries least and whose loss
+ * leaves every town powered) and connect the town with it. The look-ahead
+ * picks the best of a few. */
+function reclaimConnect(s: Sim, n: PowerNode): boolean {
+  const id = n.id;
+  const cands = [...s.lines.values()]
+    .filter((l) => !l.auto && l.refundToken && !l.prebuilt && l.a !== id && l.b !== id)
+    .sort((a, b) => Math.abs(a.flow) / a.capacity - Math.abs(b.flow) / b.capacity)
+    .slice(0, 6);
+  const acts: Action[] = [];
+  for (const l of cands) {
+    acts.push((c) => {
+      const before = lines(c);
+      c.removeLine(l.id);
+      if (lines(c) <= before) return false;
+      // every town that had power keeps it
+      for (const t of consumers(c)) if (t.id !== id && powered(s, t.id) && !powered(c, t.id)) return false;
+      const m = c.nodes.get(id)!;
+      return connect(c, m, m.demand) && powered(c, id);
+    });
+  }
+  const base = outlook(s, 10);
+  if (base === null) return false;
+  let best: Action | null = null;
+  let bestBad = Infinity;
+  for (const act of acts) {
+    const o = outlook(s, 10, act);
+    if (o === null) continue;
+    const b = badness(o);
+    if (b < bestBad) {
+      bestBad = b;
+      best = act;
+    }
+  }
+  return best !== null && bestBad < badness(base) && best(s);
+}
+
+/** Lastabwurf (the game's own hint when a town turns red): an industry off
+ * the grid for 3 hours, the dying one itself or one next to a dying town,
+ * when the look-ahead shows it helps. */
+function shedHour(s: Sim): void {
+  if (!on(F.SHED)) return;
+  const red = consumers(s).some((n) => n.pressure >= 0.3 && n.servedRatio() < Config.SERVED_RATIO);
+  const lullEvening = on(F.LULL) && (s.inLull(s.hourTotal) || s.inLull(s.hourTotal + 6)) && consumers(s).some((n) => n.pressure > 0.05);
+  if (!red && !lullEvening) return;
+  // Greedy: one industry at a time while the look-ahead still improves, at
+  // most three an hour. Before a town is red, only when the outlook is a loss.
+  for (let k = 0; k < 3; k++) {
+    const base = outlook(s, 8);
+    if (base === null) return;
+    if (!red && !base.lost) return;
+    const cands = consumers(s).filter((m) => m.kind === K.INDUSTRY && Blackout.shedRefusal(s, m.id) === "");
+    if (cands.length === 0) return;
+    const best = bestAction(s, base, cands.map((m) => (c: Sim) => c.shedLoad(m.id).ok), 8);
+    if (best === null || !best(s)) return;
+  }
 }
 
 // --- One hour -------------------------------------------------------------------
 
 export function smartHour(s: Sim): void {
-  // 1. Places without a line.
-  const on = linked(s);
-  for (const n of consumers(s)) if (!on.has(n.id)) connect(s, n, n.demand);
+  // 1. Places without a line (or in a part of the grid without power).
+  for (const n of consumers(s)) if (!powered(s, n.id)) connectTown(s, n);
+  shedHour(s);
   // 2. Look ahead: if a place would go short, the best fix on a copy.
   const shortNow = consumers(s).some((n) => n.servedRatio() < Config.SERVED_RATIO || n.pressure > 0.1);
   if (shortNow || Math.floor(s.hourTotal) % 3 === 0) {
@@ -593,6 +959,11 @@ export function smartHour(s: Sim): void {
     else prevent(s, 14, 2);
   }
   // 3. Build what is in stock.
+  buildStock(s);
+}
+
+/** Wind, sun, Speicher (and gas before the Dunkelflaute) from the stock. */
+function buildStock(s: Sim): void {
   for (let i = 0; i < 3 && inv(s, "wind") > 0; i++) if (!buildPark(s, K.WIND)) break;
   for (let i = 0; i < 3 && inv(s, "solar") > 0; i++) if (!buildPark(s, K.SOLAR)) break;
   for (let i = 0; i < 2 && inv(s, "battery") > 0; i++) if (!buildStorage(s)) break;
@@ -609,8 +980,14 @@ export function smartHour(s: Sim): void {
 
 /** Plays one game of `country` with `seed`. */
 export function playSmart(country: string, seed: number): SmartResult {
+  return resultOf(country, seed, playSim(country, seed));
+}
+
+/** Plays one game and returns the sim at its end; `onHour` sees it each hour. */
+export function playSim(country: string, seed: number, onHour?: (s: Sim) => void, setup?: (s: Sim) => void): Sim {
   const s = new Sim();
   s.start(Config.Mode.TOKENS, seed, country);
+  if (setup !== undefined) setup(s); // probes: swap one source of chance
   let hour = -1;
   let shutdownSlot = -1;
   while (s.state === "running" || s.state === "upgrade") {
@@ -629,8 +1006,13 @@ export function playSmart(country: string, seed: number): SmartResult {
         tryShutdown(s);
       }
     }
+    if (onHour !== undefined && Math.floor(s.hourTotal + Config.TICK_HOURS) !== Math.floor(s.hourTotal)) onHour(s);
     s.advance(Config.TICK_HOURS);
   }
+  return s;
+}
+
+export function resultOf(country: string, seed: number, s: Sim): SmartResult {
   const won = s.state === "won";
   const cause = won ? "won" : s.endReason.startsWith("Blackout") ? "blackout" : s.endReason.includes("CO₂") ? "co2" : "other";
   return {

@@ -1,7 +1,8 @@
 // Roadmap r9, "Balance je Land, gemessen": the smart bot (test/bot_smart.ts)
 // plays every country with seeds 1-8. Alarm when a country's median score is
-// further than TOLERANCE points from the median of all countries, or when
-// doing nothing survives past day 3.
+// further than TOLERANCE points from the median of all countries, when the
+// bot wins a country less than half the time, or when doing nothing survives
+// past day 3.
 //
 // After a merge, rerun the measurement and look at the table:
 //   BALANCE_REPORT=balance.md npx vitest run test/roadmap_r9.test.ts
@@ -19,6 +20,8 @@ import { playBot } from "./bot";
 const GOAL = 10;
 const TOLERANCE = 12;
 const IDLE_LOST_BY = 3;
+/** The smart bot wins every country at least this often. */
+const MIN_WIN_SHARE = 0.5;
 
 afterAll(() => Geo.setCountry("de"));
 
@@ -51,6 +54,9 @@ describe("r9 · balance per country, measured", () => {
     if (env.BALANCE_REPORT) writeFileSync(env.BALANCE_REPORT, table);
     for (const r of rep.rows) {
       expect(Math.abs(r.median - rep.overall), `${r.name}: median ${r.median}, all ${rep.overall}\n${table}`).toBeLessThanOrEqual(TOLERANCE);
+      // Henrik, 2026-12-17: a smart player wins every country at least as
+      // often as a coin flip; harder must mean more skill, not more luck.
+      expect(r.wins, `${r.name}: ${r.wins} of ${r.games.length} won\n${table}`).toBeGreaterThanOrEqual(Math.ceil(r.games.length * MIN_WIN_SHARE));
     }
-  }, 180000);
+  }, 400000); // the smart bot looks ahead a lot: about 110 s for 7 × 8 games
 });
