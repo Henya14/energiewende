@@ -1017,6 +1017,7 @@ export class Sim {
     this.spawnPool.shift();
     const n = this._addPlace(place);
     n.pos = pos;
+    if (!this.classicRules) this._bendLinesAround(n);
     this._autoLink(n); // an Umspannwerk in reach connects the new area for free
     const gift = this.classicRules || this.areasSpawned % Config.NEW_AREA_GIFT_EVERY === 0;
     this.areasSpawned += 1;
@@ -1687,13 +1688,38 @@ export class Sim {
     return this._withToken(result, Sim.lineKey(size));
   }
 
-  /** Route between two nodes that keeps clear of every other node. */
+  /** Henrik, 2026-12-17 (Roskilde): a new area that comes up on an existing
+   * line made the line run through the town, as if it were connected. Such a
+   * line takes a new way around it (only its drawing and length change; it
+   * stays the same line between the same two places). A line with no way
+   * around keeps its old path. */
+  _bendLinesAround(n: PowerNode): void {
+    for (const line of this.lines.values()) {
+      if (line.a === n.id || line.b === n.id) continue;
+      if (!Geo.pathPassesPoint(line.path, [n.pos], Config.ROUTE_NODE_CLEARANCE)) continue;
+      const r = this.routeBetween(line.a, line.b);
+      if (r.blockedBy !== "" || r.passesNode || Rules.lineNeedsBig(this, r.path, line.size)) continue;
+      line.path = r.path;
+      line.lengthPx = r.length;
+      this._applyCapacity(line);
+    }
+  }
+
+  /** Route between two nodes that keeps clear of every other node and (new
+   * rules) does not run on top of another line. Lines between the same two
+   * nodes are drawn side by side anyway, so they do not count. */
   routeBetween(a: number, b: number, bend: Geo.Bend = 0): Route {
     const others: Vec2[] = [];
     for (const n of this.nodes.values()) {
       if (n.id !== a && n.id !== b) others.push(n.pos);
     }
-    return Geo.route(this.nodes.get(a)!.pos, this.nodes.get(b)!.pos, others, undefined, bend);
+    const avoid: Vec2[][] = [];
+    if (!this.classicRules) {
+      for (const l of this.lines.values()) {
+        if (!((l.a === a && l.b === b) || (l.a === b && l.b === a))) avoid.push(l.path);
+      }
+    }
+    return Geo.route(this.nodes.get(a)!.pos, this.nodes.get(b)!.pos, others, undefined, bend, avoid);
   }
 
   _withToken<T extends Payable>(result: T, key: string): T {

@@ -296,6 +296,42 @@ export function pathPassesPoint(path: readonly Vec2[], obstacles: readonly Vec2[
   return false;
 }
 
+/** How far a detour steps aside (px), nearest first. */
+const DETOUR_STEPS = [24.0, 36.0, 48.0];
+
+/** Whether a path runs along one of `lines` (within `near` px for at least
+ * `minRun` px), not counting the ends, where lines meet at their node anyway.
+ * Henrik, 2026-12-17 (Roskilde): a new line laid on top of an old one was
+ * drawn with a kink and looked like a mess. */
+export function runsAlong(path: readonly Vec2[], lines: readonly (readonly Vec2[])[], near = 4.0, minRun = 8.0, skipEnds = 12.0): boolean {
+  if (lines.length === 0 || path.length < 2) return false;
+  const a = path[0];
+  const b = path[path.length - 1];
+  const step = 2.0;
+  let run = 0.0;
+  for (let i = 0; i < path.length - 1; i++) {
+    const p = path[i];
+    const q = path[i + 1];
+    const len = p.distanceTo(q);
+    for (let t = 0.0; t < len; t += step) {
+      const x = p.lerp(q, t / len);
+      if (x.distanceTo(a) < skipEnds || x.distanceTo(b) < skipEnds) continue;
+      let close = false;
+      for (const l of lines) {
+        for (let k = 0; k < l.length - 1 && !close; k++) {
+          if (Geometry2D.getClosestPointToSegment(x, l[k], l[k + 1]).distanceTo(x) < near) close = true;
+        }
+        if (close) break;
+      }
+      if (close) {
+        run += step;
+        if (run >= minRun) return true;
+      }
+    }
+  }
+  return false;
+}
+
 /** Which of a route's two bends comes first: 0 the usual one (diagonal
  * first), 1 the other (straight first). */
 export type Bend = 0 | 1;
@@ -341,7 +377,15 @@ export interface Route {
  * wins; two extra octilinear shapes (diagonal in the middle, straight in the
  * middle) give more ways around a place. If every candidate passes a place,
  * the old choice stays: the first one without a mountain. */
-export function route(a: Vec2, b: Vec2, obstacles: readonly Vec2[] = [], clearance: number = ROUTE_NODE_CLEARANCE, bend: Bend = 0): Route {
+export function route(
+  a: Vec2,
+  b: Vec2,
+  obstacles: readonly Vec2[] = [],
+  clearance: number = ROUTE_NODE_CLEARANCE,
+  bend: Bend = 0,
+  /** Lines the route should not run on top of (runsAlong); [] in classic games. */
+  avoid: readonly (readonly Vec2[])[] = [],
+): Route {
   const d = b.sub(a);
   const diag = minf(absf(d.x), absf(d.y));
   const diagVec = new Vec2(signf(d.x) * diag, signf(d.y) * diag);
@@ -359,6 +403,30 @@ export function route(a: Vec2, b: Vec2, obstacles: readonly Vec2[] = [], clearan
     [a, a.add(straightVec.mul(0.5)), b.sub(straightVec.mul(0.5)), b],
     [a, a.add(diagVec.mul(0.5)), b.sub(diagVec.mul(0.5)), b],
   ];
+  if (avoid.length > 0) {
+    // First choice: clear of places and not on top of another line. New
+    // rules only (avoid is [] in classic games): when no usual shape fits,
+    // a detour steps aside at 45°, runs parallel and steps back, so a line
+    // can go around a town that came up on its way (Henrik, Roskilde).
+    const len = a.distanceTo(b);
+    const detours: Vec2[][] = [];
+    if (len > 1.0) {
+      const dir = d.mul(1.0 / len);
+      const perp = new Vec2(-dir.y, dir.x);
+      for (const h of DETOUR_STEPS) {
+        if (len <= 2.0 * h + 4.0) continue;
+        for (const side of [1, -1]) {
+          const off = perp.mul(side * h);
+          detours.push([a, a.add(dir.mul(h)).add(off), b.sub(dir.mul(h)).add(off), b]);
+        }
+      }
+    }
+    for (const c of [candidates[0], candidates[1], extra[0], extra[1], candidates[2], ...detours]) {
+      if (routeBlockedBy(c) === "" && !pathPassesPoint(c, obstacles, clearance) && !runsAlong(c, avoid)) {
+        return { path: c, length: _length(c), blockedBy: "", passesNode: false };
+      }
+    }
+  }
   if (obstacles.length > 0) {
     // Same order as without obstacles, but the octilinear extras before the direct line.
     for (const c of [candidates[0], candidates[1], extra[0], extra[1], candidates[2]]) {
