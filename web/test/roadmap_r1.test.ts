@@ -2,13 +2,14 @@
 // cuts a line, a plant fails or a city needs more power, announced 1-2 hours
 // ahead on the map and by a toast (since 2026-12-17 Config.INCIDENT_EXTRA_LEAD
 // hours more, and none in the dark lull: incidents.ts fairPlan).
-import { afterAll, describe, expect, it } from "vitest";
+import { afterAll, describe, expect, it, vi } from "vitest";
 import * as Config from "../src/sim/config";
 import * as Geo from "../src/sim/geo";
 import { type Incident, fairPlan, incidentText, incidentNote, planDay } from "../src/sim/incidents";
 import { fromJson, toJson } from "../src/sim/save";
 import { Sim } from "../src/sim/sim";
-import { K } from "./gd_helpers";
+import { Vec2 } from "../src/sim/vec2";
+import { add, emptySim, K } from "./gd_helpers";
 import { playBot } from "./bot";
 import { Game } from "../src/game/game";
 import { MapView } from "../src/map/map_view";
@@ -191,6 +192,100 @@ describe("r1 · Zwischenfälle am Tag", () => {
     expect(s.demolishBlocked(line.id, -1)).not.toContain("Sturm");
   });
 
+  describe("feedback 2026-12-18: an announced storm cannot be dodged by getting rid of its line", () => {
+    /** A storm of this phase on a fresh line hub - hub, far from the rest. */
+    function stormLine(phase: "soon" | "on") {
+      const s = emptySim();
+      s.classicRules = false;
+      s.incidentDay = s.day();
+      Object.assign(s.inventory, { line_big: 2, hub: 2, battery: 2 });
+      const a = add(s, K.HUB, 520);
+      const b = add(s, K.HUB, 720);
+      a.built = b.built = true;
+      const line = s.lines.get(s.buildLine(a.id, b.id, Config.LineSize.BIG).lineId!)!;
+      const h = s.hourTotal;
+      const inc: Incident = { kind: "storm", phase, announceAt: h - 1, startAt: phase === "on" ? h - 0.5 : h + 1, endAt: h + 3, target: line.id, factor: 1, roll: 0 };
+      s.incidents = [inc];
+      return { s, a, b, line, inc };
+    }
+    const unchanged = (s: Sim, act: () => void) => {
+      const stock = { ...s.inventory };
+      const lines = [...s.lines.keys()];
+      const nodes = [...s.nodes.keys()];
+      act();
+      expect({ ...s.inventory }).toEqual(stock);
+      expect([...s.lines.keys()]).toEqual(lines);
+      expect([...s.nodes.keys()]).toEqual(nodes);
+    };
+
+    for (const phase of ["soon", "on"] as const) {
+      it(`${phase}: demolishing the line or one of its ends is refused`, () => {
+        const { s, a, line, inc } = stormLine(phase);
+        expect(s.demolishBlocked(line.id, -1)).toContain("Sturm");
+        expect(s.demolishBlocked(-1, a.id)).toContain("Sturm");
+        unchanged(s, () => {
+          s.removeLine(line.id);
+          s.removeNode(a.id);
+        });
+        inc.phase = "done";
+        s.removeLine(line.id);
+        expect(s.lines.has(line.id)).toBe(false);
+      });
+
+      it(`${phase}: undo does not take the line away`, () => {
+        const { s, line, inc } = stormLine(phase);
+        unchanged(s, () => expect(s.undo()).toMatchObject({ ok: false, reason: expect.stringContaining("Sturm") }));
+        inc.phase = "done";
+        expect(s.undo().ok).toBe(true);
+        expect(s.lines.has(line.id)).toBe(false);
+      });
+
+      it(`${phase}: undoing a building does not take the line at it away`, () => {
+        const { s, a, line, inc } = stormLine(phase);
+        s.journal.length = 0;
+        s._record("place", "x", s._wallet(), { node: a });
+        unchanged(s, () => expect(s.undo()).toMatchObject({ ok: false, reason: expect.stringContaining("Sturm") }));
+        inc.phase = "done";
+        expect(s.undo().ok).toBe(true);
+        expect(s.lines.has(line.id)).toBe(false);
+      });
+
+      it(`${phase}: no building is put into the line (both halves would be new lines)`, () => {
+        const { s, a, b, inc } = stormLine(phase);
+        const mid = a.pos.add(b.pos).div(2.0);
+        expect(s.splitTarget(K.HUB, mid)).not.toBeNull();
+        unchanged(s, () => expect(s.place(K.HUB, mid)).toMatchObject({ ok: false, reason: expect.stringContaining("Sturm") }));
+        inc.phase = "done";
+        expect(s.place(K.HUB, mid)).toMatchObject({ ok: true, reason: "" });
+      });
+    }
+
+    it("moving an end keeps the storm on the line; a move that would drop the line is refused", () => {
+      const { s, a, line, inc } = stormLine("soon");
+      const to = a.pos.add(new Vec2(-30, 0));
+      expect(s.moveNode(a.id, to).ok).toBe(true);
+      expect(s.lines.has(inc.target)).toBe(true);
+      // A route over a mountain: the move would give the line back.
+      const route = vi.spyOn(Geo, "route").mockReturnValue({ path: [], length: 0, blockedBy: "Harz", passesNode: false });
+      try {
+        unchanged(s, () => expect(s.moveNode(a.id, to.add(new Vec2(-30, 0)))).toMatchObject({ ok: false, reason: expect.stringContaining("Sturm") }));
+        inc.phase = "done";
+        expect(s.moveNode(a.id, to.add(new Vec2(-30, 0))).ok).toBe(true);
+        expect(s.lines.has(line.id)).toBe(false);
+      } finally {
+        route.mockRestore();
+      }
+    });
+
+    it("other lines stay free", () => {
+      const { s, a, b } = stormLine("soon");
+      const second = s.buildLine(a.id, b.id, Config.LineSize.BIG).lineId!;
+      expect(s.demolishBlocked(second, -1)).toBe("");
+      s.removeLine(second);
+      expect(s.lines.has(second)).toBe(false);
+    });
+  });
+
   it("outage: the plant offers no power for its hours, then runs again", () => {
     const s = sim();
     runUntil(s, (x) => x.hourTotal >= 10);
@@ -290,15 +385,13 @@ describe("r1 · Zwischenfälle am Tag", () => {
   it("a demolished target ends the incident quietly", () => {
     const s = sim();
     runUntil(s, (x) => x.hourTotal >= 10);
-    // Each start line is an old coal plant's only way to a city and cannot be
-    // demolished (play-test 6); a second line Lausitz - Berlin frees both.
-    const byName = (n: string) => [...s.nodes.values()].find((x) => x.name === n)!.id;
-    s.inventory.line_small = (s.inventory.line_small ?? 0) + 1;
-    expect(s.buildLine(byName("Lausitz"), byName("Berlin"), Config.LineSize.SMALL).ok).toBe(true);
+    // Since 2026-12-18 an announced storm keeps its line from being demolished;
+    // shutting the coal plant at its end down for good still takes it away.
+    const coal = [...s.nodes.values()].find((x) => s.canShutDown(x.id))!.id;
     const inc = inject(s, "storm", 1.0, 2.0);
     tick(s);
-    if (s.cutsOffCoal(inc.target, -1) !== "") inc.target = [...s.lines.values()].find((l) => !l.auto && s.cutsOffCoal(l.id, -1) === "")!.id;
-    s.removeLine(inc.target);
+    inc.target = [...s.lines.values()].find((l) => !l.auto && (l.a === coal || l.b === coal))!.id;
+    expect(s.shutdownCoal(coal)).toBe(true);
     expect(s.lines.has(inc.target)).toBe(false);
     const log = runUntil(s, (x) => x.hourTotal >= inc.endAt + 1);
     expect(inc.phase).toBe("done");

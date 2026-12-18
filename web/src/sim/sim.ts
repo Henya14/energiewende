@@ -1964,6 +1964,8 @@ export class Sim {
       result.pos = p;
       result.splitsLine = split.line;
       result.splitSegment = split.segment;
+      result.reason = this.stormHolds([split.line]);
+      if (result.reason !== "") return result;
     }
     if (!this._siteFits(result, kind, p, -1)) return result;
     return this._withToken(result, Sim.BUILD_KEYS[kind]);
@@ -2038,8 +2040,8 @@ export class Sim {
       if (r.blockedBy !== "" || Rules.lineNeedsBig(this, r.path, line.size)) result.drop.push(line.id);
       else result.keep.push({ id: line.id, path: r.path, length: r.length });
     }
-    // Lines a move drops must not cut an old coal plant off either.
-    const cut = this.cutsOffCoal(result.drop, -1);
+    // Lines a move drops must not cut an old coal plant off or dodge a storm either.
+    const cut = this.stormHolds(result.drop) || this.cutsOffCoal(result.drop, -1);
     if (cut !== "") {
       result.reason = cut;
       return result;
@@ -2128,15 +2130,30 @@ export class Sim {
    * "". Sven, 2026-12-17: a line the storm has cut stays until the storm is
    * over; tearing it down (or its park) and building anew would dodge the storm. */
   demolishBlocked(lineId: number, nodeId: number): string {
-    if (!this.classicRules) {
-      for (const l of this.lines.values()) {
-        if (l.id !== lineId && (nodeId === -1 || (l.a !== nodeId && l.b !== nodeId))) continue;
-        if (Incidents.activeOn(this, "storm", l.id) !== null) {
-          return L("Sturm: an der gekappten Leitung wird erst nach dem Sturm gearbeitet", "Storm: the cut line can only be worked on after the storm");
-        }
-      }
+    const storm = this.stormHolds(nodeId === -1 ? [lineId] : [lineId, ...this._linesAt(nodeId)]);
+    return storm !== "" ? storm : this.cutsOffCoal(lineId, nodeId);
+  }
+
+  /** "" or why none of these lines may go away now: a storm hits one of them.
+   * From the announcement on (feedback 2026-12-18), else the line is torn
+   * down and laid anew before the storm starts. Everything that removes a
+   * line asks here: demolish, undo, a move that drops it, a building put into
+   * it (its halves are new lines). Not the coal shutdown: the plant is gone
+   * for good, so nothing is dodged. */
+  stormHolds(lineIds: readonly number[]): string {
+    if (this.classicRules) return "";
+    for (const id of lineIds) {
+      const storm = Incidents.stormOn(this, id);
+      if (storm === null) continue;
+      return storm.phase === "soon"
+        ? L("Sturmwarnung: diese Leitung bleibt stehen, bis der Sturm vorbei ist", "Storm warning: this line stays until the storm is over")
+        : L("Sturm: an der gekappten Leitung wird erst nach dem Sturm gearbeitet", "Storm: the cut line can only be worked on after the storm");
     }
-    return this.cutsOffCoal(lineId, nodeId);
+    return "";
+  }
+
+  _linesAt(nodeId: number): number[] {
+    return [...this.lines.values()].filter((l) => l.a === nodeId || l.b === nodeId).map((l) => l.id);
   }
 
   /** "" or why removing line `lineId` / node `nodeId` is refused: it would cut
@@ -2567,6 +2584,7 @@ export class Sim {
       case "build_line":
       case "upgrade_line":
         if (!this.lines.has(e.line!.id)) return L("Die Trasse gibt es nicht mehr", "That line is gone");
+        if (e.type === "build_line") return this.stormHolds([e.line!.id]);
         break;
       case "remove_line":
         if (!this.nodes.has(e.line!.a) || !this.nodes.has(e.line!.b)) return L("Ein Ende der Trasse gibt es nicht mehr", "One end of the line is gone");
@@ -2579,6 +2597,7 @@ export class Sim {
         for (const half of e.split?.halves ?? []) {
           if (!this.lines.has(half.id)) return L("Die Trasse gibt es nicht mehr", "That line is gone");
         }
+        if (e.type === "place") return this.stormHolds(this._linesAt(e.node!.id)); // they go with it
         break;
       case "remove_node":
         for (const line of e.lines!) {

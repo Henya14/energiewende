@@ -283,6 +283,11 @@ export function activeOn(sim: Sim, kind: IncidentKind, target: number): Incident
   return null;
 }
 
+/** The announced or running storm on this line, or null. */
+export function stormOn(sim: Sim, lineId: number): Incident | null {
+  return sim.incidents.find((i) => live(i) && i.kind === "storm" && i.target === lineId) ?? null;
+}
+
 /** Called from Sim.solve before the flow push: a storm line carries nothing.
  * _applyCapacity (build, upgrade, move) may restore it; this runs on every
  * solve, so the cut holds until the storm ends. */
