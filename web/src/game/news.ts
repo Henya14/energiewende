@@ -38,6 +38,19 @@ export interface NewsEntry {
 /** Newest first. Add a new entry on top for the next update. */
 export const NEWS: readonly NewsEntry[] = [
   {
+    // Henrik, 2026-12-18: building only in the morning was dull; the evening card was too long.
+    id: "2026-12-18d",
+    date: L("18. Dezember 2026", "December 18, 2026"),
+    headline: L("Der Strompreis folgt dem Wetter", "The power price follows the weather"),
+    items: [
+      { title: L("Den ganzen Tag bauen", "Build all day long"), text: L("Der Strompreis fällt jetzt jede Stunde statt nur um Mitternacht: bei viel Wind und Sonne schnell, in der Flaute langsam. Ist etwas zu teuer, steht dabei, in wie vielen Stunden es etwa wieder geht.", "The power price now falls every hour instead of only at midnight: fast with much wind and sun, slowly in a lull. When something is too dear, the game says in about how many hours it will fit.") },
+      { title: L("Kürzere Abendkarte", "A shorter evening card"), text: L("Der Abend kommt in kurzen Schritten: erst der Tag und was deine Forschung gebracht hat, dann die Auswahl für morgen. Dein Forschungsziel bestimmt, was du am nächsten Abend bekommst.", "The evening comes in short steps: first the day and what your research brought, then the picks for tomorrow. Your research goal decides what you get the next evening.") },
+      { title: L("Trassen am Limit aufwerten", "Upgrade lines at the limit"), text: L("Auch bei 45 ct/kWh kannst du eine Trasse größer machen, so wie du eine neue bauen kannst.", "At 45 ct/kWh you can now make a line bigger, just as you can build a new one.") },
+      { title: L("Fehler am 3. Abend behoben", "Bug on the 3rd evening fixed"), text: L("Am 3. und 4. Abend konnte die Abendkarte fehlen, und das Spiel ging nicht weiter. Das ist behoben, auch für gespeicherte Spiele.", "On the 3rd and 4th evening the evening card could be missing and the game did not go on. That is fixed, also for saved games.") },
+      { title: L("Statistik", "Statistics"), text: L("Wer der Statistik zugestimmt hat, sendet jetzt auch die gewählte Forschung, den Strompreis im Spiel und zu welcher Spielzeit gebaut wird. Ausschalten geht im Menü.", "If you agreed to the statistics, they now also include the research you pick, the power price in the game and at what game time you build. You can switch them off in the menu.") },
+    ],
+  },
+  {
     // Ben and Henrik, 2026-12-18: less luck with the cards.
     id: "2026-12-18c",
     date: L("18. Dezember 2026", "December 18, 2026"),
@@ -56,7 +69,7 @@ export const NEWS: readonly NewsEntry[] = [
     date: L("18. Dezember 2026", "December 18, 2026"),
     headline: L("Der Strompreis ist da", "The power price is here"),
     items: [
-      { title: L("Bauen treibt den Preis", "Building pushes the price"), text: L("Jeder Bau macht den Strom teurer, ein Windpark zum Beispiel um 5 ct/kWh. Am nächsten Tag zählt davon noch die Hälfte, am dritten nichts mehr. Bei 45 ct/kWh ist bis morgen Schluss mit Wind, Sonne und Abschalten. Trassen, Speicher, Gas und Kohle gehen immer.", "Every build makes power dearer, a wind farm by 5 ct/kWh for example. The next day half of that still counts, on the third nothing. At 45 ct/kWh wind, sun and shutdowns have to wait until tomorrow. Lines, storage, gas and coal always work.") },
+      { title: L("Bauen treibt den Preis", "Building pushes the price"), text: L("Jeder Bau macht den Strom teurer, ein Windpark zum Beispiel um 5 ct/kWh. Danach fällt er wieder. Bei 45 ct/kWh ist erst mal Schluss mit Wind, Sonne und Abschalten. Trassen, Speicher, Gas und Kohle gehen immer.", "Every build makes power dearer, a wind farm by 5 ct/kWh for example. Then it falls again. At 45 ct/kWh wind, sun and shutdowns have to wait. Lines, storage, gas and coal always work.") },
       { title: L("Kohle abschalten kostet auch", "Shutting down coal counts too"), text: L("Ein altes Kraftwerk abzuschalten hebt den Preis um 5 ct/kWh. Alles sofort umstellen geht nicht mehr.", "Shutting down an old plant raises the price by 5 ct/kWh. Switching everything at once no longer works.") },
       { title: L("Weniger am Start, jeden Tag mehr", "Less at the start, more every day"), text: L("Du startest mit weniger Bauteilen. Dafür kommt jeden Abend eine Lieferung, zusätzlich zu den Karten.", "You start with fewer pieces. In return a delivery comes every evening, on top of the cards.") },
       { title: L("Gas ohne Kartenglück", "Gas without lucky cards"), text: L("Am 3. und 4. Abend kommt je ein Gaskraftwerk mit der Lieferung. So hat vor der Dunkelflaute jeder welche, egal welche Karten kamen.", "On the 3rd and 4th evening the delivery brings a gas plant each. So everyone has some before the dark lull, whatever the cards were.") },

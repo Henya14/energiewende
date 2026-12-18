@@ -261,6 +261,8 @@ export class Game implements GameApi {
   readonly stats: Telemetry;
   /** Player actions of the running day, e.g. { "place:wind": 3, undo: 1 }. */
   private _actions: Record<string, number> = {};
+  /** Builds by quarter of the day ("h06": 6:00 to 12:00), for the statistics. */
+  private _buildTimes: Record<string, number> = {};
 
   statsConsent(): "yes" | "no" | "ask" {
     return this.stats.consent;
@@ -315,8 +317,11 @@ export class Game implements GameApi {
       built: { wind: c.wind, wind_sea: c.windSea, solar: c.solar, battery: c.battery, gas, gas_on: gasOn },
       lines,
       actions: this._actions,
+      price: Math.round(sim.price()),
+      build_times: this._buildTimes,
     });
     this._actions = {};
+    this._buildTimes = {};
   }
 
   get feedback(): FeedbackStatus {
@@ -471,7 +476,13 @@ export class Game implements GameApi {
     if (this.sim !== null && this.sim !== s) this.sim.onAction = null;
     s.onAction = (what) => {
       this._actions[what] = (this._actions[what] ?? 0) + 1;
+      // When on the day people build: does the price leave them something to do?
+      if (what.startsWith("place:") || what.startsWith("build_line:")) {
+        const part = `h${String(Math.floor(s.hourOfDay() / 6) * 6).padStart(2, "0")}`;
+        this._buildTimes[part] = (this._buildTimes[part] ?? 0) + 1;
+      }
     };
+    this._buildTimes = {};
     this.sim = s;
     this.blessing = null;
     this.view.sim = s;
@@ -1044,7 +1055,7 @@ export class Game implements GameApi {
     const card = sim.upgradeChoices[index];
     const supply = sim.supplyChoices[supplyIndex];
     sim.chooseUpgrade(index, supplyIndex, goal, uses);
-    if (card !== undefined) this.stats.track("pick", { day: sim.day() - 1, card: card.id, supply: supply?.id ?? "" });
+    if (card !== undefined) this.stats.track("pick", { day: sim.day() - 1, card: card.id, supply: supply?.id ?? "", goal, uses: { ...uses } });
     this._peek = false; // the next evening card opens unfolded
     // At once, not next frame: a second click finds the card gone.
     if (sim.state !== this._lastState) this._onStateChanged();

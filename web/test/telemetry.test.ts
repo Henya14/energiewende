@@ -82,7 +82,7 @@ describe("what is sent", () => {
     const { g, st, srv } = game();
     g.setStatsConsent(true);
     playOneDay(g);
-    g.chooseUpgrade(0, 0);
+    g.chooseUpgrade(0, 0, "gas_turbines");
     await g.stats.flush();
     expect(srv.sent).toHaveLength(1);
     const b = srv.sent[0].body;
@@ -91,7 +91,9 @@ describe("what is sent", () => {
     expect(b.events.map((e) => e.kind)).toEqual(["start", "day", "pick"]);
     expect(b.events[0].data).toMatchObject({ country: "de", mode: "A", resumed: false });
     expect(b.events[1].data).toMatchObject({ day: 1, actions: { "build_line:line_big": 1 } });
-    expect(b.events[2].data).toMatchObject({ day: 1 });
+    expect(b.events[1].data).toMatchObject({ price: expect.any(Number), build_times: expect.any(Object) });
+    expect(Object.values(b.events[1].data.build_times as Record<string, number>).reduce((x, y) => x + y, 0)).toBe(1);
+    expect(b.events[2].data).toMatchObject({ day: 1, goal: "gas_turbines", uses: {} });
     expect(JSON.stringify(b)).not.toMatch(/henrik|@/i);
   });
 

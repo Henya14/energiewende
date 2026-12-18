@@ -6,6 +6,7 @@ import { COUNTRIES } from "../src/sim/countries";
 import * as Geo from "../src/sim/geo";
 import * as Save from "../src/sim/save";
 import { Sim } from "../src/sim/sim";
+import { deliveryText } from "../src/game/achievements";
 import { Vec2 } from "../src/sim/vec2";
 
 const K = Config.Kind;
@@ -52,13 +53,49 @@ describe("Strompreis", () => {
     expect(Config.PRICE_CT.line_big).toBe(2.5);
   });
 
-  it("half is left the next day, nothing on the third", () => {
+  it("falls every hour, never below 25, and faster with more wind and sun", () => {
     const s = game();
-    put(s, K.WIND);
+    s.inventory.wind = 4;
+    for (let i = 0; i < 4; i++) put(s, K.WIND);
+    let before = s.price();
+    for (let h = 0; h < 10; h++) {
+      s.advance(1);
+      expect(s.price()).toBeLessThan(before);
+      before = s.price();
+    }
     nextDay(s);
-    expect(s.price()).toBe(27.5);
+    nextDay(s);
     nextDay(s);
     expect(s.price()).toBe(25);
+    const weather = (h: number): number => s.windAt(h) + s.sunAtHour(h);
+    const hours = Array.from({ length: 144 }, (_, h) => h + 7).sort((a, b) => weather(a) - weather(b));
+    expect(s.priceFall(hours[143])).toBeGreaterThan(2 * s.priceFall(hours[0]));
+  });
+
+  it("a refused wind farm says when it fits, and then it does", () => {
+    const s = game();
+    s.inventory.wind = 9;
+    for (let i = 0; i < 4; i++) put(s, K.WIND);
+    const hrs = s.priceWait(Config.PRICE_CT.wind);
+    expect(hrs).toBeGreaterThan(3);
+    expect(hrs).toBeLessThan(24);
+    expect(put(s, K.WIND).reason).toContain(`in etwa ${hrs} h`);
+    for (let i = 0; i <= hrs; i++) {
+      for (const n of s.nodes.values()) n.pressure = 0;
+      s.advance(1);
+    }
+    expect(put(s, K.WIND).ok).toBe(true);
+    expect(s.price()).toBeLessThanOrEqual(Config.PRICE_MAX);
+  });
+
+  it("at the limit a line can still be upgraded, like a new one", () => {
+    const s = game();
+    Object.assign(s.inventory, { line_small: 1, line_medium: 1 });
+    const towns = [...s.nodes.values()].filter((n) => n.isConsumer());
+    const id = towns.slice(1).map((t) => s.buildLine(towns[0].id, t.id, Config.LineSize.SMALL)).find((r) => r.ok)!.lineId!;
+    s.priceUp = Config.PRICE_MAX - Config.PRICE_BASE;
+    expect(s.upgradeLine(id, Config.LineSize.MEDIUM).ok).toBe(true);
+    expect(s.price()).toBe(45);
   });
 
   it("never goes above 45: the build is refused and changes nothing", () => {
@@ -127,7 +164,8 @@ describe("Strompreis", () => {
     put(s, K.WIND);
     expect(Save.fromJson(Save.toJson(s))!.price()).toBe(30);
     const old = JSON.parse(Save.toJson(s));
-    delete old.sim.props.priceLog;
+    delete old.sim.props.priceUp;
+    old.sim.props.priceLog = [0, 10]; // a save from before the hourly fall
     expect(Save.fromJson(JSON.stringify(old))!.price()).toBe(25);
   });
 
@@ -140,6 +178,14 @@ describe("Strompreis", () => {
 
   it("gas for the dark lull does not depend on the cards: evenings 3 and 4 bring a plant each", () => {
     expect(Config.DAILY_DELIVERY.slice(0, Config.LULL_DAY - 1).reduce((a, d) => a + (d.gas ?? 0), 0)).toBe(2);
+  });
+
+  it("every delivery has a name on the evening card", () => {
+    for (const d of Config.DAILY_DELIVERY) {
+      const text = deliveryText(d);
+      for (const key in d) expect(text, key).not.toContain(key);
+    }
+    expect(deliveryText(Config.DAILY_DELIVERY[2])).toContain("Gaskraftwerk");
   });
 
   it("a delivery comes every evening, in every country", () => {

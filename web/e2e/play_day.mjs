@@ -107,14 +107,16 @@ console.log(`frames at 2x: ${frames.count}, work avg ${frames.avgMs.toFixed(2)} 
 await shot(page, "4_evening");
 
 // Pick the first supply and the first upgrade, then "Weiter".
-const picks = page.locator(".pick");
-await picks.nth(0).click();
-const supplyCount = await page.evaluate(() => window.__map.sim.supplyChoices.length);
-await picks.nth(supplyCount).click();
-// Then a research goal (the last section): without one the evening does not end.
-check(await page.getByRole("button", { name: "Weiter" }).isDisabled(), "the evening waits for a research goal");
-await page.locator(".pick", { hasText: "Gasturbinen" }).click();
+// Two steps, each fits the window.
+const fits = () => page.evaluate(() => { const c = document.querySelector(".ov-center"); return c.scrollHeight <= c.clientHeight; });
+check(await fits(), "the evening's first step needs no scrolling");
 await page.getByRole("button", { name: "Weiter" }).click();
+check(await fits(), "the evening's second step needs no scrolling");
+for (const row of [0, 1]) await page.locator(".ov-row.picks").nth(row).locator(".pick").first().click();
+// Then a research goal: without one the evening does not end.
+check(await page.getByRole("button", { name: "Nächster Tag" }).isDisabled(), "the evening waits for a research goal");
+await page.locator(".pick", { hasText: "Gasturbinen" }).click();
+await page.getByRole("button", { name: "Nächster Tag" }).click();
 await page.waitForTimeout(300);
 const next = await page.evaluate(() => ({ state: window.__map.sim.state, day: window.__map.sim.day() }));
 check(next.state === "running" && next.day === 2, `day 2 runs (state ${next.state}, day ${next.day})`);

@@ -2085,6 +2085,47 @@ h4 {
 .portrait .ov-row > * {
   flex: 1 1 120px;
 }
+/* A low window (a laptop with its browser bars, a phone on its side): the
+   cards move closer, so the evening fits without scrolling. */
+@media (max-height: 720px) {
+  .ov-card:has(.eve-part) {
+    gap: 8px;
+    padding-top: 14px;
+    padding-bottom: 14px;
+  }
+  .ov-card .eve-part {
+    gap: 6px;
+  }
+  .ov-card .eve-part .pick {
+    padding-top: 8px;
+    padding-bottom: 8px;
+  }
+  .ov-center:has(.eve-part) {
+    padding: 6px 0;
+  }
+  .landscape .ov-card:has(.eve-part) {
+    gap: 6px;
+    padding-top: calc(env(safe-area-inset-top) + 10px);
+    padding-bottom: calc(env(safe-area-inset-bottom) + 10px);
+  }
+}
+/* Lower still: the supply cards drop their picture, the title says it too. */
+@media (max-height: 690px) {
+  .ov-card:has(.eve-part) h1 {
+    font-size: 20px;
+  }
+  .ov-card .eve-part .supply .pick-foot {
+    display: none;
+  }
+  .ov-card .eve-part .pick {
+    min-height: 0 !important;
+  }
+}
+.eve-part {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
 .ov-row.picks.goals {
   flex-wrap: wrap;
 }

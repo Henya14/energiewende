@@ -386,9 +386,10 @@ function storageBlocked(game: GameApi): boolean {
 /** `uses` value for a finished goal that waits for another evening. */
 const LATER = -1;
 
-function UpgradeSheet({ game, finishedDay }: { game: GameApi; finishedDay: number }) {
+function UpgradeSheet({ game, finishedDay, phone }: { game: GameApi; finishedDay: number; phone: boolean }) {
   const sim = game.sim;
   // Kept while the card is folded away: the picks survive a look at the map.
+  const [step, setStep] = useState(0);
   const [picked, setPicked] = useState<[number, number]>([-1, -1]); // [supply, upgrade]
   const [goal, setGoal] = useState("");
   const [uses, setUses] = useState<Readonly<Record<string, number>>>({}); // LATER = keep it for another evening
@@ -405,58 +406,88 @@ function UpgradeSheet({ game, finishedDay }: { game: GameApi; finishedDay: numbe
   }
   const w = 720;
   const heads = upgradeHeads(finishedDay, sim.ecoTier);
-  const sections = [sim.supplyChoices, sim.upgradeChoices];
   const goals = sim.researchGoals();
   const ready = Config.RESEARCH.filter((r) => sim.researchReady.includes(r.id));
-  const done = picked[0] !== -1 && picked[1] !== -1 && (goals.length === 0 || goal !== "") && ready.every((r) => r.id in uses);
-  const next = (): void => game.chooseUpgrade(picked[1], picked[0], goal, Object.fromEntries(Object.entries(uses).filter(([, i]) => i !== LATER)));
-  return (
-    <Sheet title={L(`Tag ${finishedDay} geschafft`, `Day ${finishedDay} done`)} body={L("Wähle Nachschub, eine Verbesserung und ein Forschungsziel.", "Pick supplies, an upgrade and a research goal.")} width={w}>
+
+  const review = (
+    <div key="review" class="eve-part">
       <p class="ov-body" style={{ color: ecoSummaryColor(finishedDay, sim.ecoTier) }}>
         {ecoSummary(finishedDay, sim.ecoShare, sim.ecoTier, sim.ecoCo2)}
       </p>
       {eveningRewardText(sim) !== "" && <p class="ov-body">{eveningRewardText(sim)}</p>}
       {sim.lastDayLog !== null && <DayReviewCard log={sim.lastDayLog} width={w - 80} />}
-      {sections.map((items, section) => (
-        <div key={section} style={{ display: "flex", flexDirection: "column", gap: "8px" }}>
-          <div class="section-head">{heads[section]}</div>
-          <div class={items.length > 4 ? "ov-row picks many" : "ov-row picks"}>
-            {items.map((it, i) => (
-              <Pick key={it.id} title={cardTitle(it.id, it.title)} text={cardText(it.id, it.text)} catchText={"catchText" in it ? it.catchText : undefined} icon={CARD_ICONS[it.id]} on={picked[section] === i} minHeight={section === 0 ? 96 : 132}
-                textWidth={cardTextWidth(w, items.length)}
-                onClick={() => setPicked(section === 0 ? [i, picked[1]] : [picked[0], i])} />
-            ))}
-          </div>
+    </div>
+  );
+  const cards = (section: 0 | 1) => {
+    const items = section === 0 ? sim.supplyChoices : sim.upgradeChoices;
+    return (
+      <div key={heads[section]} class="eve-part">
+        <div class="section-head">{heads[section]}</div>
+        <div class={section === 0 ? "ov-row picks supply" : "ov-row picks"}>
+          {items.map((it, i) => (
+            <Pick key={it.id} title={cardTitle(it.id, it.title)} text={cardText(it.id, it.text)} catchText={"catchText" in it ? it.catchText : undefined} icon={CARD_ICONS[it.id]} on={picked[section] === i} minHeight={96}
+              textWidth={cardTextWidth(w, items.length)}
+              onClick={() => setPicked(section === 0 ? [i, picked[1]] : [picked[0], i])} />
+          ))}
         </div>
-      ))}
-      {/* Forschung (Ben and Henrik, 2026-12-18): an open list, no luck. */}
-      {ready.map((r) => (
-        <div key={r.id} style={{ display: "flex", flexDirection: "column", gap: "8px" }}>
-          <div class="section-head">{L(`ERFORSCHT: ${r.title} · was machst du daraus?`, `RESEARCHED: ${r.title} · what do you make of it?`)}</div>
-          <div class="ov-row picks">
-            {r.uses.map((u, i) => (
-              <Pick key={i} title={cardTitle(u.id, u.title)} text={cardText(u.id, u.text)} icon={CARD_ICONS[u.id]} on={uses[r.id] === i} minHeight={84} textWidth={cardTextWidth(w, 3)} onClick={() => setUses({ ...uses, [r.id]: i })} />
-            ))}
-            <Pick title={L("Später", "Later")} text={L("Aufheben und an einem anderen Abend entscheiden.", "Keep it and decide on another evening.")} on={uses[r.id] === LATER} minHeight={84} textWidth={cardTextWidth(w, 3)} onClick={() => setUses({ ...uses, [r.id]: LATER })} />
-          </div>
-        </div>
-      ))}
-      {goals.length > 0 && (
-        <div style={{ display: "flex", flexDirection: "column", gap: "8px" }}>
-          <div class="section-head">{L("FORSCHUNG · wähle 1 Ziel, morgen Abend ist es fertig", "RESEARCH · pick 1 goal, done tomorrow evening")}</div>
-          <div class="ov-row picks goals">
-            {goals.map((r) => (
-              <Pick key={r.id} title={cardTitle(r.id, r.title)} text={r.text} on={goal === r.id} minHeight={64} textWidth={cardTextWidth(w, 3)} onClick={() => setGoal(r.id)} />
-            ))}
-          </div>
-        </div>
-      )}
+      </div>
+    );
+  };
+  // Forschung (Ben and Henrik, 2026-12-18): an open list, no luck.
+  const researched = ready.map((r) => (
+    <div key={r.id} class="eve-part">
+      <div class="section-head">{L(`FERTIG ERFORSCHT: ${r.title} · was machst du daraus?`, `RESEARCH DONE: ${r.title} · what do you make of it?`)}</div>
+      <div class="ov-row picks">
+        {r.uses.map((u, i) => (
+          <Pick key={i} title={cardTitle(u.id, u.title)} text={cardText(u.id, u.text)} on={uses[r.id] === i} minHeight={64} textWidth={cardTextWidth(w, 3)} onClick={() => setUses({ ...uses, [r.id]: i })} />
+        ))}
+        <Pick title={L("Später", "Later")} text={L("Aufheben und an einem anderen Abend entscheiden.", "Keep it and decide on another evening.")} on={uses[r.id] === LATER} minHeight={64} textWidth={cardTextWidth(w, 3)} onClick={() => setUses({ ...uses, [r.id]: LATER })} />
+      </div>
+    </div>
+  ));
+  const goalList = goals.length > 0 && (
+    <div key="goals" class="eve-part">
+      <div class="section-head">{L("NEUE FORSCHUNG · wähle 1 Ziel, morgen Abend entscheidest du, was daraus wird", "NEW RESEARCH · pick 1 goal, tomorrow evening you decide what comes of it")}</div>
+      <div class="ov-row picks goals">
+        {goals.map((r) => (
+          <Pick key={r.id} title={cardTitle(r.id, r.title)} text={r.text} on={goal === r.id} minHeight={64} textWidth={cardTextWidth(w, 3)} onClick={() => setGoal(r.id)} />
+        ))}
+      </div>
+    </div>
+  );
+
+  // In steps, so that each one fits the window without scrolling (a player,
+  // 2026-12-18: "the day end card is now way too big"). Two on a computer:
+  // today with what the research brought, then the picks for tomorrow. So the
+  // result never stands above the new goal, which read as "the result above
+  // its choice" (Henrik). A phone gets one thing per step. `ok`: what this
+  // step asks for is picked.
+  const usesOk = ready.every((r) => r.id in uses);
+  const goalOk = goals.length === 0 || goal !== "";
+  const steps: { parts: ComponentChildren; ok: boolean }[] = phone
+    ? [{ parts: review, ok: true }, ...(ready.length > 0 ? [{ parts: researched, ok: usesOk }] : []), { parts: cards(0), ok: picked[0] !== -1 }, { parts: cards(1), ok: picked[1] !== -1 }, ...(goals.length > 0 ? [{ parts: goalList, ok: goalOk }] : [])]
+    : [{ parts: [review, researched], ok: usesOk }, { parts: [cards(0), cards(1), goalList], ok: picked[0] !== -1 && picked[1] !== -1 && goalOk }];
+  const at = Math.min(step, steps.length - 1);
+  const next = (): void => {
+    if (at < steps.length - 1) setStep(at + 1);
+    else game.chooseUpgrade(picked[1], picked[0], goal, Object.fromEntries(Object.entries(uses).filter(([, i]) => i !== LATER)));
+  };
+  return (
+    // The key: each step starts at its top.
+    <Sheet key={at} title={L(`Tag ${finishedDay} geschafft`, `Day ${finishedDay} done`)} body={L(`Schritt ${at + 1} von ${steps.length}`, `Step ${at + 1} of ${steps.length}`)} width={w}>
+      {steps[at].parts}
       <div class="ov-row">
-        <button class="btn big" onClick={() => game.peek(true)} data-tip={L("Die Karte zeigen, ohne zu wählen. Danach holt „Upgrades zeigen“ (oder Esc) diese Karte zurück.", "Look at the map without picking. Then “Show upgrades” (or Esc) brings this card back.")}>
-          {L("Karte ansehen", "View map")}
-        </button>
-        <button class="btn big" disabled={!done} onClick={next}>
-          {L("Weiter", "Next")}
+        {at === 0 ? (
+          <button class="btn big" onClick={() => game.peek(true)} data-tip={L("Die Karte zeigen, ohne zu wählen. Danach holt „Upgrades zeigen“ (oder Esc) diese Karte zurück.", "Look at the map without picking. Then “Show upgrades” (or Esc) brings this card back.")}>
+            {L("Karte ansehen", "View map")}
+          </button>
+        ) : (
+          <button class="btn big" onClick={() => setStep(at - 1)}>
+            {L("Zurück", "Back")}
+          </button>
+        )}
+        <button class="btn big" disabled={!steps[at].ok} onClick={next}>
+          {at < steps.length - 1 ? L("Weiter", "Next") : L("Nächster Tag", "Next day")}
         </button>
       </div>
     </Sheet>
@@ -943,7 +974,7 @@ export function Overlays({ game, phone = false, fullscreen = false }: { game: Ga
       return <MenuSheet game={game} phone={phone} fullscreen={fullscreen} />;
     case "upgrade":
       // Keyed by day: the picks start fresh every evening.
-      return <UpgradeSheet key={o.finishedDay} game={game} finishedDay={o.finishedDay} />;
+      return <UpgradeSheet key={o.finishedDay} game={game} finishedDay={o.finishedDay} phone={phone} />;
     case "confirm":
       return <ConfirmSheet game={game} o={o} />;
     case "end":

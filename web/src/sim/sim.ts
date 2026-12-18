@@ -146,7 +146,7 @@ export interface JournalEntry {
   label: string;
   at: number;
   tokens: Inventory;
-  /** ct it added to today's Strompreis. The journal is cleared every evening,
+  /** ct it added to the Strompreis. The journal is cleared every evening,
    * so an undo always gives them back to the day they were added on. */
   ct?: number;
   /** Pieces of split lines that gave nothing back before this action. */
@@ -381,8 +381,8 @@ export class Sim {
   ecoShare = 0.0;
   ecoCo2 = 0.0;
 
-  /** Strompreis: ct added on each day (index = day). Saved. */
-  priceLog: number[] = [];
+  /** Strompreis: ct above the base price right now. Saved. */
+  priceUp = 0.0;
 
   _tickAcc = 0.0;
   _spawnPosCache: { key: string; pos: Vec2 } | null = null;
@@ -773,6 +773,7 @@ export class Sim {
     }
     if (!lullNow && lullBefore) this.events.push({ text: L("Die Dunkelflaute ist vorbei: Wind und Sonne kommen zurück", "The dark lull is over: wind and sun are back"), pos: null });
     Incidents.incidentTick(this); // Roadmap r1 (new rules only)
+    if (!this.classicRules) this.priceUp = maxf(0.0, this.priceUp - this.priceFall() * dt);
     this.solve(dt);
     if (this.state !== "running") return;
     if (this.hourTotal >= this.nextSpawnAt && this.spawnPool.length > 0) this._spawnNext();
@@ -1773,14 +1774,31 @@ export class Sim {
     return Config.DAILY_DELIVERY[this.day() - 2] ?? {};
   }
 
-  /** The power price in ct/kWh: the base, what was built today, and half of
-   * what was built yesterday. Never above PRICE_MAX. */
+  /** The power price in ct/kWh: the base and what building pushed it up by.
+   * Never above PRICE_MAX. */
   price(): number {
-    const d = this.day();
-    return Config.PRICE_BASE + (this.priceLog[d] ?? 0.0) + (this.priceLog[d - 1] ?? 0.0) * Config.PRICE_NEXT_DAY;
+    return Config.PRICE_BASE + this.priceUp;
   }
 
-  /** ct that still fit under PRICE_MAX today. */
+  /** ct per hour the price falls at game hour h: the weather decides. The
+   * weather is fixed by the seed, so this is also the forecast. */
+  priceFall(h: number = this.hourTotal): number {
+    const weather = clampf((this.windAt(h) + this.sunAtHour(h)) / (Config.WIND_MAX + 1.0), 0.0, 1.0);
+    return Config.PRICE_FALL + Config.PRICE_FALL_WEATHER * weather;
+  }
+
+  /** Hours until `ct` more fit under the limit (0: now; at most 24). */
+  priceWait(ct: number): number {
+    let short = ct - Config.PRICE_ROUND - this.priceRoom();
+    let hours = 0;
+    while (short > 0.0 && hours < 24) {
+      short -= this.priceFall(this.hourTotal + hours);
+      hours += 1;
+    }
+    return hours;
+  }
+
+  /** ct that still fit under PRICE_MAX now. */
   priceRoom(): number {
     return this.classicRules ? Infinity : maxf(0.0, Config.PRICE_MAX - this.price());
   }
@@ -1793,21 +1811,20 @@ export class Sim {
     return Config.PRICE_ALWAYS.has(key) ? Math.min(ct, this.priceRoom()) : ct;
   }
 
-  /** "" or why `ct` more do not fit under the limit today. */
+  /** "" or why `ct` more do not fit under the limit now. */
   priceBlocked(ct: number): string {
-    if (ct <= this.priceRoom() + 1e-9) return "";
+    if (ct <= this.priceRoom() + Config.PRICE_ROUND) return "";
+    const hrs = this.priceWait(ct);
     const n = (x: number): string => Config.ctText(x);
     return L(
-      `Strompreis am Limit: +${n(ct)} ct passen nicht mehr unter ${n(Config.PRICE_MAX)} ct/kWh. Morgen sinkt er wieder.`,
-      `Power price at its limit: +${n(ct)} ct would go above ${n(Config.PRICE_MAX)} ct/kWh. It falls again tomorrow.`,
+      `Strompreis am Limit: +${n(ct)} ct passen nicht mehr unter ${n(Config.PRICE_MAX)} ct/kWh. Das geht in etwa ${hrs} h, bei viel Wind und Sonne fällt er schneller.`,
+      `Power price at its limit: +${n(ct)} ct would go above ${n(Config.PRICE_MAX)} ct/kWh. It will fit in about ${hrs} h; much wind and sun make it fall faster.`,
     );
   }
 
   _addPrice(ct: number): void {
     if (ct === 0.0 || this.classicRules) return;
-    const d = this.day();
-    while (this.priceLog.length <= d) this.priceLog.push(0.0);
-    this.priceLog[d] = maxf(0.0, this.priceLog[d] + ct);
+    this.priceUp = clampf(this.priceUp + ct, 0.0, Config.PRICE_MAX - Config.PRICE_BASE);
   }
 
   /** Roadmap 2: a deal is offered only when the stock holds its price. */
@@ -2037,7 +2054,8 @@ export class Sim {
     }
     if (get(this.inventory, Sim.lineKey(to)) > 0) {
       // Only the step up: small first and then bigger costs as much as bigger at once.
-      result.ct = this.classicRules ? 0.0 : Config.PRICE_CT[Sim.lineKey(to)] - Config.PRICE_CT[Sim.lineKey(line.size)];
+      // Like a new line it always goes, also at the limit.
+      result.ct = this.classicRules ? 0.0 : Math.min(Config.PRICE_CT[Sim.lineKey(to)] - Config.PRICE_CT[Sim.lineKey(line.size)], this.priceRoom());
       result.reason = this.priceBlocked(result.ct);
       if (result.reason !== "") return result;
       result.usesToken = true;
@@ -2680,7 +2698,7 @@ export class Sim {
   // --- Undo ---------------------------------------------------------------------------
 
   _wallet(): Wallet {
-    return { free: [...this.lines.values()].filter((l) => !l.refundToken), inventory: { ...this.inventory }, ct: this.priceLog[this.day()] ?? 0.0 };
+    return { free: [...this.lines.values()].filter((l) => !l.refundToken), inventory: { ...this.inventory }, ct: this.priceUp };
   }
 
   _record(type: JournalType, label: string, before: Wallet, data: JournalData): void {
@@ -2689,7 +2707,7 @@ export class Sim {
       const d = this.inventory[key] - get(before.inventory, key);
       if (d !== 0) tokens[key] = d;
     }
-    const entry: JournalEntry = { type, label, at: this.hourTotal, tokens, ct: (this.priceLog[this.day()] ?? 0.0) - before.ct, free: before.free, ...data };
+    const entry: JournalEntry = { type, label, at: this.hourTotal, tokens, ct: this.priceUp - before.ct, free: before.free, ...data };
     const what = data.node !== undefined ? Sim.BUILD_KEYS[data.node.kind] : data.line !== undefined ? Sim.lineKey(data.line.size) : undefined;
     this.onAction?.(what !== undefined ? `${type}:${what}` : type);
     this.journal.push(entry);

@@ -93,8 +93,8 @@ export const PRIVACY_SECTIONS: readonly { heading: string; text: string }[] = [
   {
     heading: L("Spielstatistik (nur mit deinem Ja)", "Play statistics (only with your yes)"),
     text: L(
-      "Wie lange du spielst, welches Land, was du baust, welche Abendkarten du wählst und wie das Spiel endet. Dazu: Telefon oder Computer, Sprache und die ungefähre Stadt. Erkannt wirst du nur an einer zufälligen Nummer in diesem Browser. Kein Name, keine IP-Adresse.",
-      "How long you play, which country, what you build, which evening cards you pick and how the game ends. Also: phone or computer, language and the rough city. You are recognised only by a random number in this browser. No name, no IP address.",
+      "Wie lange du spielst, welches Land, was du baust und zu welcher Spielzeit, den Strompreis im Spiel, welche Abendkarten und Forschung du wählst und wie das Spiel endet. Dazu: Telefon oder Computer, Sprache und die ungefähre Stadt. Erkannt wirst du nur an einer zufälligen Nummer in diesem Browser. Kein Name, keine IP-Adresse.",
+      "How long you play, which country, what you build and at what game time, the power price in the game, which evening cards and research you pick and how the game ends. Also: phone or computer, language and the rough city. You are recognised only by a random number in this browser. No name, no IP address.",
     ),
   },
   {

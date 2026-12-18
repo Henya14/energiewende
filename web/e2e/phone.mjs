@@ -267,20 +267,24 @@ const state = await page.evaluate(() => window.__map.sim.state);
 check(state === "upgrade", `the day ends with the evening choice (state ${state})`);
 await page.waitForTimeout(300);
 await shot(page, "phone_7_evening");
-const picks = page.locator(".pick");
-const boxes = await picks.evaluateAll((els) => els.map((e) => e.getBoundingClientRect()).map((r) => [r.left, r.top, r.width]));
+// Four steps (review, supplies, upgrade, research), each fits the screen.
+const fits = () => page.evaluate(() => { const c = document.querySelector(".ov-center"); return c.scrollHeight <= c.clientHeight; });
+const weiter = page.getByRole("button", { name: "Weiter" });
+check(await fits(), "the evening's review needs no scrolling");
+await weiter.tap();
+const boxes = await page.locator(".pick").evaluateAll((els) => els.map((e) => e.getBoundingClientRect()).map((r) => [r.left, r.top, r.width]));
 check(boxes.length >= 4 && boxes.every((b) => Math.abs(b[0] - boxes[0][0]) < 1 && b[2] > 300), "the evening cards stack vertically, full width");
-check((await overflow(page)).length === 0, `nothing sticks out sideways in the evening ${(await overflow(page)).join(", ")}`);
-const supplyCount = await page.evaluate(() => window.__map.sim.supplyChoices.length);
-await picks.nth(0).tap();
-await picks.nth(supplyCount).scrollIntoViewIfNeeded();
-await picks.nth(supplyCount).tap();
-// Then a research goal (the last section): without one the evening does not end.
-check(await page.getByRole("button", { name: "Weiter" }).isDisabled(), "the evening waits for a research goal");
-await page.locator(".pick", { hasText: "Gasturbinen" }).scrollIntoViewIfNeeded();
+for (const step of ["supplies", "upgrade"]) {
+  check(await fits(), `the evening's ${step} need no scrolling`);
+  check((await overflow(page)).length === 0, `nothing sticks out sideways in the evening ${(await overflow(page)).join(", ")}`);
+  await page.locator(".pick").first().tap();
+  await weiter.tap();
+}
+// Then a research goal: without one the evening does not end.
+const done = page.getByRole("button", { name: "Nächster Tag" });
+check((await fits()) && (await done.isDisabled()), "the evening waits for a research goal, without scrolling");
 await page.locator(".pick", { hasText: "Gasturbinen" }).tap();
-await page.getByRole("button", { name: "Weiter" }).scrollIntoViewIfNeeded();
-await page.getByRole("button", { name: "Weiter" }).tap();
+await done.tap();
 await page.waitForTimeout(300);
 const next = await page.evaluate(() => ({ state: window.__map.sim.state, day: window.__map.sim.day() }));
 check(next.state === "running" && next.day === 2, `day 2 runs (state ${next.state}, day ${next.day})`);

@@ -190,11 +190,14 @@ export function waitingRewardText(sim: Sim): string {
 const PIECES: Readonly<Record<string, readonly [string, string]>> = {
   wind: ["Windpark", "wind farm"], solar: ["Solarpark", "solar farm"], battery: ["Speicher", "storage"],
   line_small: ["kleine Trasse", "small line"], line_medium: ["mittlere Trasse", "middle line"], line_big: ["HGÜ-Trasse", "HVDC line"], hub: ["Umspannwerk", "substation"],
+  gas: ["Gaskraftwerk", "gas plant"], coal: ["Kohlekraftwerk", "coal plant"], electrolyser: ["Elektrolyseur", "electrolyser"], buerger_pv: ["Bürger-PV", "rooftop solar"],
 };
 
-/** "+1 Windpark, +1 HGÜ-Trasse": the pieces that come every day. */
+/** "+1 Windpark, +1 HGÜ-Trasse": the pieces that come every day. A piece
+ * without a name here shows its key: a missing one ("gas") once threw and left
+ * the 3rd evening without a card. */
 export function deliveryText(give: Readonly<Config.Inventory>): string {
-  return Object.entries(give).map(([key, n]) => `+${n} ${L(PIECES[key][0], PIECES[key][1])}`).join(", ");
+  return Object.entries(give).map(([key, n]) => `+${n} ${PIECES[key] === undefined ? key : L(PIECES[key][0], PIECES[key][1])}`).join(", ");
 }
 
 /** The evening card's line about rewards (play-test 5): what this evening

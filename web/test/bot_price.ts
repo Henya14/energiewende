@@ -1,5 +1,5 @@
 // How both measuring bots (bot_smart.ts, bot_smart_v1.ts) play with the
-// Strompreis (Config.PRICE_*): the price allows about 13 ct of builds a day,
+// Strompreis (Config.PRICE_*): the price allows about 13 ct of builds a day (it falls by the hour),
 // so a good player decides what comes first instead of emptying the stock.
 //   - most useful first: wind and sun on the first days, storage and gas
 //     before and in the Dunkelflaute, parks again after it,

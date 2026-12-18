@@ -195,10 +195,10 @@ export function ResearchChip({ sim }: { sim: { research: string; researchShare()
 }
 
 /** The Strompreis: the bar runs from the base price to the limit. */
-export function PriceMeter({ sim }: { sim: { classicRules: boolean; price(): number; priceRoom(): number } | null }) {
+export function PriceMeter({ sim }: { sim: { classicRules: boolean; price(): number; priceRoom(): number; priceFall(): number } | null }) {
   if (sim === null || sim.classicRules) return null;
   const share = (sim.price() - Config.PRICE_BASE) / (Config.PRICE_MAX - Config.PRICE_BASE);
-  return <Meter name={L("Preis", "Price")} share={share} color={sim.priceRoom() < 2.5 ? Config.C_DANGER : Config.C_AMBER} tip={T.TIP_PRICE} value={`${Config.ctText(sim.price())} ct`} unit="/kWh" />;
+  return <Meter name={L("Preis", "Price")} share={share} color={sim.priceRoom() < 2.5 ? Config.C_DANGER : Config.C_AMBER} tip={`${L(`Fällt gerade um ${Config.ctText(sim.priceFall())} ct pro Stunde.`, `Falling by ${Config.ctText(sim.priceFall())} ct per hour right now.`)}\n\n${T.TIP_PRICE}`} value={`${Config.ctText(sim.price())} ct`} unit="/kWh" />;
 }
 
 /** "+5 ct" on a tool; "" where nothing is added. */
@@ -207,7 +207,7 @@ export function toolCt(sim: { classicRules: boolean } | null, key: string): stri
   return ct > 0 ? `+${Config.ctText(ct)}` : "";
 }
 
-/** True when today's price has no room left for this tool. */
+/** True when the price has no room left for this tool now. */
 export function tooDear(sim: { classicRules: boolean; priceOf(key: string): number; priceBlocked(ct: number): string } | null, key: string): boolean {
   return sim !== null && !sim.classicRules && key in Config.PRICE_CT && sim.priceBlocked(sim.priceOf(key)) !== "";
 }

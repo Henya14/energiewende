@@ -265,15 +265,20 @@ export const START_INVENTORY_TOKENS: Readonly<Inventory> = {
 
 // --- Strompreis ---
 // Sven and Henrik, 2026-12-18: the power price is a brake on building, not
-// money. Every build pushes it up for a while: the full amount on the day it
-// is built, half of it the next day, nothing after that. At PRICE_MAX no wind
-// or solar farm, electrolyser or roof solar can be built and no plant shut
-// down until the next day; the rest always can (PRICE_ALWAYS). The stock says
-// what you can build, the price how fast. New rules only.
+// money. Every build pushes it up, and it falls again hour by hour: fast with
+// much wind and sun, slowly in a lull (Henrik, 2026-12-18: with a fall only at
+// midnight everything was built in the morning and then nothing). At PRICE_MAX
+// no wind or solar farm, electrolyser or roof solar can be built and no plant
+// shut down until it has fallen enough; the rest always can (PRICE_ALWAYS).
+// The stock says what you can build, the price how fast. New rules only.
 export const PRICE_BASE = 25.0;
 export const PRICE_MAX = 45.0;
-/** Share of a build's ct that is left on the day after it. */
-export const PRICE_NEXT_DAY = 0.5;
+/** ct the price falls per hour without any wind and sun, and what full wind
+ * at full sun adds. An average day gives about 13 ct back. */
+export const PRICE_FALL = 0.2;
+export const PRICE_FALL_WEATHER = 0.85;
+/** ct a build may be short of room: the screen shows one decimal. */
+export const PRICE_ROUND = 0.05;
 /** ct per piece, by inventory key. */
 export const PRICE_CT: Readonly<Record<string, number>> = {
   wind: 5.0, solar: 2.5, battery: 1.5, electrolyser: 1.5, gas: 1.5, coal: 2.0,
