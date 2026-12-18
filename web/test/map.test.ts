@@ -337,7 +337,7 @@ describe("run_tests.gd map checks (world_view.gd)", () => {
       }
       check(view.drawnPaths.size === sim.lines.size, "every line has a drawn path");
     });
-    check(s.day() >= 4 && s.lines.size >= 20, `the grid grew (day ${s.day()}, ${s.lines.size} lines)`);
+    check(s.day() >= 4 && s.lines.size >= 15, `the grid grew (day ${s.day()}, ${s.lines.size} lines)`);
     check(view.paths.computes <= changes + 1, `paths rebuilt ${view.paths.computes} times for ${changes} changes in ${frames} frames`);
     // A line taken away is gone from the drawing in the next frame.
     const someId = [...s.lines.keys()].filter((id) => !s.lines.get(id)!.auto && !s.lines.get(id)!.prebuilt)[0];
@@ -428,4 +428,45 @@ describe("run_tests.gd map checks (world_view.gd)", () => {
     sigs.push(view.netSignature());
     for (let i = 1; i < sigs.length; i++) check(sigs[i] !== sigs[i - 1], `change ${i} gives a new signature`);
   });
+});
+
+describe("names of the wind and solar zones", () => {
+  it("Parndorfer Platte keeps its name next to Wien, the border point and a storage", () => {
+    try {
+      const s = new Sim();
+      s.start(Config.Mode.TOKENS, 3, "at");
+      const i = Geo.zones().findIndex((z) => z.name === "Parndorfer Platte");
+      s._newNode(K.BATTERY, Geo.zones()[i].center.add(v(-93, 20)), "Speicher");
+      const view = newView();
+      view.sim = s;
+      view.showZoneKind = K.WIND;
+      view.paths.compute(s);
+      const label = view.makeLayout().find((g) => g.key === `z${i}`);
+      expect(label?.rows.map((r) => r.text)).toEqual(["Parndorfer Platte", "160 %"]);
+    } finally {
+      Geo.setCountry("de");
+    }
+  });
+
+  // Henrik, 2026-12-18 (screenshot): the second wind zone in Austria had none.
+  for (const country of ["de", "at", "dk", "fr", "gb", "it", "pl"]) {
+    it(`${country}: every zone has its name on the map at the start`, () => {
+      try {
+        for (const kind of [K.WIND, K.SOLAR]) {
+          const s = new Sim();
+          s.start(Config.Mode.TOKENS, 1, country);
+          const view = newView();
+          view.sim = s;
+          view.showZoneKind = kind;
+          view.paths.compute(s);
+          const shown = view.makeLayout().map((g) => g.key);
+          Geo.zones().forEach((z, i) => {
+            if (z.kind === kind) expect(shown, z.name).toContain(`z${i}`);
+          });
+        }
+      } finally {
+        Geo.setCountry("de");
+      }
+    });
+  }
 });

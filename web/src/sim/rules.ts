@@ -1,7 +1,7 @@
 // The special rule of each country (countries/*.ts, Country.rule). One small
 // function per hook; the sim calls them at one place each:
 //   placeAllowsMountain  placePreview: Pumpspeicher in the mountains (AT)
-//   batteryCapacityAt    placing a Speicher: 3x capacity in the mountains (AT)
+//   batteryCapacityAt    placing a Speicher: 2x capacity in the mountains (AT)
 //   lineNeedsBig         linePreview: over water only HGÜ (DK)
 //   demandFactor         _updatePowerValues: Hitzewelle (IT), Tea Time (GB)
 //   nuclear*             solve: AKW ramp and revision day (FR)
@@ -20,7 +20,8 @@ import type { Vec2 } from "./vec2";
 
 const K = Config.Kind;
 
-export const PUMPED_CAPACITY_FACTOR = 3.0;
+/** Henrik, 2026-12-18: three times was too much. */
+export const PUMPED_CAPACITY_FACTOR = 2.0;
 export const HEAT_FACTOR = 1.35;
 export const HEAT_FROM = 13.0;
 export const HEAT_TO = 19.0;
@@ -200,7 +201,7 @@ export function dayEvents(sim: RuleSim, finishedDay: number, nodes: Iterable<Pow
 export function startEvent(sim: RuleSim): string {
   switch (ruleOf(sim)) {
     case "pumped":
-      return L("Pumpspeicher: Speicher gehen auch ins Gebirge und fassen dort dreimal so viel", "Pumped storage: storage also goes into the mountains and holds three times as much there");
+      return L("Pumpspeicher: Speicher gehen auch ins Gebirge und fassen dort doppelt so viel", "Pumped storage: storage also goes into the mountains and holds twice as much there");
     case "seacable":
       return L("Seekabel: über Wasser gehen nur große Trassen (HGÜ)", "Subsea cable: only big lines (HVDC) cross water");
     case "nuclear":

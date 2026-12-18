@@ -25,6 +25,7 @@ describe("start mix per country", () => {
   it("Germany keeps the basic mix (plus the Elektrolyseur every country gets, minus its difficulty pieces)", () => {
     const plus = countryById("de")?.balance?.newRulesInventory ?? {};
     const basic: Record<string, number> = { ...Config.START_INVENTORY_TOKENS, gas: Config.START_GAS, electrolyser: Config.H2_START, line_small: Config.START_INVENTORY_TOKENS.line_small - Config.MEDIUM_START, line_medium: Config.MEDIUM_START };
+    for (const [k, v] of Object.entries(Config.START_LESS)) basic[k] -= v; // the Strompreis release: less at the start
     for (const [k, v] of Object.entries(plus)) basic[k] = Math.max(0, (basic[k] ?? 0) + (v ?? 0));
     expect(de).toEqual(basic);
   });

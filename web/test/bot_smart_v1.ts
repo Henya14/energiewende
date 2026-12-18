@@ -39,6 +39,7 @@ import * as Blackout from "../src/sim/blackout";
 import { Sim } from "../src/sim/sim";
 import { Geometry2D, Vec2 } from "../src/sim/vec2";
 import { score } from "../src/game/score";
+import { buildOrder, cardBonus, roomFor } from "./bot_price";
 
 const K = Config.Kind;
 const SMALL = Config.LineSize.SMALL;
@@ -66,6 +67,14 @@ type Action = (s: Sim) => boolean;
 
 function inv(s: Sim, key: string): number {
   return s.inventory[key] ?? 0;
+}
+
+/** A try that did not work out: undone, so its ct go back too (demolishing
+ * would leave them on the Strompreis until the day after tomorrow). */
+function takeBack(s: Sim, id: number): void {
+  const last = s.journal[s.journal.length - 1];
+  if (last?.type === "place" && last.node?.id === id && s.undo().ok) return;
+  s.removeNode(id);
 }
 
 function linked(s: Sim): Set<number> {
@@ -241,7 +250,7 @@ function hubJoin(s: Sim, id: number): boolean {
     const r = s.place(K.HUB, q);
     if (!r.ok || r.nodeId === undefined) continue;
     if (component(s, id).size > part.size + 1) return true;
-    s.removeNode(r.nodeId);
+    takeBack(s, r.nodeId);
   }
   return false;
 }
@@ -260,7 +269,7 @@ function plantAtHub(s: Sim, id: number, kind: number): boolean {
     const h = placeAt(s, K.HUB, ring(n.pos, [30, 42, 52]));
     if (h === null) return false;
     if (!component(s, id).has(h.id)) {
-      s.removeNode(h.id);
+      takeBack(s, h.id);
       return false;
     }
     hubs = [h];
@@ -268,7 +277,7 @@ function plantAtHub(s: Sim, id: number, kind: number): boolean {
   for (const h of hubs) {
     const p = placeAt(s, kind, ring(h.pos, [reach * 0.6, reach * 0.9]));
     if (p !== null && component(s, id).has(p.id)) return true;
-    if (p !== null) s.removeNode(p.id);
+    if (p !== null) takeBack(s, p.id);
   }
   return false;
 }
@@ -286,7 +295,7 @@ function hubConnect(s: Sim, n: PowerNode): boolean {
     const r = s.place(K.HUB, q);
     if (!r.ok || r.nodeId === undefined) continue;
     if (powered(s, n.id)) return true;
-    s.removeNode(r.nodeId);
+    takeBack(s, r.nodeId);
   }
   return false;
 }
@@ -603,7 +612,7 @@ function buildPark(s: Sim, kind: number): boolean {
   const n = placeAt(s, kind, parkSpots(s, kind));
   if (n === null) return false;
   if (hookUp(s, n)) return true;
-  s.removeNode(n.id); // no way to the towns: back into the stock
+  takeBack(s, n.id); // no way to the towns: back into the stock
   return false;
 }
 
@@ -618,7 +627,7 @@ function buildStorage(s: Sim): boolean {
   const n = placeAt(s, K.BATTERY, spots);
   if (n === null) return false;
   if (hookUp(s, n)) return true;
-  s.removeNode(n.id);
+  takeBack(s, n.id);
   return false;
 }
 
@@ -636,7 +645,7 @@ function buildGas(s: Sim): boolean {
     const n = placeAt(s, K.GAS, ring(t.pos, [38, 50]));
     if (n === null) continue;
     if (lineTo(s, n.id, t.id, Config.RATED[K.GAS])) return true;
-    s.removeNode(n.id);
+    takeBack(s, n.id);
   }
   return false;
 }
@@ -669,10 +678,14 @@ function firmGw(s: Sim): number {
 
 /** The evening peak of all towns today (housing at its highest hour). */
 function peakGw(s: Sim): number {
-  const top = Math.max(...Config.HOUSING_CURVE);
-  let gw = 0.0;
-  for (const n of consumers(s)) gw += n.baseDemand * s.growth() * (n.kind === K.HOUSING ? top : 1.0);
-  return gw;
+  // Homes and industry peak at different hours: the highest hour of both together.
+  let top = 0.0;
+  for (let h = 0; h < 24; h++) {
+    let gw = 0.0;
+    for (const n of consumers(s)) gw += n.baseDemand * s.growth() * (n.kind === K.HOUSING ? s.homeCurve(h) : s.industryCurve(h));
+    top = Math.max(top, gw);
+  }
+  return top;
 }
 
 /** How much more the evening peak of the Dunkelflaute day will be than today's:
@@ -817,7 +830,7 @@ function plainPick(s: Sim): [number, number] {
   let best = 0;
   let bestV = -1;
   s.upgradeChoices.forEach((u, i) => {
-    const v = upgradeValue(s, u);
+    const v = upgradeValue(s, u) + cardBonus(s, u);
     if (v > bestV) {
       bestV = v;
       best = i;
@@ -969,11 +982,14 @@ export function smartHour(s: Sim): void {
 
 /** Wind, sun, Speicher (and gas before the Dunkelflaute) from the stock. */
 function buildStock(s: Sim): void {
-  for (let i = 0; i < 3 && inv(s, "wind") > 0; i++) if (!buildPark(s, K.WIND)) break;
-  for (let i = 0; i < 3 && inv(s, "solar") > 0; i++) if (!buildPark(s, K.SOLAR)) break;
-  for (let i = 0; i < 2 && inv(s, "battery") > 0; i++) if (!buildStorage(s)) break;
+  // The Strompreis allows only so much a day: the most useful first (bot_price.ts).
+  for (const kind of buildOrder(s)) {
+    for (let i = 0; i < 3 && inv(s, Sim.BUILD_KEYS[kind]) > 0 && roomFor(s, kind); i++) {
+      if (!(kind === K.BATTERY ? buildStorage(s) : kind === K.GAS ? buildGas(s) : buildPark(s, kind))) break;
+    }
+  }
   // Gas waits in stock for a short place (fixes) or the Dunkelflaute.
-  if (inv(s, "gas") > 0 && s.day() >= Config.LULL_DAY - 1) buildGas(s);
+  if (inv(s, "gas") > 0 && s.day() >= Config.LULL_DAY - 1 && roomFor(s, K.GAS)) buildGas(s);
   useRooftops(s);
   spareBig(s);
   // A border point nobody uses yet: connect it (import at night, export by day).

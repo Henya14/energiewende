@@ -36,13 +36,30 @@ export interface NewsEntry {
 /** Newest first. Add a new entry on top for the next update. */
 export const NEWS: readonly NewsEntry[] = [
   {
+    // Henrik and Sven, 2026-12-18: the power price as a brake on building.
+    id: "2026-12-18b",
+    date: L("18. Dezember 2026", "December 18, 2026"),
+    headline: L("Der Strompreis ist da", "The power price is here"),
+    items: [
+      { title: L("Bauen treibt den Preis", "Building pushes the price"), text: L("Jeder Bau macht den Strom teurer, ein Windpark zum Beispiel um 5 ct/kWh. Am nächsten Tag zählt davon noch die Hälfte, am dritten nichts mehr. Bei 45 ct/kWh ist bis morgen Schluss mit Wind, Sonne und Abschalten. Trassen, Speicher, Gas und Kohle gehen immer.", "Every build makes power dearer, a wind farm by 5 ct/kWh for example. The next day half of that still counts, on the third nothing. At 45 ct/kWh wind, sun and shutdowns have to wait until tomorrow. Lines, storage, gas and coal always work.") },
+      { title: L("Kohle abschalten kostet auch", "Shutting down coal counts too"), text: L("Ein altes Kraftwerk abzuschalten hebt den Preis um 5 ct/kWh. Alles sofort umstellen geht nicht mehr.", "Shutting down an old plant raises the price by 5 ct/kWh. Switching everything at once no longer works.") },
+      { title: L("Weniger am Start, jeden Tag mehr", "Less at the start, more every day"), text: L("Du startest mit weniger Bauteilen. Dafür kommt jeden Abend eine Lieferung, zusätzlich zu den Karten.", "You start with fewer pieces. In return a delivery comes every evening, on top of the cards.") },
+      { title: L("Gas ohne Kartenglück", "Gas without lucky cards"), text: L("Am 3. und 4. Abend kommt je ein Gaskraftwerk mit der Lieferung. So hat vor der Dunkelflaute jeder welche, egal welche Karten kamen.", "On the 3rd and 4th evening the delivery brings a gas plant each. So everyone has some before the dark lull, whatever the cards were.") },
+      { title: L("Import wächst mit", "Import grows along"), text: L("Die Nachbarländer liefern jeden Tag mehr: in Deutschland je Grenzpunkt 5 GWh mehr als am Vortag. In der Dunkelflaute hilft das jetzt wirklich, und in Deutschland brauchen Wohngebiete dann 20 % mehr Strom statt 30 %.", "The neighbouring countries deliver more every day: in Germany 5 GWh more per border point than the day before. In the dark lull that now really helps, and in Germany residential areas need 20 % more power then instead of 30 %.") },
+      { title: L("Pumpspeicher fassen doppelt", "Pumped storage holds double"), text: L("Speicher in Österreichs Bergen fassen doppelt so viel wie im Tal, nicht mehr dreimal so viel.", "Storage in Austria's mountains holds twice as much as in the valley, no longer three times.") },
+      { title: L("Industrie arbeitet am Tag", "Industry works by day"), text: L("Industrie braucht tagsüber viel und nachts wenig. Wohngebiete brauchen morgens etwas, abends gegen 19 Uhr am meisten und nachts um 4 am wenigsten.", "Industry needs a lot by day and little at night. Residential areas need some in the morning, most around 19:00 and least at 4:00 at night.") },
+      { title: L("Kraftwerke bleiben stehen", "Power plants stay put"), text: L("Kohle- und Gaskraftwerke lassen sich nicht mehr von Stadt zu Stadt tragen: Verschieben geht nicht, und abgerissen kommen sie nicht in den Vorrat zurück.", "Coal and gas plants can no longer be carried from town to town: they cannot be moved, and demolished ones do not come back to your stock.") },
+      { title: L("Geteilte Trassen zählen einmal", "Split lines count once"), text: L("Ein Umspannwerk teilt eine Trasse in zwei Stücke. Sie kommt erst in den Vorrat zurück, wenn beide weg sind. Vorher gab es sie schon nach dem ersten zurück, und das zweite lief gratis weiter.", "A substation splits a line into two pieces. It comes back to your stock only when both are gone. Before, it came back after the first, and the second went on for free.") },
+    ],
+  },
+  {
     // Sven, 2026-12-17/18, step 2; the play statistics showed games lost on
     // day 5 with 100 % green power and 10 to 12 storage units.
     id: "2026-12-18a",
     date: L("18. Dezember 2026", "December 18, 2026"),
     headline: L("Die Dunkelflaute ist wieder schaffbar", "The dark lull can be beaten again"),
     items: [
-      { title: L("Mildere Dunkelflaute", "A milder dark lull"), text: L("Sie war zu hart: In Deutschland brauchten Wohngebiete 90 % mehr Strom, und das Spiel hat es nicht gesagt. Jetzt sind es 35 %, auch die anderen Länder sind milder, und Wetterbericht, Warnung und Tipp nennen die Zahl.", "It was too hard: in Germany residential areas needed 90 % more power, and the game never said so. Now it is 35 %, the other countries are milder too, and the weather report, the warning and the tip name the number.") },
+      { title: L("Mildere Dunkelflaute", "A milder dark lull"), text: L("Sie war zu hart: In Deutschland brauchten Wohngebiete 90 % mehr Strom, und das Spiel hat es nicht gesagt. Jetzt sind es 30 %, auch die anderen Länder sind milder, und Wetterbericht, Warnung und Tipp nennen die Zahl.", "It was too hard: in Germany residential areas needed 90 % more power, and the game never said so. Now it is 30 %, the other countries are milder too, and the weather report, the warning and the tip name the number.") },
       { title: L("Vorschau für den Bedarf", "A preview of the demand"), text: L("Am Rechner steht unter Wind und Sonne jetzt der Bedarf der nächsten 24 Stunden: Industrie, Wohngebiete und die höchste Stunde.", "On a computer the demand of the next 24 hours now sits below wind and sun: industry, residential areas and the highest hour.") },
       { title: L("Statistik am Ende", "Stats at the end"), text: L("Nach dem Spiel zeigt „Statistik“ jeden Tag als Balken und die Woche in Zahlen. Abgeregelter Strom steht jetzt auch in Prozent da.", "After the game “Stats” shows every day as a bar and the week in numbers. Curtailed power is now shown in percent too.") },
       { title: L("Speicher verlieren etwas", "Storage loses a little"), text: L("Jeder Speicher verliert 0,5 % seines Inhalts pro Stunde. Strom ewig aufheben geht nicht mehr.", "Every storage unit loses 0.5 % of its content per hour. Keeping power forever no longer works.") },

@@ -187,6 +187,16 @@ export function waitingRewardText(sim: Sim): string {
   return L("Wartet auf den Abend: ", "Waiting for the evening: ") + sim.pendingRewards.map(name).join(", ") + ".";
 }
 
+const PIECES: Readonly<Record<string, readonly [string, string]>> = {
+  wind: ["Windpark", "wind farm"], solar: ["Solarpark", "solar farm"], battery: ["Speicher", "storage"],
+  line_small: ["kleine Trasse", "small line"], line_medium: ["mittlere Trasse", "middle line"], line_big: ["HGÜ-Trasse", "HVDC line"], hub: ["Umspannwerk", "substation"],
+};
+
+/** "+1 Windpark, +1 HGÜ-Trasse": the pieces that come every day. */
+export function deliveryText(give: Readonly<Config.Inventory>): string {
+  return Object.entries(give).map(([key, n]) => `+${n} ${L(PIECES[key][0], PIECES[key][1])}`).join(", ");
+}
+
 /** The evening card's line about rewards (play-test 5): what this evening
  * brought, and how many still wait. "" when there is nothing to say. */
 export function eveningRewardText(sim: Sim): string {
@@ -195,6 +205,8 @@ export function eveningRewardText(sim: Sim): string {
     return `${a.reward} (${a.title})`;
   };
   const parts: string[] = [];
+  const delivery = deliveryText(sim.dailyDelivery());
+  if (delivery !== "") parts.push(L(`Lieferung heute: ${delivery}.`, `Delivery today: ${delivery}.`));
   if (sim.eveningRewards.length > 0) parts.push(L("Belohnung heute: ", "Reward today: ") + sim.eveningRewards.map(name).join(", ") + ".");
   const left = sim.pendingRewards.length;
   if (left > 0) {

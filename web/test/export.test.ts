@@ -74,6 +74,10 @@ describe("Germany: border points France and Benelux (play-test 4)", () => {
     expect(points.reduce((a, n) => a + n.exportLeft, 0)).toBeCloseTo(2 * Config.EXPORT_DAY_GWH, 9);
     s._endOfDay(1);
     expect(points.reduce((a, n) => a + n.stored, 0)).toBeCloseTo(2 * Config.IMPORT_DAY_GWH, 9);
+    // New rules, 2026-12-18: more with every day.
+    s.hourTotal = 4 * 24;
+    s._endOfDay(4);
+    expect(points.reduce((a, n) => a + n.stored, 0)).toBeCloseTo(2 * (Config.IMPORT_DAY_GWH + 4 * Config.IMPORT_DAY_MORE), 9);
   });
 
   it("the Godot rules keep the two old points with the full amount (golden traces)", () => {

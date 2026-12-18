@@ -333,6 +333,8 @@ describe("game flow (main.gd, menu.gd)", () => {
     const up = s.upgradeChoices[0];
     const sup = s.supplyChoices[0];
     const inv = { ...s.inventory };
+    // The day's delivery comes on top of the cards (Strompreis release).
+    for (const [key, n] of Object.entries(s.dailyDelivery())) inv[key] = (inv[key] ?? 0) + n;
     g.chooseUpgrade(0, 0);
     expect(s.state).toBe("running");
     expect(g.overlay.kind).toBe("none");
@@ -397,7 +399,7 @@ describe("game flow (main.gd, menu.gd)", () => {
     expect(g.overlay).toEqual({
       kind: "confirm",
       title: "Lausitz abschalten?",
-      body: "Das Kraftwerk geht für immer vom Netz, die Trassen von der Karte gehen mit ihm, deine eigenen kommen zurück in den Vorrat. Als Strukturhilfe bekommst du +1 kleine Trasse und +1 Windpark. Pro Tag geht nur ein Kraftwerk vom Netz.\n\nReicht die Versorgung ohne die Kohle?",
+      body: "Das Kraftwerk geht für immer vom Netz, die Trassen von der Karte gehen mit ihm, deine eigenen kommen zurück in den Vorrat. Als Strukturhilfe bekommst du +1 kleine Trasse und +1 Windpark. Pro Tag geht nur ein Kraftwerk vom Netz. Der Strompreis steigt um 5 ct/kWh.\n\nReicht die Versorgung ohne die Kohle?",
     });
     // Time stands still while the question is open, and the map takes no input.
     g.tick(0.1);

@@ -390,7 +390,11 @@ export class LabelLayout {
         if (z.kind === v.showZoneKind) {
           const gz = this.group(`z${i}`, [{ text: `${placeName(z.name)} · ${roundi(z.factor * 100)} %`, style: "zone" }], z.center, z.radius * 0.35, "above");
           gz.optional = true;
-          out.push(this.placeGroup(v, paths, gz, placed, solid));
+          // No room for one long row (Parndorfer Platte next to Wien and the
+          // edge of the map had no name, Henrik, 2026-12-18): two short ones.
+          const gz2 = this.group(gz.key, [{ text: placeName(z.name), style: "zone" }, { text: `${roundi(z.factor * 100)} %`, style: "zone" }], gz.center, gz.r, gz.pref);
+          gz2.optional = true;
+          out.push(this.placeGroup(v, paths, gz, placed, solid) ?? this.placeGroup(v, paths, gz2, placed, solid));
         }
       }
     }

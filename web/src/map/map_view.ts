@@ -1324,6 +1324,7 @@ export class MapView implements LayoutState {
       const back = pv.drop?.length ?? 0;
       if (back === 1) text2 += L(" · 1 Trasse zurück in den Vorrat", " · 1 line back to stock");
       else if (back > 1) text2 += L(` · ${back} Trassen zurück in den Vorrat`, ` · ${back} lines back to stock`);
+      if ((pv.ct ?? 0) > 0) text2 += ` · +${Config.ctText(pv.ct!)} ct/kWh`;
       if (!ok2) text2 = pv.reason ?? "";
       this._drawTag(c, this.placePos.x + 16, this.placePos.y - 12, text2, ok2);
     }
@@ -1342,6 +1343,7 @@ export class MapView implements LayoutState {
       if (p.viaHub) t += L(` (−${pct} % Verlust, halbiert)`, ` (−${pct} % loss, halved)`);
       else t += L(` (−${pct} % Verlust)`, ` (−${pct} % loss)`);
     }
+    if ((p.ct ?? 0) > 0) t += ` · +${Config.ctText(p.ct!)} ct/kWh`;
     if (isPickTarget(reason)) t = L("Ziehen bis zu einem Punkt", "Drag to a point");
     return t;
   }

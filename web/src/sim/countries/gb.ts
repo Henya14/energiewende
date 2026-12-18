@@ -121,7 +121,7 @@ export const GB: Country = {
   // Offshore wind: one Windpark more, one Solarpark less.
   // Roadmap r9 (measured with test/bot_smart.ts, see test/roadmap_r9.test.ts):
   // a little above the others: the three interconnectors share what 2.5 would bring.
-  balance: { lullCold: 1.3, newRulesInventory: {}, startInventory: { wind: 1, solar: -1 }, sharedDayPoints: 2.5 },
+  balance: { lullCold: 1.05, newRulesInventory: { gas: 2 }, startInventory: { wind: 1, solar: -1 }, sharedDayPoints: 2.5 },
 };
 
 // English names for the German zone, region and place names on the map.

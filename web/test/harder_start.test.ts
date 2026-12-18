@@ -50,8 +50,8 @@ describe("A · old coal keeps a base load", () => {
   });
 
   it("a smaller demand takes only what it needs; the rest is not burned", () => {
-    const { coal, wind } = grid(1.0);
-    expect(coal.produced).toBeCloseTo(1.0, 1); // plus the line loss
+    const { town, coal, wind } = grid(1.0);
+    expect(coal.produced).toBeCloseTo(town.demand, 1); // plus the line loss
     expect(wind()).toBeCloseTo(0.0, 6);
   });
 

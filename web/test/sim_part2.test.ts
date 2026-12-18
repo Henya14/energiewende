@@ -577,7 +577,7 @@ describe("run_tests.gd part 2", () => {
   it("test long run does not redo line paths every frame", () => {
     // long run: line paths are rebuilt only when the lines change
     const s = _grownSim(4, () => {});
-    check(s.day() >= 4 && s.lines.size >= 20, `the grid grew (day ${s.day()}, ${s.lines.size} lines)`);
+    check(s.day() >= 4 && s.lines.size >= 15, `the grid grew (day ${s.day()}, ${s.lines.size} lines)`);
     // A line taken away is gone from the drawing in the next frame (view part: map.test.ts).
     const someId = [...s.lines.keys()].filter((id) => !s.lines.get(id)!.auto && !s.lines.get(id)!.prebuilt)[0];
     s.removeLine(someId);

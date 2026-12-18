@@ -76,6 +76,8 @@ interface Payable {
   ok: boolean;
   reason: string;
   usesToken: boolean;
+  /** ct this adds to the Strompreis (new rules; 0 when it costs nothing). */
+  ct?: number;
 }
 
 export interface LinePreview extends Payable {
@@ -130,7 +132,10 @@ export interface ActionResult {
 }
 
 export interface Wallet {
+  /** Pieces of split lines that give nothing back (see _giveBack). */
+  free: PowerLine[];
   inventory: Inventory;
+  ct: number;
 }
 
 export type JournalType = "build_line" | "remove_line" | "place" | "remove_node" | "buerger_pv" | "remove_buerger_pv" | "upgrade_line" | "trade_lines" | "move_node";
@@ -141,6 +146,11 @@ export interface JournalEntry {
   label: string;
   at: number;
   tokens: Inventory;
+  /** ct it added to today's Strompreis. The journal is cleared every evening,
+   * so an undo always gives them back to the day they were added on. */
+  ct?: number;
+  /** Pieces of split lines that gave nothing back before this action. */
+  free: PowerLine[];
   line?: PowerLine;
   node?: PowerNode;
   /** "place": the line it was put into, or null. */
@@ -153,6 +163,7 @@ export interface JournalEntry {
   oldPrebuilt?: boolean;
   /** "upgrade_line": the size before. */
   oldSize?: number;
+  oldPiece?: number;
   /** "move_node": where it stood, and what depended on the spot. */
   from?: MovedFrom;
 }
@@ -173,6 +184,7 @@ interface JournalData {
   oldRefundToken?: boolean;
   oldPrebuilt?: boolean;
   oldSize?: number;
+  oldPiece?: number;
   from?: MovedFrom;
 }
 
@@ -364,6 +376,9 @@ export class Sim {
   ecoShare = 0.0;
   ecoCo2 = 0.0;
 
+  /** Strompreis: ct added on each day (index = day). Saved. */
+  priceLog: number[] = [];
+
   _tickAcc = 0.0;
   _spawnPosCache: { key: string; pos: Vec2 } | null = null;
 
@@ -461,6 +476,10 @@ export class Sim {
         this.inventory.line_medium = get(this.inventory, "line_medium") + Config.MEDIUM_START;
         this.inventory.line_small = Math.max(0, get(this.inventory, "line_small") - Config.MEDIUM_START);
       }
+      // The Strompreis slows the start down; the pieces come day by day instead.
+      if (this.mode === Mode.TOKENS) {
+        for (const key in Config.START_LESS) this.inventory[key] = Math.max(0, get(this.inventory, key) - Config.START_LESS[key]);
+      }
       // Kampagne (roadmap r8): stars from earlier games bring a few extra tokens.
       const bonus = this.mode === Mode.TOKENS ? startBonus(this.campaignStars) : {};
       for (const [key, more] of Object.entries(bonus)) this.inventory[key] = get(this.inventory, key) + more;
@@ -503,9 +522,10 @@ export class Sim {
     return (countryById(this.country)?.balance?.exportDayGwh ?? Config.EXPORT_DAY_GWH) * this._borderShare();
   }
 
-  /** GWh one border point brings per day. */
+  /** GWh one border point brings today. */
   importDayGwh(): number {
-    return Config.IMPORT_DAY_GWH * this._borderShare();
+    const more = this.classicRules ? 0.0 : Config.IMPORT_DAY_MORE * (this.day() - 1);
+    return (Config.IMPORT_DAY_GWH + more) * this._borderShare();
   }
 
   /** The border points of this game: the Godot rules know the old ones only. */
@@ -640,9 +660,9 @@ export class Sim {
     const rule = Rules.demandFactor(then, K.HOUSING, hour);
     const out = { homes: 0.0, industry: 0.0 };
     for (const n of this.nodes.values()) {
-      if (n.kind === K.INDUSTRY) out.industry += n.baseDemand * g;
+      if (n.kind === K.INDUSTRY) out.industry += n.baseDemand * g * this.industryCurve(hour);
       else if (n.kind === K.HOUSING) {
-        out.homes += maxf(0.0, n.baseDemand * g * Sim.housingCurve(hour) * rule * cold - n.rooftopPv * this.sunAtHour(h) * this.solarMult);
+        out.homes += maxf(0.0, n.baseDemand * g * this.homeCurve(hour) * rule * cold - n.rooftopPv * this.sunAtHour(h) * this.solarMult);
       }
     }
     return out;
@@ -686,10 +706,24 @@ export class Sim {
     return this.dipAt(h) >= 0 ? w * Config.WIND_DIP : w;
   }
 
-  static housingCurve(h: number): number {
+  static curveAt(curve: readonly number[], h: number): number {
     const i = intMod(toInt(Math.floor(h)), 24);
     const j = intMod(i + 1, 24);
-    return lerpf(Config.HOUSING_CURVE[i], Config.HOUSING_CURVE[j], h - Math.floor(h));
+    return lerpf(curve[i], curve[j], h - Math.floor(h));
+  }
+
+  static housingCurve(h: number): number {
+    return Sim.curveAt(Config.HOUSING_CURVE, h);
+  }
+
+  /** Homes' demand at this hour of the day, as a factor on their base. */
+  homeCurve(h: number): number {
+    return this.classicRules ? Sim.housingCurve(h) : Sim.curveAt(Config.HOUSING_CURVE_NEW, h);
+  }
+
+  /** Industry's demand at this hour of the day (always 1 under classic rules). */
+  industryCurve(h: number): number {
+    return this.classicRules ? 1.0 : Sim.curveAt(Config.INDUSTRY_CURVE_NEW, h);
   }
 
   growth(): number {
@@ -756,10 +790,10 @@ export class Sim {
       n.available = 0.0;
       switch (n.kind) {
         case K.INDUSTRY:
-          n.demand = n.baseDemand * g;
+          n.demand = n.baseDemand * g * this.industryCurve(h);
           break;
         case K.HOUSING: {
-          const net = n.baseDemand * g * Sim.housingCurve(h) * Rules.demandFactor(this, K.HOUSING, h) * this.lullCold() - n.rooftopPv * s * this.solarMult;
+          const net = n.baseDemand * g * this.homeCurve(h) * Rules.demandFactor(this, K.HOUSING, h) * this.lullCold() - n.rooftopPv * s * this.solarMult;
           n.demand = maxf(0.0, net);
           n.available = maxf(0.0, -net);
           break;
@@ -1660,6 +1694,8 @@ export class Sim {
     // A new day: what was built yesterday stays built.
     this.journal.length = 0;
     for (const key in sup.give) this.inventory[key] = get(this.inventory, key) + sup.give[key];
+    const delivery = this.dailyDelivery();
+    for (const key in delivery) this.inventory[key] = get(this.inventory, key) + delivery[key];
     const give = u.give ?? {};
     for (const key in give) this.inventory[key] = get(this.inventory, key) + give[key];
     // A deal's price: it was payable when offered, and nothing can be built
@@ -1682,6 +1718,52 @@ export class Sim {
     const uTitle = Rules.upgradeTitle(u.id, u.title);
     this.events.push({ text: L(`${sup.title} und ${uTitle}${price}`, `${sup.title} and ${uTitle}${price}`), pos: null });
     this.solve(0.0);
+  }
+
+  // --- Strompreis (Config.PRICE_*) ----------------------------------------------------
+
+  /** What this evening delivers on top of the cards ({} under classic rules).
+   * The evening belongs to the day that just started. */
+  dailyDelivery(): Readonly<Inventory> {
+    if (this.classicRules || this.mode !== Mode.TOKENS) return {};
+    return Config.DAILY_DELIVERY[this.day() - 2] ?? {};
+  }
+
+  /** The power price in ct/kWh: the base, what was built today, and half of
+   * what was built yesterday. Never above PRICE_MAX. */
+  price(): number {
+    const d = this.day();
+    return Config.PRICE_BASE + (this.priceLog[d] ?? 0.0) + (this.priceLog[d - 1] ?? 0.0) * Config.PRICE_NEXT_DAY;
+  }
+
+  /** ct that still fit under PRICE_MAX today. */
+  priceRoom(): number {
+    return this.classicRules ? Infinity : maxf(0.0, Config.PRICE_MAX - this.price());
+  }
+
+  /** ct a piece adds right now. What is always allowed
+   * (PRICE_ALWAYS) adds only what still fits. */
+  priceOf(key: string): number {
+    if (this.classicRules) return 0.0;
+    const ct = Config.PRICE_CT[key] ?? 0.0;
+    return Config.PRICE_ALWAYS.has(key) ? Math.min(ct, this.priceRoom()) : ct;
+  }
+
+  /** "" or why `ct` more do not fit under the limit today. */
+  priceBlocked(ct: number): string {
+    if (ct <= this.priceRoom() + 1e-9) return "";
+    const n = (x: number): string => Config.ctText(x);
+    return L(
+      `Strompreis am Limit: +${n(ct)} ct passen nicht mehr unter ${n(Config.PRICE_MAX)} ct/kWh. Morgen sinkt er wieder.`,
+      `Power price at its limit: +${n(ct)} ct would go above ${n(Config.PRICE_MAX)} ct/kWh. It falls again tomorrow.`,
+    );
+  }
+
+  _addPrice(ct: number): void {
+    if (ct === 0.0 || this.classicRules) return;
+    const d = this.day();
+    while (this.priceLog.length <= d) this.priceLog.push(0.0);
+    this.priceLog[d] = maxf(0.0, this.priceLog[d] + ct);
   }
 
   /** Roadmap 2: a deal is offered only when the stock holds its price. */
@@ -1848,6 +1930,9 @@ export class Sim {
 
   _withToken<T extends Payable>(result: T, key: string): T {
     if (get(this.inventory, key) > 0) {
+      result.ct = this.priceOf(key);
+      result.reason = this.priceBlocked(result.ct);
+      if (result.reason !== "") return result;
       result.usesToken = true;
       result.ok = true;
     } else {
@@ -1858,6 +1943,7 @@ export class Sim {
 
   _pay(result: Payable, key: string): void {
     if (result.usesToken) this.inventory[key] -= 1;
+    this._addPrice(result.ct ?? 0.0);
   }
 
   buildLine(a: number, b: number, size: number, bend: Geo.Bend = 0): LinePreview {
@@ -1906,6 +1992,10 @@ export class Sim {
       return result;
     }
     if (get(this.inventory, Sim.lineKey(to)) > 0) {
+      // Only the step up: small first and then bigger costs as much as bigger at once.
+      result.ct = this.classicRules ? 0.0 : Config.PRICE_CT[Sim.lineKey(to)] - Config.PRICE_CT[Sim.lineKey(line.size)];
+      result.reason = this.priceBlocked(result.ct);
+      if (result.reason !== "") return result;
       result.usesToken = true;
       result.ok = true;
     } else {
@@ -1923,14 +2013,16 @@ export class Sim {
     const oldPrebuilt = line.prebuilt;
     const oldSize = line.size;
     // One step, nothing in between can fail: give the old line back, pay the new one.
-    if (this._refunds(line)) this.inventory[Sim.lineKey(oldSize)] = get(this.inventory, Sim.lineKey(oldSize)) + 1;
+    this._giveBack(line);
     this._pay(p, Sim.lineKey(to));
+    const oldPiece = line.piece;
+    line.piece = 0; // paid for on its own now
     line.size = to;
     line.refundToken = true;
     // Paid for now: it gives its token back like any line the player laid.
     if (!this.classicRules) line.prebuilt = false;
     this._applyCapacity(line);
-    this._record("upgrade_line", L("Trasse aufwerten", "Upgrade line"), before, { line, oldRefundToken, oldPrebuilt, oldSize });
+    this._record("upgrade_line", L("Trasse aufwerten", "Upgrade line"), before, { line, oldRefundToken, oldPrebuilt, oldSize, oldPiece });
     this.solve(0.0);
     return p;
   }
@@ -1951,10 +2043,26 @@ export class Sim {
       this.lines.delete(line.id);
       return;
     }
-    if (this._refunds(line)) {
-      this.inventory[Sim.lineKey(line.size)] = get(this.inventory, Sim.lineKey(line.size)) + 1;
-    }
+    this._giveBack(line);
     this.lines.delete(line.id);
+  }
+
+  /** Puts a line's token back into the stock. Henrik, 2026-12-18: a line split
+   * by an Umspannwerk gave its whole token back with the first half, and the
+   * other half went on for free. New rules: while another piece of it still
+   * stands, that piece takes the token over; the last one gives it back. */
+  _giveBack(line: PowerLine): void {
+    if (!this._refunds(line)) return;
+    const heir = this.otherPiece(line);
+    if (heir !== null) heir.refundToken = true;
+    else this.inventory[Sim.lineKey(line.size)] = get(this.inventory, Sim.lineKey(line.size)) + 1;
+  }
+
+  /** Another standing piece of the line this one was split from, or null. */
+  otherPiece(line: PowerLine): PowerLine | null {
+    if (this.classicRules || line.piece === 0) return null;
+    for (const l of this.lines.values()) if (l.piece === line.piece && l.id !== line.id) return l;
+    return null;
   }
 
   /** Whether removing this line gives its token back. Henrik, play-test 6:
@@ -2055,7 +2163,13 @@ export class Sim {
   /** Only what the player built: towns, imports and the old coal stay. */
   canMoveNode(id: number): boolean {
     const n = this.nodes.get(id);
-    return n !== undefined && n.built && n.kind in Sim.BUILD_KEYS;
+    return n !== undefined && n.built && n.kind in Sim.BUILD_KEYS && !this.staysPut(n);
+  }
+
+  /** A coal or gas plant cannot be carried around (Config.PLANT_UNDO_HOURS):
+   * no moving, and demolishing it gives no piece back. New rules only. */
+  staysPut(n: PowerNode): boolean {
+    return !this.classicRules && n.built && (n.kind === K.COAL || n.kind === K.GAS);
   }
 
   /** What moving node `id` to p would do. Never changes state. */
@@ -2108,10 +2222,6 @@ export class Sim {
       oldLines.push(line);
       this.lines.delete(line.id);
     }
-    for (const lineId of pv.drop) {
-      const line = oldLines.find((l) => l.id === lineId)!;
-      if (this._refunds(line)) this.inventory[Sim.lineKey(line.size)] = get(this.inventory, Sim.lineKey(line.size)) + 1;
-    }
     n.pos = pv.pos!;
     n.siteFactor = pv.factor;
     if (n.kind === K.BATTERY) {
@@ -2124,6 +2234,8 @@ export class Sim {
       this._applyCapacity(line);
       this.lines.set(line.id, line);
     }
+    // After the kept lines are back: one of them may be a piece of a dropped one.
+    for (const lineId of pv.drop) this._giveBack(oldLines.find((l) => l.id === lineId)!);
     this._autoLink(n);
     const got = this._checkBuildAchievements();
     pv.label = L(`${n.name} verschieben`, `Move ${lowerName(n)}`);
@@ -2389,6 +2501,7 @@ export class Sim {
     const lb = this._createLine(n.id, line.b, line.size, { path: second, length: Geo._length(second) });
     la.refundToken = line.refundToken;
     lb.refundToken = false;
+    la.piece = lb.piece = line.piece !== 0 ? line.piece : line.id;
     la.prebuilt = line.prebuilt;
     lb.prebuilt = line.prebuilt;
     return { old: line, halves: [la, lb] };
@@ -2413,7 +2526,7 @@ export class Sim {
     }
     this._removeLinesOf(id);
     const key = Sim.BUILD_KEYS[n.kind];
-    this.inventory[key] = get(this.inventory, key) + 1;
+    if (!this.staysPut(n)) this.inventory[key] = get(this.inventory, key) + 1;
     this.nodes.delete(id);
     this._record("remove_node", L(`${n.name} abreißen`, `Remove ${lowerName(n)}`), before, { node: n, lines: itsLines });
     this.solve(0.0);
@@ -2425,6 +2538,7 @@ export class Sim {
     if (!this.canShutDown(id)) return false;
     if (this.shutdownBlocked() !== "") return false;
     const n = this.nodes.get(id)!;
+    this._addPrice(this.classicRules ? 0.0 : Config.PRICE_SHUTDOWN);
     // Shutting down pays Strukturhilfe and cannot be taken back. Older entries
     // could refer to its lines, so the journal starts fresh.
     this.journal.length = 0;
@@ -2472,16 +2586,20 @@ export class Sim {
   /** "" or why no old coal plant can be shut down now: one per day (new
    * rules, play-test 6), so a day-1 sweep of every plant is not possible. */
   shutdownBlocked(): string {
-    if (this.classicRules || this.lastShutdownDay !== this.day()) return "";
+    if (this.classicRules) return "";
+    if (this.lastShutdownDay !== this.day()) return this.priceBlocked(Config.PRICE_SHUTDOWN);
     return L("Heute wurde schon ein Kraftwerk abgeschaltet. Das nächste geht ab morgen.", "A plant was already shut down today. The next one can go tomorrow.");
   }
 
   applyBuergerPv(id: number): ActionResult {
     if (!this.nodes.has(id) || this.nodes.get(id)!.kind !== K.HOUSING) return { ok: false, reason: L("Bürger-PV geht nur auf Wohngebieten", "Rooftop solar only goes on residential areas") };
     if (get(this.inventory, "buerger_pv") <= 0) return { ok: false, reason: L("Keine Bürger-PV im Vorrat", "No rooftop solar in stock") };
+    const dear = this.priceBlocked(this.priceOf("buerger_pv"));
+    if (dear !== "") return { ok: false, reason: dear };
     const n = this.nodes.get(id)!;
     const before = this._wallet();
     this.inventory.buerger_pv -= 1;
+    this._addPrice(this.priceOf("buerger_pv"));
     n.rooftopPv += Config.BUERGER_PV_RATED;
     this._record("buerger_pv", L(`Bürger-PV in ${n.name}`, `Rooftop solar in ${placeName(n.name)}`), before, { node: n });
     this.events.push({ text: L(`Bürger-PV in ${n.name}`, `Rooftop solar in ${placeName(n.name)}`), pos: n.pos });
@@ -2511,14 +2629,14 @@ export class Sim {
 
   /** Demand before the area's own roofs: housing follows the day curve. */
   grossDemand(n: PowerNode): number {
-    if (n.kind === K.HOUSING) return n.baseDemand * this.growth() * Sim.housingCurve(this.hourOfDay());
+    if (n.kind === K.HOUSING) return n.baseDemand * this.growth() * this.homeCurve(this.hourOfDay());
     return n.demand;
   }
 
   // --- Undo ---------------------------------------------------------------------------
 
   _wallet(): Wallet {
-    return { inventory: { ...this.inventory } };
+    return { free: [...this.lines.values()].filter((l) => !l.refundToken), inventory: { ...this.inventory }, ct: this.priceLog[this.day()] ?? 0.0 };
   }
 
   _record(type: JournalType, label: string, before: Wallet, data: JournalData): void {
@@ -2527,7 +2645,7 @@ export class Sim {
       const d = this.inventory[key] - get(before.inventory, key);
       if (d !== 0) tokens[key] = d;
     }
-    const entry: JournalEntry = { type, label, at: this.hourTotal, tokens, ...data };
+    const entry: JournalEntry = { type, label, at: this.hourTotal, tokens, ct: (this.priceLog[this.day()] ?? 0.0) - before.ct, free: before.free, ...data };
     const what = data.node !== undefined ? Sim.BUILD_KEYS[data.node.kind] : data.line !== undefined ? Sim.lineKey(data.line.size) : undefined;
     this.onAction?.(what !== undefined ? `${type}:${what}` : type);
     this.journal.push(entry);
@@ -2555,6 +2673,7 @@ export class Sim {
     // All checks passed: from here on nothing can fail half-way.
     this.onAction?.("undo");
     for (const key in e.tokens) this.inventory[key] = get(this.inventory, key) - e.tokens[key];
+    this._addPrice(-(e.ct ?? 0.0));
     switch (e.type) {
       case "build_line":
         this._revokeAchievements(e.achieved ?? []);
@@ -2603,10 +2722,13 @@ export class Sim {
       case "upgrade_line":
         e.line!.size = e.oldSize ?? LineSize.SMALL;
         e.line!.refundToken = e.oldRefundToken!;
+        e.line!.piece = e.oldPiece ?? 0;
         e.line!.prebuilt = e.oldPrebuilt ?? e.line!.prebuilt;
         this._applyCapacity(e.line!);
         break;
     }
+    // A piece that took a token over gives it up again (_giveBack).
+    for (const l of e.free) l.refundToken = false;
     this.journal.pop();
     this.solve(0.0);
     return { ok: true, reason: "", label: e.label };
@@ -2633,6 +2755,10 @@ export class Sim {
         if (this.parallelCount(e.line!.a, e.line!.b) >= Config.MAX_PARALLEL) return L(`Höchstens ${Config.MAX_PARALLEL} Trassen zwischen zwei Punkten`, `At most ${Config.MAX_PARALLEL} lines between two points`);
         break;
       case "place":
+        if (e.type === "place" && this.staysPut(e.node!) && this.hourTotal - e.at > Config.PLANT_UNDO_HOURS) {
+          return L("Das Kraftwerk läuft schon und bleibt, wo es steht", "The plant is running already and stays where it is");
+        }
+      // falls through
       case "buerger_pv":
       case "remove_buerger_pv":
         if (!this.nodes.has(e.node!.id)) return L("Das gibt es nicht mehr", "That is gone");

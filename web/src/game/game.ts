@@ -1412,8 +1412,8 @@ export class Game implements GameApi {
       kind: "confirm",
       title: L(`${node.name} abschalten?`, `Shut down ${placeName(node.name)}?`),
       body: L(
-        `Das Kraftwerk geht für immer vom Netz, ${lines}. Als Strukturhilfe bekommst du ${this._shutdownReward()}.${this.sim!.classicRules ? "" : " Pro Tag geht nur ein Kraftwerk vom Netz."}\n\nReicht die Versorgung ohne ${node.kind === K.NUCLEAR ? "den Atomstrom" : "die Kohle"}?`,
-        `The plant goes off the grid for good, ${lines}. As transition aid you get ${this._shutdownReward()}.${this.sim!.classicRules ? "" : " Only one plant per day can go."}\n\nIs the supply enough without the ${node.kind === K.NUCLEAR ? "nuclear power" : "coal"}?`,
+        `Das Kraftwerk geht für immer vom Netz, ${lines}. Als Strukturhilfe bekommst du ${this._shutdownReward()}.${this.sim!.classicRules ? "" : ` Pro Tag geht nur ein Kraftwerk vom Netz. Der Strompreis steigt um ${Config.ctText(Config.PRICE_SHUTDOWN)} ct/kWh.`}\n\nReicht die Versorgung ohne ${node.kind === K.NUCLEAR ? "den Atomstrom" : "die Kohle"}?`,
+        `The plant goes off the grid for good, ${lines}. As transition aid you get ${this._shutdownReward()}.${this.sim!.classicRules ? "" : ` Only one plant per day can go. The power price rises by ${Config.ctText(Config.PRICE_SHUTDOWN)} ct/kWh.`}\n\nIs the supply enough without the ${node.kind === K.NUCLEAR ? "nuclear power" : "coal"}?`,
       ),
     };
   }
@@ -1428,6 +1428,7 @@ export class Game implements GameApi {
       } else if (sim.canRemoveNode(n) && sim.demolishBlocked(-1, n) !== "") {
         this.toast(sim.demolishBlocked(-1, n), true);
       } else if (sim.canRemoveNode(n)) {
+        if (sim.staysPut(node)) this.toast(L("Abgerissen: Kraftwerke kommen nicht in den Vorrat zurück. Mit Z rückgängig machen.", "Demolished: power plants do not come back to your stock. Undo with Z."));
         sim.removeNode(n);
       } else if (node.kind === K.HOUSING && node.rooftopPv > 0.001) {
         sim.removeBuergerPv(n);
@@ -1440,6 +1441,7 @@ export class Game implements GameApi {
     if (l !== -1) {
       if (sim.lines.get(l)!.auto) this.toast(L("Parkverbindung: verschwindet mit dem Park", "Park connection: goes away with the park"), true);
       else if (sim.demolishBlocked(l, -1) !== "") this.toast(sim.demolishBlocked(l, -1), true);
+      else if (sim.otherPiece(sim.lines.get(l)!) !== null) this.toast(L("Abgerissen. Ein anderes Stück dieser Trasse steht noch: Sie kommt in den Vorrat zurück, wenn auch das letzte weg ist.", "Demolished. Another piece of this line still stands: it goes back to your stock when the last one is gone too."));
       sim.removeLine(l);
     }
   }
@@ -1477,8 +1479,12 @@ export class Game implements GameApi {
       case K.HOUSING:
         body =
           n.kind === K.INDUSTRY
-            ? L("Industrie: braucht rund um die Uhr gleich viel Strom.", "Industry: needs the same power around the clock.")
-            : L("Wohngebiet: braucht abends am meisten, nachts weniger.", "Residential area: needs most in the evening, less at night.");
+            ? sim.classicRules
+              ? L("Industrie: braucht rund um die Uhr gleich viel Strom.", "Industry: needs the same power around the clock.")
+              : L("Industrie: arbeitet am Tag (8 bis 17 Uhr am meisten), nachts läuft wenig.", "Industry: works by day (most from 8:00 to 17:00), little runs at night.")
+            : sim.classicRules
+              ? L("Wohngebiet: braucht abends am meisten, nachts weniger.", "Residential area: needs most in the evening, less at night.")
+              : L("Wohngebiet: braucht abends gegen 19 Uhr am meisten, morgens etwas, nachts um 4 am wenigsten.", "Residential area: needs most around 19:00, some in the morning, least at 4:00 at night.");
         if (n.rooftopPv > 0.0) {
           // Play-test 2: it was not visible how much came from the roofs.
           const gross = sim.grossDemand(n);
@@ -1536,7 +1542,9 @@ export class Game implements GameApi {
           if (n.lastDayPeak >= 0.0) body += L(` Am meisten: ${f1(n.lastDayPeak)} GW.`, ` At most: ${f1(n.lastDayPeak)} GW.`);
         }
         body += n.built
-          ? L("\n\nSelbst gebaut. Rechtsklick: abreißen (ohne Strukturhilfe)", "\n\nBuilt by you. Right-click: demolish (no transition aid)")
+          ? sim.staysPut(n)
+            ? L("\n\nSelbst gebaut und bleibt hier stehen. Rechtsklick: abreißen, es kommt nicht in den Vorrat zurück.", "\n\nBuilt by you, and it stays here. Right-click: demolish; it does not come back to your stock.")
+            : L("\n\nSelbst gebaut. Rechtsklick: abreißen (ohne Strukturhilfe)", "\n\nBuilt by you. Right-click: demolish (no transition aid)")
           : L(`\n\nAbschalten bringt Strukturhilfe (${this._shutdownReward()}) und Punkte für den Kohleausstieg.`, `\n\nShutting it down pays transition aid (${this._shutdownReward()}) and coal phase-out points.`);
         if (!n.built && sim.shutdownBlocked() !== "") body += `\n${sim.shutdownBlocked()}`;
         break;
@@ -1599,14 +1607,14 @@ export class Game implements GameApi {
           `Füllstand: ${formatFixed(n.stored, 0)} / ${formatFixed(Rules.batteryCapacity(n), 0)} GWh\n${state} mit ${f1(Math.abs(n.batteryFlow))} GW\n\nLädt nur mit Ökostrom-Überschuss.${loss}`,
           `Level: ${formatFixed(n.stored, 0)} / ${formatFixed(Rules.batteryCapacity(n), 0)} GWh\n${state} at ${f1(Math.abs(n.batteryFlow))} GW\n\nCharges only with surplus green power.${loss}`,
         );
-        if (n.capacity > 0.0) body += L("\nPumpspeicher im Gebirge: fasst dreimal so viel.", "\nPumped storage in the mountains: holds three times as much.");
+        if (n.capacity > 0.0) body += L("\nPumpspeicher im Gebirge: fasst doppelt so viel.", "\nPumped storage in the mountains: holds twice as much.");
         break;
       }
       case K.IMPORT: {
         const perDay = formatFixed(sim.importDayGwh(), 1).replace(".0", "");
         body = L(
-          `Ökostrom aus den Nachbarländern (Wind und Wasser). Liefert bis ${f1(Config.RATED[K.IMPORT])} GW, Tag und Nacht, aber nur ${perDay} GWh pro Tag. Läuft nach Wind, Sonne und Speicher, vor der Kohle.\n\nGerade: ${f1(n.produced)} GW\nHeute noch: ${formatFixed(n.stored, 0)} GWh (um Mitternacht wieder voll)`,
-          `Green power from the neighbouring countries (wind and water). Delivers up to ${f1(Config.RATED[K.IMPORT])} GW, day and night, but only ${perDay} GWh per day. Runs after wind, sun and storage, before coal.\n\nNow: ${f1(n.produced)} GW\nLeft today: ${formatFixed(n.stored, 0)} GWh (full again at midnight)`,
+          `Ökostrom aus den Nachbarländern (Wind und Wasser). Liefert bis ${f1(Config.RATED[K.IMPORT])} GW, Tag und Nacht, aber heute nur ${perDay} GWh${sim.classicRules ? "" : " (jeden Tag mehr)"}. Läuft nach Wind, Sonne und Speicher, vor der Kohle.\n\nGerade: ${f1(n.produced)} GW\nHeute noch: ${formatFixed(n.stored, 0)} GWh (um Mitternacht wieder voll)`,
+          `Green power from the neighbouring countries (wind and water). Delivers up to ${f1(Config.RATED[K.IMPORT])} GW, day and night, but only ${perDay} GWh today${sim.classicRules ? "" : " (more every day)"}. Runs after wind, sun and storage, before coal.\n\nNow: ${f1(n.produced)} GW\nLeft today: ${formatFixed(n.stored, 0)} GWh (full again at midnight)`,
         );
         if (!sim.classicRules) {
           body += L(
@@ -1647,11 +1655,11 @@ export class Game implements GameApi {
       ? n.gasOn
         ? {
             label: L("Auf Bereitschaft", "Standby"),
-            tip: L("Läuft dann erst, wenn der Speicher leer ist. Spart CO₂. Verschieben: auf der Karte ziehen.", "Then runs only when the storage is empty. Saves CO₂. To move it: drag it on the map."),
+            tip: L("Läuft dann erst, wenn der Speicher leer ist. Spart CO₂.", "Then runs only when the storage is empty. Saves CO₂."),
           }
         : {
             label: L("Einschalten", "Switch on"),
-            tip: L("Läuft dann vor dem Speicher, damit der für den Abend voll bleibt. Kostet CO₂. Verschieben: auf der Karte ziehen.", "Then runs before the storage, so that stays full for the evening. Costs CO₂. To move it: drag it on the map."),
+            tip: L("Läuft dann vor dem Speicher, damit der für den Abend voll bleibt. Kostet CO₂.", "Then runs before the storage, so that stays full for the evening. Costs CO₂."),
           }
       : sim.canMoveNode(n.id)
       ? {

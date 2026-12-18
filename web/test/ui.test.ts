@@ -189,7 +189,7 @@ describe("left panel words (hud.gd refresh)", () => {
   it("stock: coins in mode A, the price when none is left in mode B, nothing for select", () => {
     const s = new Sim();
     s.start(Config.Mode.TOKENS, 1);
-    expect(toolStock(s, "wind")).toEqual({ count: Config.START_INVENTORY_TOKENS.wind, empty: false });
+    expect(toolStock(s, "wind")).toEqual({ count: Config.START_INVENTORY_TOKENS.wind - Config.START_LESS.wind, empty: false });
     expect(toolStock(s, "buerger_pv")).toEqual({ count: 0, empty: true });
     expect(toolStock(s, "")).toEqual({ count: -1, empty: false });
     expect(toolStock(null, "wind").count).toBe(-1);

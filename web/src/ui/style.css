@@ -282,6 +282,12 @@ h4 {
   width: 42px;
   text-align: right;
 }
+/* "26,5 ct/kWh" */
+.meter-value.wide {
+  width: auto;
+  min-width: 74px;
+  white-space: nowrap;
+}
 .lp-build {
   display: flex;
   align-items: center;
@@ -557,8 +563,9 @@ h4 {
     zoom: 1.4;
   }
 }
-/* The week row is in the flow below the absolutely placed bar: when it does
- * not fit in one line it wraps, and the box grows. */
+/* The week row is in the flow below the absolutely placed bar. Name above,
+ * number below, never a second row: it used to wrap whenever the storage text
+ * got longer, and everything below jumped (Henrik, 2026-12-18). */
 .bbar.with-stats {
   height: auto;
   min-height: 72px;
@@ -571,17 +578,18 @@ h4 {
 .bb-stats {
   position: relative;
   display: flex;
-  flex-wrap: wrap;
   justify-content: space-between;
-  gap: 1px 12px;
+  gap: 8px;
   padding-top: 3px;
   border-top: 1px solid rgba(122, 106, 85, 0.35);
   font-size: 11px;
-  line-height: 15px;
+  line-height: 13px;
   color: var(--ink-soft);
   white-space: nowrap;
+  font-variant-numeric: tabular-nums;
 }
 .bb-stats b {
+  display: block;
   font-weight: 800;
   color: var(--ink);
 }
@@ -1626,10 +1634,11 @@ h4 {
   min-width: 0;
   display: flex;
   flex-direction: column;
-  gap: 3px;
+  gap: 2px;
 }
 .ph-meters .meter {
   font-size: 11px;
+  line-height: 14px;
   gap: 6px;
 }
 .ph-meters .meter-name {
@@ -1637,6 +1646,13 @@ h4 {
 }
 .ph-meters .meter-value {
   width: 30px;
+}
+/* No room on a phone: "45 ct", the unit is in the tip. */
+.ph-meters .meter-value.wide {
+  min-width: 36px;
+}
+.ph-meters .meter-unit {
+  display: none;
 }
 .ph-meters .meter-bar {
   height: 6px;
@@ -2693,11 +2709,14 @@ h4 {
   .left-panel .tools {
     gap: 1px;
   }
+  .left-panel .lp-trades {
+    gap: 3px;
+  }
   .left-panel .lp-hint {
     display: none;
   }
   .lp-trades .btn {
-    min-height: 27px;
+    min-height: 26px;
     padding: 2px;
   }
   .lp-trades .trade-side svg {
@@ -2706,4 +2725,37 @@ h4 {
   .lp-trades .trade-side small {
     margin-top: 1px;
   }
+}
+
+/* Strompreis: what a tool adds, and tools that no longer fit today. */
+.tool-ct {
+  flex: none;
+  font-size: 11px;
+  color: var(--ink-soft);
+}
+.left-panel .tool {
+  gap: 5px;
+}
+.left-panel .tool-name {
+  font-size: 13px;
+  white-space: nowrap;
+}
+.left-panel .chips {
+  min-width: 40px;
+  gap: 3px;
+  font-size: 12px;
+}
+.tool.dear .tool-name,
+.tool.dear .tool-ct,
+.tb-tool.dear {
+  opacity: 0.45;
+}
+/* The dark lull and an incident each add a line above the tools; the rows give
+ * it back, or the last tool (Abreißen) is cut off on a laptop. */
+.left-panel:has(.lull) .tool,
+.left-panel:has(.incident) .tool {
+  min-height: 23px;
+}
+.left-panel:has(.lull):has(.incident) .tool {
+  min-height: 21px;
 }

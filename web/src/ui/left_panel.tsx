@@ -162,7 +162,7 @@ export function DemandForecast({ hours, width = 214, height = 34 }: { hours: rea
   );
 }
 
-export function Meter(props: { name: string; share: number; color: string; tip: string; corridor?: boolean }) {
+export function Meter(props: { name: string; share: number; color: string; tip: string; corridor?: boolean; value?: string; unit?: string }) {
   const v = Math.min(1, Math.max(0, props.share));
   return (
     <div class="meter" data-tip={props.tip}>
@@ -172,9 +172,30 @@ export function Meter(props: { name: string; share: number; color: string; tip: 
         <div class="meter-fill" style={{ width: `${v * 100}%`, background: props.color }} />
         {props.corridor && [Config.ECO_LOW, Config.ECO_HIGH].map((x) => <div key={x} class="meter-mark" style={{ left: `${x * 100}%` }} />)}
       </div>
-      <span class="meter-value">{pct(props.share)}</span>
+      <span class={props.unit !== undefined ? "meter-value wide" : "meter-value"}>
+        {props.value ?? pct(props.share)}
+        {props.unit !== undefined && <span class="meter-unit">{props.unit}</span>}
+      </span>
     </div>
   );
+}
+
+/** The Strompreis: the bar runs from the base price to the limit. */
+export function PriceMeter({ sim }: { sim: { classicRules: boolean; price(): number; priceRoom(): number } | null }) {
+  if (sim === null || sim.classicRules) return null;
+  const share = (sim.price() - Config.PRICE_BASE) / (Config.PRICE_MAX - Config.PRICE_BASE);
+  return <Meter name={L("Preis", "Price")} share={share} color={sim.priceRoom() < 2.5 ? Config.C_DANGER : Config.C_AMBER} tip={T.TIP_PRICE} value={`${Config.ctText(sim.price())} ct`} unit="/kWh" />;
+}
+
+/** "+5 ct" on a tool; "" where nothing is added. */
+export function toolCt(sim: { classicRules: boolean } | null, key: string): string {
+  const ct = sim === null || sim.classicRules ? 0 : Config.PRICE_CT[key] ?? 0;
+  return ct > 0 ? `+${Config.ctText(ct)}` : "";
+}
+
+/** True when today's price has no room left for this tool. */
+export function tooDear(sim: { classicRules: boolean; priceOf(key: string): number; priceBlocked(ct: number): string } | null, key: string): boolean {
+  return sim !== null && !sim.classicRules && key in Config.PRICE_CT && sim.priceBlocked(sim.priceOf(key)) !== "";
 }
 
 /** A wooden coin and "×n" (hud.gd Chips). */
@@ -270,6 +291,7 @@ export function LeftPanel({ game }: { game: GameApi }) {
       <Meter name="CO₂" share={sim !== null ? sim.co2Share() : 0} color={Config.C_COAL} tip={T.TIP_CO2} />
       <Meter name={L("Öko", "Green")} share={sim !== null ? sim.greenShareShown() : 0} color={Config.C_GREEN} tip={T.TIP_ECO} corridor />
       {sim !== null && showH2(sim) && <Meter name="H₂" share={sim.h2Stored / Rules.h2Cap(sim)} color={Config.C_H2} tip={h2Tip(sim.h2Stored, Rules.h2Cap(sim))} />}
+      <PriceMeter sim={sim} />
       <div class="lp-build">
         <span class="section-head">{L("BAUEN", "BUILD")}</span>
         <button class="btn" disabled={undoLabel === ""} data-tip={undoTip(undoLabel)} onClick={() => game.undo()}>
@@ -297,10 +319,11 @@ export function LeftPanel({ game }: { game: GameApi }) {
           const on = game.tool === t.id;
           const help = toolHelp(t.id);
           return (
-            <button key={t.id} class={`tool${on ? " on" : ""}${stock.empty ? " empty" : ""}`} data-tip={L(`${help.title} (Taste ${t.shortcut})\n${help.text}`, `${help.title} (key ${t.shortcut})\n${help.text}`)}
+            <button key={t.id} class={`tool${on ? " on" : ""}${stock.empty ? " empty" : ""}${tooDear(sim, t.key) ? " dear" : ""}`} data-tip={L(`${help.title} (Taste ${t.shortcut})\n${help.text}`, `${help.title} (key ${t.shortcut})\n${help.text}`)}
               onClick={() => game.selectTool(t.id)}>
               <span class="keydot">{t.shortcut}</span>
               <span class="tool-name">{t.label}</span>
+              {toolCt(sim, t.key) !== "" && <span class="tool-ct">{toolCt(sim, t.key)}</span>}
               <Chips count={stock.count} />
             </button>
           );

@@ -14,7 +14,7 @@ import { gameDaylight } from "../map/weather";
 import { formatFixed, roundi } from "../sim/gdmath";
 import { ToolIcon } from "./card_icon";
 import { clockText, dayText, toolStock } from "./format";
-import { Dial, Meter } from "./left_panel";
+import { Dial, Meter, PriceMeter, tooDear } from "./left_panel";
 import { InfoCard, StatsPanel, UnseenDot } from "./right_column";
 import * as T from "./texts";
 
@@ -124,6 +124,7 @@ function Meters({ game }: { game: GameApi }) {
     <div class="ph-meters">
       <Meter name="CO₂" share={sim !== null ? sim.co2Share() : 0} color={Config.C_COAL} tip={T.TIP_CO2} />
       <Meter name={L("Öko", "Green")} share={sim !== null ? sim.greenShareShown() : 0} color={Config.C_GREEN} tip={T.TIP_ECO} corridor />
+      <PriceMeter sim={sim} />
     </div>
   );
 }
@@ -197,7 +198,7 @@ export function ToolBar({ game, rail }: { game: GameApi; rail: boolean }) {
           const help = toolHelp(t.id);
           const badge = stock.count >= 0 ? `×${stock.count}` : "";
           return (
-            <button key={t.id} class={`tb-tool${on ? " on" : ""}${stock.empty ? " empty" : ""}`} data-tip={`${help.title}\n${help.text}`} aria-label={t.label} aria-pressed={on}
+            <button key={t.id} class={`tb-tool${on ? " on" : ""}${stock.empty ? " empty" : ""}${tooDear(sim, t.key) ? " dear" : ""}`} data-tip={`${help.title}\n${help.text}`} aria-label={t.label} aria-pressed={on}
               data-tool={t.id} onClick={() => game.selectTool(t.id)}>
               <ToolIcon tool={t.id} />
               <span class="tb-name">{SHORT_TOOL_NAMES[t.id]}</span>

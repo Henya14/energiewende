@@ -2,7 +2,7 @@
 // yellow, then turns red with a countdown that matches the real loss time;
 // Lastabwurf takes an industry off the grid for SHED_HOURS so its power
 // reaches the city, at a visible cost and with a cooldown.
-import { afterAll, describe, expect, it } from "vitest";
+import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
 import * as Config from "../src/sim/config";
 import * as Geo from "../src/sim/geo";
 import * as Blackout from "../src/sim/blackout";
@@ -15,7 +15,16 @@ import { MapView } from "../src/map/map_view";
 import { FakeStorage, seeded } from "./fakes";
 import { BIG, K, add, emptySim } from "./gd_helpers";
 
-afterAll(() => Geo.setCountry("de"));
+// These tests time a blackout at a steady demand, with the curves of before
+// 2026-12-18; the new ones are tested in price.test.ts.
+beforeAll(() => {
+  vi.spyOn(Sim.prototype, "industryCurve").mockReturnValue(1.0);
+  vi.spyOn(Sim.prototype, "homeCurve").mockImplementation((h) => Sim.housingCurve(h));
+});
+afterAll(() => {
+  vi.restoreAllMocks();
+  Geo.setCountry("de");
+});
 
 const DT = Config.TICK_HOURS;
 

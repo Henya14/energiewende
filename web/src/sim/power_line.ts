@@ -22,6 +22,9 @@ export class PowerLine {
   /** Gives a line token back when demolished. False for
    * the second half of a line split by an Umspannwerk: the line was one token. */
   refundToken = true;
+  /** The line this one was split from, 0 when it was never split. New rules:
+   * the token comes back with the last piece of it (Sim._giveBack). */
+  piece = 0;
 
   flow = 0.0;
   /** Signed flow per source, used to color the animated dots. */

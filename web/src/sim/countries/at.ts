@@ -1,7 +1,7 @@
 // Österreich: the Alps cover the west and the south, the towns sit in the
 // valleys (Rheintal, Inntal, Salzach, Enns, Mur, Drau) and in the Danube and
 // Vienna basins. Rule "pumped": a Speicher may go into the mountains and holds
-// three times as much there (sim/rules.ts).
+// twice as much there (sim/rules.ts).
 import { Kind, LineSize } from "../config";
 import { L, addPlaceNames } from "../../i18n";
 import type { Country } from "./types";
@@ -12,8 +12,8 @@ export const AT: Country = {
   rule: "pumped",
   ruleTitle: L("Pumpspeicher", "Pumped storage"),
   blurb: L(
-    "Speicher dürfen in die Berge und fassen dort dreimal so viel. Trassen müssen durch die Täler.",
-    "Storage may go into the mountains and holds three times as much there. Lines must run through the valleys.",
+    "Speicher dürfen in die Berge und fassen dort doppelt so viel. Trassen müssen durch die Täler.",
+    "Storage may go into the mountains and holds twice as much there. Lines must run through the valleys.",
   ),
   // Wide and flat: the width sets the scale (Bodensee to Neusiedler See ~616 px).
   proj: { lon0: 9.5, lat0: 49.1, k: 120.0, cosLat: 0.673, originX: 323.5, originY: 230 },
@@ -138,7 +138,7 @@ export const AT: Country = {
   // Play-test 4: the gold badges are reachable now (6 wind farms, Pumpspeicher)
   // and Austria went up to 85.5 against 72: the later towns (tier 2 and 3)
   // need +0.5 GW each.
-  balance: { lullCold: 1.45, newRulesInventory: { battery: -1 }, startInventory: { wind: -1, battery: 1 }, sharedDayPoints: 3 },
+  balance: { lullCold: 1.3, newRulesInventory: { battery: -1 }, startInventory: { wind: -1, battery: 1 }, sharedDayPoints: 3 },
 };
 
 // English names for the German zone, region and place names on the map.

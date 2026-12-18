@@ -20,7 +20,7 @@ function game(country: string, seed = 5): Sim {
 }
 
 describe("Österreich: Pumpspeicher", () => {
-  it("a Speicher goes into the mountains and holds three times as much", () => {
+  it("a Speicher goes into the mountains and holds twice as much", () => {
     const s = game("at");
     const m = Geo.mountains()[0];
     const p = centroid(m.poly);
@@ -29,7 +29,7 @@ describe("Österreich: Pumpspeicher", () => {
     const pv = s.place(K.BATTERY, p);
     expect(pv.ok, pv.reason).toBe(true);
     const n = [...s.nodes.values()].find((x) => x.kind === K.BATTERY)!;
-    expect(Rules.batteryCapacity(n)).toBe(Config.BATTERY_CAPACITY * 3);
+    expect(Rules.batteryCapacity(n)).toBe(Config.BATTERY_CAPACITY * 2);
   });
 
   /** First land point straight below (dy > 0) or above the mountain, `gap` px outside it. */
@@ -207,7 +207,8 @@ describe("Polen: Kohleausstieg", () => {
     const base = countryById("pl")?.balance?.co2Budget ?? Config.CO2_BUDGET_GWH;
     // Balance 2026-12-17: the new rules tighten it once more (co2NewRules).
     const tighter = countryById("pl")?.balance?.co2NewRules ?? 1;
-    expect(tighter).toBeLessThan(1);
+    // 2026-12-18: with the Strompreis the coal exit takes longer, so Poland is
+    // not tightened on top of its rule any more.
     expect(s.co2Budget).toBeCloseTo(base * Rules.COAL_EXIT_BUDGET * tighter, 6);
     expect(s.co2Budget).toBeLessThan(base);
     const coal = [...s.nodes.values()].find((n) => n.kind === K.COAL && !n.built)!;

@@ -90,6 +90,11 @@ export const SPEED_TIPS = [
   L("Normales Tempo: ein Tag dauert 2,5 Minuten.", "Normal speed: a day takes 2.5 minutes."),
   L("Doppeltes Tempo.", "Double speed."),
 ] as const;
+const ct = Config.ctText;
+export const TIP_PRICE = L(
+  `Strompreis: Jeder Bau treibt ihn hoch (kleine Zahl am Werkzeug, in ct/kWh). Morgen zählt davon noch die Hälfte, übermorgen nichts mehr.\n\nGrundpreis ${ct(Config.PRICE_BASE)} ct/kWh, Obergrenze ${ct(Config.PRICE_MAX)} ct/kWh: Dann gehen bis morgen kein neuer Wind- oder Solarpark, kein Elektrolyseur, keine Bürger-PV und kein Abschalten. Trassen, Umspannwerke, Speicher, Gas und Kohle gehen immer.\n\nEin altes Kraftwerk abschalten: +${ct(Config.PRICE_SHUTDOWN)} ct/kWh. Abreißen senkt den Preis nicht.`,
+  `Power price: every build pushes it up (the small number on the tool, in ct/kWh). Tomorrow half of that still counts, the day after nothing.\n\nBase price ${ct(Config.PRICE_BASE)} ct/kWh, limit ${ct(Config.PRICE_MAX)} ct/kWh: then no new wind or solar farm, electrolyser, citizen PV or shutdown until tomorrow. Lines, substations, storage, gas and coal always work.\n\nShutting down an old plant: +${ct(Config.PRICE_SHUTDOWN)} ct/kWh. Demolishing does not lower the price.`,
+);
 export const TIP_CO2 = L(
   "CO₂-Budget der Woche: so viel ist schon verbraucht. Jede GWh Kohlestrom kostet Budget. Bei 100 % ist das Spiel verloren.\n\nZiel: Kohle nur laufen lassen, wenn Wind, Sonne und Speicher nicht reichen. Ein neues Kohlekraftwerk kann einen Engpass überbrücken, kostet aber Budget.",
   "The week's CO₂ budget: this much is used up already. Every GWh of coal power costs budget. At 100 % you lose the game.\n\nGoal: only run coal when wind, sun and storage are not enough. A new coal plant can bridge a shortage, but it costs budget.",

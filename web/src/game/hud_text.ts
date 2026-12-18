@@ -163,8 +163,8 @@ function _toolHelp(tool: string): ToolHelp {
       return {
         title: L("Auswählen", "Select"),
         text: L(
-          "Klicke auf ein Gebiet, ein Kraftwerk oder eine Trasse, um Details zu sehen. Ein Klick ins Leere hebt die Auswahl auf.\n\nVerschieben: ein eigenes Bauwerk anfassen und an den neuen Platz ziehen.\n\nZum Bauen links ein Werkzeug wählen (1–9). Nochmal klicken oder Esc: zurück zum Auswählen.",
-          "Click an area, a plant or a line to see details. Click empty space to clear the selection.\n\nMove: grab one of your own buildings and drag it to its new spot.\n\nTo build, pick a tool on the left (1–9). Click it again or press Esc: back to Select.",
+          "Klicke auf ein Gebiet, ein Kraftwerk oder eine Trasse, um Details zu sehen. Ein Klick ins Leere hebt die Auswahl auf.\n\nVerschieben: ein eigenes Bauwerk anfassen und an den neuen Platz ziehen (Kohle- und Gaskraftwerke bleiben stehen).\n\nZum Bauen links ein Werkzeug wählen (1–9). Nochmal klicken oder Esc: zurück zum Auswählen.",
+          "Click an area, a plant or a line to see details. Click empty space to clear the selection.\n\nMove: grab one of your own buildings and drag it to its new spot (coal and gas plants stay put).\n\nTo build, pick a tool on the left (1–9). Click it again or press Esc: back to Select.",
         ),
       };
     case "line_small":
@@ -218,7 +218,7 @@ function _toolHelp(tool: string): ToolHelp {
       // Only what this country allows: offshore zones, or the Pumpspeicher rule (Österreich).
       let text = L("Lädt mit Ökostrom, der sonst abgeregelt würde, und hilft abends und nachts.", "Charges with green power that would otherwise be curtailed, and helps in the evening and at night.");
       if (hasSea()) text += L(" Geht auch auf See in den Offshore-Zonen, direkt neben den Windparks.", " Also works at sea in the offshore zones, right next to the wind farms.");
-      if (Geo.country().rule === "pumped") text += L(" Im Gebirge wird er zum Pumpspeicher und fasst dreimal so viel.", " In the mountains it becomes pumped storage and holds three times as much.");
+      if (Geo.country().rule === "pumped") text += L(" Im Gebirge wird er zum Pumpspeicher und fasst doppelt so viel.", " In the mountains it becomes pumped storage and holds twice as much.");
       return { title: L("Speicher", "Storage"), text };
     }
     case "hub":
@@ -274,8 +274,8 @@ function _toolHelp(tool: string): ToolHelp {
       return {
         title: L("Abreißen", "Demolish"),
         text: L(
-          "Trasse oder Kraftwerk anklicken. Der Vorrat (oder die Hälfte des Preises) kommt zurück.\n\nAuf einem Wohngebiet mit Bürger-PV: nimmt ein Paket wieder ab, es kommt zurück in den Vorrat.",
-          "Click a line or a plant. You get the stock back (or half the price).\n\nOn a residential area with rooftop solar: removes one package, it goes back to your stock.",
+          "Trasse oder Bauwerk anklicken. Es kommt zurück in den Vorrat, nur Kohle- und Gaskraftwerke nicht.\n\nAuf einem Wohngebiet mit Bürger-PV: nimmt ein Paket wieder ab, es kommt zurück in den Vorrat.",
+          "Click a line or a building. It goes back to your stock, except coal and gas plants.\n\nOn a residential area with rooftop solar: removes one package, it goes back to your stock.",
         ),
       };
   }

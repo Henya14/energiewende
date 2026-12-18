@@ -108,6 +108,16 @@ export const SPAWN_WARNING_HOURS = 3.0;
 export const HOUSING_CURVE: readonly number[] = [0.8, 0.7, 0.6, 0.55, 0.55, 0.6, 0.75, 0.9, 0.9, 0.8, 0.7, 0.7,
   0.75, 0.7, 0.65, 0.7, 0.8, 0.95, 1.15, 1.3, 1.35, 1.3, 1.15, 0.95];
 
+/** Henrik, 2026-12-18: "industry and homes should use power as in reality".
+ * New rules: homes have a morning peak, a working day in between and the
+ * highest hour at 19:00, least at 4:00; industry works by day and runs low at
+ * night (it was the same around the clock). So the sun carries the industry,
+ * and the evening needs storage. Both average a little under 1. */
+export const HOUSING_CURVE_NEW: readonly number[] = [0.65, 0.55, 0.5, 0.45, 0.45, 0.55, 0.75, 0.9, 0.95, 0.9, 0.85, 0.85,
+  0.9, 0.85, 0.8, 0.85, 1.0, 1.2, 1.3, 1.35, 1.25, 1.1, 0.95, 0.8];
+export const INDUSTRY_CURVE_NEW: readonly number[] = [0.7, 0.7, 0.7, 0.7, 0.7, 0.7, 0.85, 1.0, 1.2, 1.2, 1.2, 1.2,
+  1.2, 1.2, 1.2, 1.2, 1.2, 1.1, 1.0, 0.9, 0.8, 0.75, 0.7, 0.7];
+
 // --- Producers ----------------------------------------------------------
 export const RATED: Readonly<Record<number, number>> = {
   [Kind.COAL]: 9.0,
@@ -128,6 +138,10 @@ export const GAS_CO2_PER_GWH = 0.4;
  * Alpine hydro) day and night, but only this much per day each, so they
  * help through a night without replacing your own parks. Refilled at midnight. */
 export const IMPORT_DAY_GWH = 15.0;
+/** New rules: that much more per border point with every further day. Demand
+ * more than triples over the week, and 15 GWh were half an hour of it in the
+ * dark lull, when the import is needed most (Henrik, 2026-12-18). */
+export const IMPORT_DAY_MORE = 10.0;
 /** Countries: green power left after the storage is charged goes to the
  * border points instead of being curtailed, at most RATED[IMPORT] each and
  * this much per day each. Points at the end (game/score.ts), no money. */
@@ -249,6 +263,49 @@ export const START_INVENTORY_TOKENS: Readonly<Inventory> = {
   line_small: 6, line_big: 2, wind: 3, solar: 2, battery: 1, hub: 2, buerger_pv: 0, coal: 1,
 };
 
+// --- Strompreis ---
+// Sven and Henrik, 2026-12-18: the power price is a brake on building, not
+// money. Every build pushes it up for a while: the full amount on the day it
+// is built, half of it the next day, nothing after that. At PRICE_MAX no wind
+// or solar farm, electrolyser or roof solar can be built and no plant shut
+// down until the next day; the rest always can (PRICE_ALWAYS). The stock says
+// what you can build, the price how fast. New rules only.
+export const PRICE_BASE = 25.0;
+export const PRICE_MAX = 45.0;
+/** Share of a build's ct that is left on the day after it. */
+export const PRICE_NEXT_DAY = 0.5;
+/** ct per piece, by inventory key. */
+export const PRICE_CT: Readonly<Record<string, number>> = {
+  wind: 5.0, solar: 2.5, battery: 1.5, electrolyser: 1.5, gas: 1.5, coal: 2.0,
+  line_big: 2.5, hub: 0.5, line_medium: 1.0, line_small: 0.5, buerger_pv: 0.5,
+};
+/** ct for shutting down an old plant. */
+export const PRICE_SHUTDOWN = 5.0;
+/** The way out of a looming blackout: always allowed, also at PRICE_MAX (the
+ * price then stays at the limit). Bots that play like people lost nearly every
+ * game with lines, storage and coal in stock they were not allowed to use. */
+export const PRICE_ALWAYS: ReadonlySet<string> = new Set(["line_small", "line_medium", "line_big", "hub", "battery", "gas", "coal"]);
+
+/** "2,5" or "5": ct as the game writes them. */
+export function ctText(ct: number): string {
+  const t = String(Math.round(ct * 10) / 10);
+  return L(t.replace(".", ","), t);
+}
+
+/** With the price as the brake, games start with fewer pieces... */
+export const START_LESS: Readonly<Inventory> = { wind: 1, solar: 1, line_big: 1, line_medium: 1, hub: 1 };
+/** ...and every evening (1st to 6th) delivers some, on top of the cards. The
+ * 3rd and 4th bring a gas plant each: who got no gas card had no chance in the
+ * dark lull, and that was luck (Sven, Ben, 2026-12-18). */
+export const DAILY_DELIVERY: readonly Inventory[] = [
+  { wind: 1, line_big: 1 },
+  { solar: 1, hub: 1, line_small: 1 },
+  { gas: 1, battery: 1, line_medium: 1 },
+  { gas: 1, wind: 1, line_small: 1 },
+  { solar: 1, line_medium: 1 },
+  { battery: 1, line_small: 1 },
+];
+
 /** Middle lines every new game starts with, in place of as many small ones
  * (new rules, play-test 4). */
 export const MEDIUM_START = 2;
@@ -300,6 +357,11 @@ export const LINE_TRADES: Readonly<Record<LineTrade, { from: string; to: string;
  * UNDO_MAX of them. While paused no time passes, so everything stays undoable. */
 export const UNDO_HOURS = 2.0;
 export const UNDO_MAX = 20;
+/** Henrik, 2026-12-18: coal plants were carried from one short town to the
+ * next (demolish, take the piece back, build again). New rules: a coal or gas
+ * plant stays where it is built. Demolishing gives no piece back, it cannot
+ * be moved, and undo works only this many game hours after building. */
+export const PLANT_UNDO_HOURS = 0.5;
 
 /** Every new area brings one small line, so it can always be connected. */
 export const NEW_AREA_GIFT: Readonly<Inventory> = { line_small: 1 };

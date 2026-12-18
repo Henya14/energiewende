@@ -48,7 +48,7 @@ describe("gas plant", () => {
     expect(small.s.nowGasReserve).toBeCloseTo(Config.RATED[K.GAS] - 1.0, 6);
   });
 
-  it("is built from a token and demolished back into it; the start brings none (Config.START_GAS)", () => {
+  it("is built from a token and does not come back when demolished; the start brings none (Config.START_GAS)", () => {
     const s = new Sim();
     s.start(Config.Mode.TOKENS, 2);
     // Balance 2026-12-17: no gas plant at the start; it comes from the cards.
@@ -60,7 +60,8 @@ describe("gas plant", () => {
     expect(r.ok, r.reason).toBe(true);
     expect(s.inventory.gas).toBe(0);
     s.removeNode(r.nodeId!);
-    expect(s.inventory.gas).toBe(1);
+    // 2026-12-18: plants are not carried from town to town any more (price.test.ts).
+    expect(s.inventory.gas).toBe(0);
   });
 
   it("the evening card offers it only with this game's rules", () => {
