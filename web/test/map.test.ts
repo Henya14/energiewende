@@ -11,7 +11,7 @@ import { Rng } from "../src/sim/random";
 import { Sim } from "../src/sim/sim";
 import { Geometry2D, Vec2 } from "../src/sim/vec2";
 import { simHoursForFrame } from "../src/map/demo";
-import { LINE_GAP, TWIN_GAP, W_BIG, W_SMALL, haloRadius, intersects, encloses, nodeExtent, BOARD, BALANCE } from "../src/map/geometry";
+import { LINE_GAP, TWIN_GAP, W_BIG, W_SMALL, haloRadius, twinBands, intersects, encloses, nodeExtent, BOARD, BALANCE } from "../src/map/geometry";
 import type { FontSpec } from "../src/map/layout";
 import { LAYOUT_MIN_FRAMES, LabelLayout } from "../src/map/layout";
 import { MapView, loadColor } from "../src/map/map_view";
@@ -218,6 +218,41 @@ describe("run_tests.gd map checks (world_view.gd)", () => {
     const gap = Math.abs(_yAtX(view.drawnPaths.get(t1.id)!, 200.0) - _yAtX(view.drawnPaths.get(t2.id)!, 200.0));
     expect(gap).toBeCloseTo((W_SMALL + W_BIG) / 2 + TWIN_GAP, 6);
     expect(gap).toBeLessThan(LINE_GAP);
+  });
+
+  // Henrik's photo, 2026-12-18: two lines hub - Berlin, one bent up and one
+  // bent down around a mountain, had one huge grey oval around both.
+  it("the soft band is only around twin lines that run side by side", () => {
+    const up = [v(100, 400), v(200, 300), v(400, 400)];
+    const down = [v(100, 400), v(200, 500), v(400, 400)];
+    const bandsOf = (routes: Vec2[][]) => {
+      const s = emptySim();
+      const a = add(s, K.HUB, 100);
+      const b = add(s, K.HUB, 400);
+      routes.forEach((r, i) => {
+        // Every second line is built from the other end.
+        if (i % 2 === 0) s._createLine(a.id, b.id, SMALL, { path: r, length: 320.0 });
+        else s._createLine(b.id, a.id, BIG, { path: [...r].reverse(), length: 320.0 });
+      });
+      const view = newView();
+      view.sim = s;
+      view.paths.compute(s);
+      return twinBands(s, view.drawnPaths);
+    };
+    expect(bandsOf([up, down])).toEqual([]);
+    // Side by side around the same corner: one narrow band, as before.
+    const same = bandsOf([up, up]);
+    expect(same).toHaveLength(1);
+    expect(same[0].width).toBeLessThan(30);
+    // Two together and one on the other way round: a band for the two only.
+    for (const routes of [[up, up, down], [up, down, up], [down, up, up]]) {
+      const bands = bandsOf(routes);
+      expect(bands).toHaveLength(1);
+      expect(bands[0].width).toBeLessThan(30);
+      for (const p of bands[0].path) expect(p.y).toBeLessThan(410);
+    }
+    // Two on each way: one band per way.
+    expect(bandsOf([up, down, up, down])).toHaveLength(2);
   });
 
   // run_tests.gd 1228-1253

@@ -66,6 +66,7 @@ import {
   ringRadius,
   roundedRect,
   shifted,
+  twinBands,
 } from "./geometry";
 import { type FontSpec, LabelLayout, type LayoutState, type Measure, PLATE_H, PLATE_LINE_H, type Placed, ROW_GAP, type Row, rowFont } from "./layout";
 import { type BeadTrack, newTrack, stepBeads } from "./beads";
@@ -691,49 +692,17 @@ export class MapView implements LayoutState {
   }
 
   /** Play-test 4: "two lines on the same connection should be bundled
-   * visually". Built lines between the same two points (they sit edge to edge,
-   * geometry.ts TWIN_GAP) get one soft casing around them all. */
+   * visually": one soft casing around lines that run edge to edge (twinBands). */
   private _drawTwinCasings(c: Ctx, sim: Sim): void {
-    const dp = this.paths.drawnPaths;
-    const groups = new Map<string, PowerLine[]>();
-    for (const l of sim.lines.values()) {
-      if (l.auto) continue;
-      const key = l.a < l.b ? `${l.a}-${l.b}` : `${l.b}-${l.a}`;
-      const g = groups.get(key);
-      if (g === undefined) groups.set(key, [l]);
-      else g.push(l);
-    }
-    for (const g of groups.values()) {
-      if (g.length < 2) continue;
-      const paths = g.map((l) => dp.get(l.id)!);
-      const n = paths[0].length;
-      if (n < 2 || paths.some((p) => p.length !== n)) continue;
-      // Lines run a->b or b->a: line them up with the first one.
-      const aligned = paths.map((p) => (p[0].distanceTo(paths[0][0]) <= p[0].distanceTo(paths[0][n - 1]) ? p : [...p].reverse()));
-      const mid: Vec2[] = [];
-      for (let i = 0; i < n; i++) {
-        let x = 0;
-        let y = 0;
-        for (const p of aligned) {
-          x += p[i].x;
-          y += p[i].y;
-        }
-        mid.push(new Vec2(x / aligned.length, y / aligned.length));
-      }
-      let spread = 0;
-      for (const p of aligned) spread = Math.max(spread, p[Math.floor(n / 2)].distanceTo(mid[Math.floor(n / 2)]));
-      const wide = Math.max(...g.map((l) => lineWidth(l.size)));
-      // Only the side-by-side stretch: the first and last pieces fan out into
-      // the nodes, a casing there would stick out past them. Round ends and
-      // corners, so it reads as one soft band (the screenshot check found
-      // hard square corners).
-      const band = n >= 4 ? mid.slice(1, n - 1) : mid;
+    for (const { path, width } of twinBands(sim, this.paths.drawnPaths)) {
+      // Round ends and corners, so it reads as one soft band (the screenshot
+      // check found hard square corners).
       c.save();
       c.beginPath();
-      c.moveTo(band[0].x, band[0].y);
-      for (let i = 1; i < band.length; i++) c.lineTo(band[i].x, band[i].y);
+      c.moveTo(path[0].x, path[0].y);
+      for (let i = 1; i < path.length; i++) c.lineTo(path[i].x, path[i].y);
       c.strokeStyle = css(withAlpha(Config.C_INK, 0.13));
-      c.lineWidth = 2.0 * spread + wide + 4.0;
+      c.lineWidth = width;
       c.lineCap = "round";
       c.lineJoin = "round";
       c.stroke();

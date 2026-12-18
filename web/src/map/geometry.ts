@@ -601,6 +601,51 @@ export class LinePaths {
   }
 }
 
+/** Two drawn paths run side by side from end to end. */
+function sideBySide(p: readonly Vec2[], q: readonly Vec2[]): boolean {
+  return p.length === q.length && p.every((v, i) => v.distanceTo(q[i]) <= BUNDLE_SIDE);
+}
+
+/** The soft casings around built lines between the same two points: a middle
+ * path and a width per bundle. Only lines that really run side by side share
+ * one: the player picks the bend, so two lines between the same points can go
+ * around a mountain on different sides (one band around both was a huge oval). */
+export function twinBands(sim: Sim, drawnPaths: ReadonlyMap<number, Vec2[]>): { path: Vec2[]; width: number }[] {
+  const connections = new Map<string, { path: Vec2[]; w: number }[][]>();
+  for (const l of sim.lines.values()) {
+    const drawn = drawnPaths.get(l.id);
+    if (l.auto || drawn === undefined || drawn.length < 2) continue;
+    const key = l.a < l.b ? `${l.a}-${l.b}` : `${l.b}-${l.a}`;
+    // Lines run a->b or b->a: all from the lower id to the higher one.
+    const member = { path: l.a < l.b ? drawn : [...drawn].reverse(), w: lineWidth(l.size) };
+    // Joins every bundle it touches: a middle line connects its neighbours.
+    const bundles = connections.get(key) ?? [];
+    const touches = (b: { path: Vec2[] }[]): boolean => b.some((m) => sideBySide(m.path, member.path));
+    connections.set(key, [...bundles.filter((b) => !touches(b)), [...bundles.filter(touches).flat(), member]]);
+  }
+  const bands: { path: Vec2[]; width: number }[] = [];
+  for (const bundle of [...connections.values()].flat()) {
+    if (bundle.length < 2) continue;
+    const n = bundle[0].path.length;
+    const mid: Vec2[] = [];
+    for (let i = 0; i < n; i++) {
+      let x = 0;
+      let y = 0;
+      for (const m of bundle) {
+        x += m.path[i].x;
+        y += m.path[i].y;
+      }
+      mid.push(new Vec2(x / bundle.length, y / bundle.length));
+    }
+    let spread = 0;
+    for (const m of bundle) spread = Math.max(spread, m.path[Math.floor(n / 2)].distanceTo(mid[Math.floor(n / 2)]));
+    // Only the side-by-side stretch: the first and last pieces fan out into
+    // the nodes, a casing there would stick out past them.
+    bands.push({ path: n >= 4 ? mid.slice(1, n - 1) : mid, width: 2.0 * spread + Math.max(...bundle.map((m) => m.w)) + 4.0 });
+  }
+  return bands;
+}
+
 // --- Hit tests (world_view.gd 1480-1501) -------------------------------------------------
 
 export function nodeAt(sim: Sim, p: Vec2, touchPad = 0.0): number {
