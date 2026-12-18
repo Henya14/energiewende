@@ -275,6 +275,10 @@ const supplyCount = await page.evaluate(() => window.__map.sim.supplyChoices.len
 await picks.nth(0).tap();
 await picks.nth(supplyCount).scrollIntoViewIfNeeded();
 await picks.nth(supplyCount).tap();
+// Then a research goal (the last section): without one the evening does not end.
+check(await page.getByRole("button", { name: "Weiter" }).isDisabled(), "the evening waits for a research goal");
+await page.locator(".pick", { hasText: "Gasturbinen" }).scrollIntoViewIfNeeded();
+await page.locator(".pick", { hasText: "Gasturbinen" }).tap();
 await page.getByRole("button", { name: "Weiter" }).scrollIntoViewIfNeeded();
 await page.getByRole("button", { name: "Weiter" }).tap();
 await page.waitForTimeout(300);

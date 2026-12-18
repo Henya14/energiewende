@@ -40,6 +40,7 @@ export const TOOLS: readonly ToolDef[] = [
 
 /** hud.gd CARD_ICONS: upgrade / supply id -> icon name ("+" = research). */
 export const CARD_ICONS: Readonly<Record<string, string>> = {
+  r_gas: "gas", r_battery: "battery",
   s_wind: "wind", wind: "wind", wind_research: "wind+",
   s_solar: "solar", solar: "solar", solar_research: "solar+",
   s_lines: "line", big_line: "big_line", mid_lines: "mid_line", cables: "cable",

@@ -28,6 +28,7 @@ import { takeUnseenNews } from "./news";
 import { achievementsInPlay } from "./achievements";
 import { campaignComplete, campaignState, finaleSeen, markFinaleSeen, type CampaignState } from "./campaign";
 import { entryFor, loadHighscores, recordHighscore, type HighscoreEntry, type RecordResult } from "./highscores";
+import { BOOM, LENGTH as BLESSING_LENGTH, SPEED as BLESSING_SPEED, bless, blessingDue, blessingSeen, markBlessingSeen, storageShare, type Blessing } from "./blessing";
 import { countryName, dailyChallenge, dateText, isDailyDate, loadDaily, recordDaily, shareText, type DailyEntry } from "./daily";
 import { score, type Score } from "./score";
 import { simFromSnap, type ShareSnap } from "./share";
@@ -194,6 +195,12 @@ export class Game implements GameApi {
   private _bendFlip = false;
   hoverLine = -1;
   pendingCoal = -1;
+  /** The gag in the Dunkelflaute (blessing.ts) while it plays; game time stands still. */
+  blessing: Blessing | null = null;
+  /** Switched on by main.ts, so tests and bots play without it. */
+  blessingOn = false;
+  /** ?schabi on a local server: comes again although this browser had it. */
+  blessingAgain = false;
 
   private readonly deps: Required<GameDeps>;
   private readonly fb: FeedbackSender;
@@ -466,6 +473,7 @@ export class Game implements GameApi {
       this._actions[what] = (this._actions[what] ?? 0) + 1;
     };
     this.sim = s;
+    this.blessing = null;
     this.view.sim = s;
     this.medals = [];
     this._unseen = [];
@@ -518,6 +526,7 @@ export class Game implements GameApi {
   }
 
   openMenu(): void {
+    if (this.blessing !== null) return;
     if (this.sim === null || this._isMenuOpen() || this.shared !== null) return;
     this._pauseForMenu();
     this.overlay = { kind: "menu" };
@@ -624,7 +633,7 @@ export class Game implements GameApi {
 
   /** Whether game time runs this frame (not paused, no coal choice, no menu). */
   private _advancing(sim: Sim): boolean {
-    return this.speed > 0 && sim.state === "running" && this.pendingCoal === -1 && !this._isMenuOpen() && this.shared === null;
+    return this.speed > 0 && sim.state === "running" && this.pendingCoal === -1 && this.blessing === null && !this._isMenuOpen() && this.shared === null;
   }
 
   /** How fast the power beads travel, as a factor of normal speed (play-test 4:
@@ -644,6 +653,7 @@ export class Game implements GameApi {
       this._changed();
       return;
     }
+    this._blessingTick(sim, dt);
     if (this._advancing(sim)) {
       // A long frame (slow machine, or a tab in the background) must not turn
       // into hours of game time in one frame: the game just runs slower then.
@@ -661,6 +671,47 @@ export class Game implements GameApi {
     // frame it happens, builds and deletes since the last frame as well.
     this._autosaveTick(dt);
     this._updateInfo();
+    this._changed();
+  }
+
+  /** Starts the gag when it is due, moves it on, and fills the storage at its
+   * peak. The time is real time (a hidden tab catches up), like its sound. */
+  private _blessingTick(sim: Sim, dt: number): void {
+    const b = this.blessing;
+    if (b === null) {
+      if (this.blessingOn && this._advancing(sim) && this.overlay.kind === "none" && this.dragFrom === -1 && this.moving === -1 && blessingDue(sim) && (this.blessingAgain || !blessingSeen(this.deps.storage))) this.startBlessing();
+      return;
+    }
+    b.t += dt * BLESSING_SPEED;
+    if (!b.done && b.t >= BOOM) {
+      b.done = true;
+      this._giveBlessing(sim);
+    }
+    if (b.t >= BLESSING_LENGTH) this.blessing = null;
+  }
+
+  /** Fills the storage, saves the game, and only then remembers the gift for
+   * good. If the page closes in between, the save has it (sim.blessed) and
+   * only a later game shows it once more; the other order could lose it. */
+  private _giveBlessing(sim: Sim): void {
+    bless(sim);
+    if (this.autosave) this.saveNow();
+    markBlessingSeen(this.deps.storage);
+  }
+
+  /** The figure appears (blessingDue, or ?schabi on a local server). */
+  startBlessing(): void {
+    const sim = this.sim;
+    if (sim === null || this.blessing !== null || sim.blessed || sim.state !== "running") return;
+    this.blessing = { t: 0, before: Math.max(0, storageShare(sim)), done: false };
+    this._changed();
+  }
+
+  /** Click or Esc: the gift is given at once, the figure leaves. */
+  skipBlessing(): void {
+    if (this.blessing === null) return;
+    if (this.sim !== null && !this.blessing.done) this._giveBlessing(this.sim);
+    this.blessing = null;
     this._changed();
   }
 
@@ -812,6 +863,7 @@ export class Game implements GameApi {
    * for the running state, so only looking (info cards, tools) is possible. */
   private _blocked(): boolean {
     if (this.shared !== null) return true; // a shared grid is only looked at
+    if (this.blessing !== null) return true; // the map waits while the figure is there
     return this.overlay.kind !== "none" && !this.peeking;
   }
 
@@ -986,12 +1038,12 @@ export class Game implements GameApi {
     return this.sim === null ? "" : this.sim.undoLabel();
   }
 
-  chooseUpgrade(index: number, supplyIndex: number): void {
+  chooseUpgrade(index: number, supplyIndex: number, goal = "", uses: Readonly<Record<string, number>> = {}): void {
     const sim = this.sim;
     if (sim === null || this.overlay.kind !== "upgrade" || sim.state !== "upgrade") return;
     const card = sim.upgradeChoices[index];
     const supply = sim.supplyChoices[supplyIndex];
-    sim.chooseUpgrade(index, supplyIndex);
+    sim.chooseUpgrade(index, supplyIndex, goal, uses);
     if (card !== undefined) this.stats.track("pick", { day: sim.day() - 1, card: card.id, supply: supply?.id ?? "" });
     this._peek = false; // the next evening card opens unfolded
     // At once, not next frame: a second click finds the card gone.
@@ -1219,6 +1271,11 @@ export class Game implements GameApi {
   }
 
   key(key: string): boolean {
+    if (this.blessing !== null) {
+      if (key !== "Escape") return false;
+      this.skipBlessing();
+      return true;
+    }
     if (this._isMenuOpen()) {
       if (key !== "Escape") return false;
       this.escape();

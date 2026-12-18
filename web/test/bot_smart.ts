@@ -436,7 +436,7 @@ function outlook(s: Sim, hours: number, act?: Action, build = false): Outlook | 
   while (c.hourTotal < until && (c.state === "running" || c.state === "upgrade")) {
     if (c.state === "upgrade") {
       if (build) chooseEveningPlain(c);
-      else c.chooseUpgrade(0, 0);
+      else c.chooseUpgrade(0, 0, ...research(c));
       continue;
     }
     // A card rollout plays the bot's own building (no look-ahead inside).
@@ -1166,6 +1166,13 @@ function upgradeValue(s: Sim, u: Config.Upgrade): number {
   }
 }
 
+/** Forschung: gas and storage before the lull, then the lasting ones. */
+function research(s: Sim): [string, Record<string, number>] {
+  const open = s.researchGoals().map((r) => r.id);
+  const goal = ["r_gas", "r_battery", "wind_research", "cables", "solar_research", "superconductor"].find((id) => open.includes(id)) ?? "";
+  return [goal, Object.fromEntries(s.researchReady.map((id) => [id, 0]))];
+}
+
 /** The evening pick by rule of thumb: [upgrade, supply]. */
 function plainPick(s: Sim): [number, number] {
   let best = 0;
@@ -1189,7 +1196,7 @@ function plainPick(s: Sim): [number, number] {
 
 function chooseEveningPlain(s: Sim): void {
   const [u, sup] = plainPick(s);
-  s.chooseUpgrade(u, sup);
+  s.chooseUpgrade(u, sup, ...research(s));
 }
 
 /** Rough worth of a supply card, in the units of upgradeValue. */
@@ -1209,7 +1216,7 @@ export function chooseEvening(s: Sim): void {
   const plain = plainPick(s);
   const toLull = s.lullFrom - s.hourTotal;
   if (!on(F.CARDS) || s.lullFrom < 0.0 || toLull <= 0.0 || toLull > P.cardHorizon) {
-    s.chooseUpgrade(plain[0], plain[1]);
+    s.chooseUpgrade(plain[0], plain[1], ...research(s));
     return;
   }
   const hours = toLull + Config.LULL_HOURS + 1.0;
@@ -1219,7 +1226,7 @@ export function chooseEvening(s: Sim): void {
     for (let j = 0; j < s.supplyChoices.length; j++) {
       const u = s.upgradeChoices[i];
       const o = outlook(s, hours, (c) => {
-        c.chooseUpgrade(i, j);
+        c.chooseUpgrade(i, j, ...research(c));
         return c.state === "running";
       }, true);
       if (o === null) continue;
@@ -1232,7 +1239,7 @@ export function chooseEvening(s: Sim): void {
       }
     }
   }
-  s.chooseUpgrade(best[0], best[1]);
+  s.chooseUpgrade(best[0], best[1], ...research(s));
 }
 
 // --- New towns and short towns --------------------------------------------------------

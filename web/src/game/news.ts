@@ -31,10 +31,25 @@ export interface NewsEntry {
   /** Older entries this one repeats in full: not shown again next to it. */
   covers?: readonly string[];
   items: NewsItem[];
+  /** The drawing above the items (ui/balance_picture.tsx). */
+  picture?: "balance";
 }
 
 /** Newest first. Add a new entry on top for the next update. */
 export const NEWS: readonly NewsEntry[] = [
+  {
+    // Ben and Henrik, 2026-12-18: less luck with the cards.
+    id: "2026-12-18c",
+    date: L("18. Dezember 2026", "December 18, 2026"),
+    headline: L("Forschung statt Kartenglück", "Research instead of lucky cards"),
+    items: [
+      { title: L("Dein Forschungsziel", "Your research goal"), text: L("Jeden Abend wählst du zusätzlich zu den Karten ein Ziel: Gasturbinen, Speichertechnik, Supraleiter, Hochtemperaturseile, Rotoren oder Solarforschung. Alle stehen offen da, nichts wird gezogen.", "Every evening, on top of the cards, you pick a goal: gas turbines, storage technology, superconductors, high-temp cables, rotors or solar research. All of them are on the table, nothing is drawn.") },
+      { title: L("Am nächsten Abend ist es fertig", "Done the next evening"), text: L("Tagsüber zeigt ein Balken neben dem Tag, wie weit die Forschung ist.", "During the day a bar beside the day shows how far the research is.") },
+      { title: L("Du entscheidest, was daraus wird", "You decide what comes of it"), text: L("Supraleiter zum Beispiel: alle HGÜ-Trassen +3 GW oder eine neue HGÜ-Trasse. Du kannst das Ergebnis auch für einen späteren Abend aufheben.", "Superconductors for example: +3 GW for all HVDC lines, or one new HVDC line. You can also keep the result for a later evening.") },
+      { title: L("Nicht mehr unter den Karten", "No longer among the cards"), text: L("Supraleiter, Hochtemperaturseile, Größere Rotoren und Solarforschung gibt es nur noch über die Forschung.", "Superconductors, high-temp cables, bigger rotors and solar research now come only from research.") },
+    ],
+    picture: "balance",
+  },
   {
     // Henrik and Sven, 2026-12-18: the power price as a brake on building.
     id: "2026-12-18b",

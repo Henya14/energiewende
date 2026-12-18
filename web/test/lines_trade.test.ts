@@ -85,11 +85,15 @@ describe("Supraleiter: HGÜ lines +3 GW", () => {
         if (classic) {
           evenings += 1;
           expect(ids).not.toContain("superconductor");
-        } else if (ids.includes("superconductor")) offered += 1;
+        } else {
+          // New rules: a research goal, always on the list, never a matter of luck.
+          expect(ids).not.toContain("superconductor");
+          if (s.researchGoals().some((r) => r.id === "superconductor")) offered += 1;
+        }
       }
     }
     expect(evenings).toBeGreaterThan(10);
-    expect(offered).toBeGreaterThan(0); // with this game's rules it does come up
+    expect(offered).toBeGreaterThan(10);
   });
 });
 

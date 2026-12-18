@@ -16,6 +16,7 @@ import { NEWS, type NewsEntry } from "../game/news";
 import * as FB from "../game/feedback";
 import * as Stats from "../game/telemetry";
 import { CARD_ICONS, cardText, cardTitle, ecoSummary, ecoSummaryColor, fitFontSize, upgradeHeads } from "../game/hud_text";
+import { BalancePicture } from "./balance_picture";
 import { BadgeIcon, CardIcon } from "./card_icon";
 import { measureText } from "./measure";
 import { achievementsInPlay, badgeFamilies, eveningRewardText, waitingRewardText } from "../game/achievements";
@@ -382,10 +383,15 @@ function storageBlocked(game: GameApi): boolean {
 
 // --- Evening: supply and upgrade --------------------------------------------------------
 
+/** `uses` value for a finished goal that waits for another evening. */
+const LATER = -1;
+
 function UpgradeSheet({ game, finishedDay }: { game: GameApi; finishedDay: number }) {
   const sim = game.sim;
   // Kept while the card is folded away: the picks survive a look at the map.
   const [picked, setPicked] = useState<[number, number]>([-1, -1]); // [supply, upgrade]
+  const [goal, setGoal] = useState("");
+  const [uses, setUses] = useState<Readonly<Record<string, number>>>({}); // LATER = keep it for another evening
   if (sim === null) return null;
   if (game.peeking) {
     return (
@@ -400,8 +406,12 @@ function UpgradeSheet({ game, finishedDay }: { game: GameApi; finishedDay: numbe
   const w = 720;
   const heads = upgradeHeads(finishedDay, sim.ecoTier);
   const sections = [sim.supplyChoices, sim.upgradeChoices];
+  const goals = sim.researchGoals();
+  const ready = Config.RESEARCH.filter((r) => sim.researchReady.includes(r.id));
+  const done = picked[0] !== -1 && picked[1] !== -1 && (goals.length === 0 || goal !== "") && ready.every((r) => r.id in uses);
+  const next = (): void => game.chooseUpgrade(picked[1], picked[0], goal, Object.fromEntries(Object.entries(uses).filter(([, i]) => i !== LATER)));
   return (
-    <Sheet title={L(`Tag ${finishedDay} geschafft`, `Day ${finishedDay} done`)} body={L("Wähle Nachschub und eine Verbesserung für morgen.", "Pick supplies and an upgrade for tomorrow.")} width={w}>
+    <Sheet title={L(`Tag ${finishedDay} geschafft`, `Day ${finishedDay} done`)} body={L("Wähle Nachschub, eine Verbesserung und ein Forschungsziel.", "Pick supplies, an upgrade and a research goal.")} width={w}>
       <p class="ov-body" style={{ color: ecoSummaryColor(finishedDay, sim.ecoTier) }}>
         {ecoSummary(finishedDay, sim.ecoShare, sim.ecoTier, sim.ecoCo2)}
       </p>
@@ -419,11 +429,33 @@ function UpgradeSheet({ game, finishedDay }: { game: GameApi; finishedDay: numbe
           </div>
         </div>
       ))}
+      {/* Forschung (Ben and Henrik, 2026-12-18): an open list, no luck. */}
+      {ready.map((r) => (
+        <div key={r.id} style={{ display: "flex", flexDirection: "column", gap: "8px" }}>
+          <div class="section-head">{L(`ERFORSCHT: ${r.title} · was machst du daraus?`, `RESEARCHED: ${r.title} · what do you make of it?`)}</div>
+          <div class="ov-row picks">
+            {r.uses.map((u, i) => (
+              <Pick key={i} title={cardTitle(u.id, u.title)} text={cardText(u.id, u.text)} icon={CARD_ICONS[u.id]} on={uses[r.id] === i} minHeight={84} textWidth={cardTextWidth(w, 3)} onClick={() => setUses({ ...uses, [r.id]: i })} />
+            ))}
+            <Pick title={L("Später", "Later")} text={L("Aufheben und an einem anderen Abend entscheiden.", "Keep it and decide on another evening.")} on={uses[r.id] === LATER} minHeight={84} textWidth={cardTextWidth(w, 3)} onClick={() => setUses({ ...uses, [r.id]: LATER })} />
+          </div>
+        </div>
+      ))}
+      {goals.length > 0 && (
+        <div style={{ display: "flex", flexDirection: "column", gap: "8px" }}>
+          <div class="section-head">{L("FORSCHUNG · wähle 1 Ziel, morgen Abend ist es fertig", "RESEARCH · pick 1 goal, done tomorrow evening")}</div>
+          <div class="ov-row picks goals">
+            {goals.map((r) => (
+              <Pick key={r.id} title={cardTitle(r.id, r.title)} text={r.text} on={goal === r.id} minHeight={64} textWidth={cardTextWidth(w, 3)} onClick={() => setGoal(r.id)} />
+            ))}
+          </div>
+        </div>
+      )}
       <div class="ov-row">
         <button class="btn big" onClick={() => game.peek(true)} data-tip={L("Die Karte zeigen, ohne zu wählen. Danach holt „Upgrades zeigen“ (oder Esc) diese Karte zurück.", "Look at the map without picking. Then “Show upgrades” (or Esc) brings this card back.")}>
           {L("Karte ansehen", "View map")}
         </button>
-        <button class="btn big" disabled={picked[0] === -1 || picked[1] === -1} onClick={() => game.chooseUpgrade(picked[1], picked[0])}>
+        <button class="btn big" disabled={!done} onClick={next}>
           {L("Weiter", "Next")}
         </button>
       </div>
@@ -753,6 +785,7 @@ function NewsSheet({ game, entries }: { game: GameApi; entries: readonly NewsEnt
               return (
                 <div key={e.id} class="news-entry">
                   <div class="section-head news-date">{e.date.toUpperCase()}</div>
+                  {e.picture === "balance" && <BalancePicture />}
                   {e.items.map((it) => {
                     const head = it.group !== undefined && it.group !== group ? it.group : null;
                     group = it.group;

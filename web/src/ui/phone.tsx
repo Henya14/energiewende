@@ -14,7 +14,7 @@ import { gameDaylight } from "../map/weather";
 import { formatFixed, roundi } from "../sim/gdmath";
 import { ToolIcon } from "./card_icon";
 import { clockText, dayText, toolStock } from "./format";
-import { Dial, Meter, PriceMeter, tooDear } from "./left_panel";
+import { Dial, Meter, PriceMeter, ResearchChip, tooDear } from "./left_panel";
 import { InfoCard, StatsPanel, UnseenDot } from "./right_column";
 import * as T from "./texts";
 
@@ -102,6 +102,7 @@ function DayClock({ game, long }: { game: GameApi; long: boolean }) {
         <h2>{dayText(sim !== null ? sim.day() : 1)}</h2>
         <div class="ph-clock">{long ? clock : clock.split(" · ")[0]}</div>
       </div>
+      {sim !== null && <ResearchChip sim={sim} />}
     </div>
   );
 }

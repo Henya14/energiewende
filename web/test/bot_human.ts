@@ -48,7 +48,7 @@ export const HABITS: Readonly<Record<Persona, Habits>> = {
 const ON_SCREEN: ReadonlySet<string> = new Set([
   "nodes", "lines", "inventory", "state", "country", "classicRules", "hourTotal", "day", "hourOfDay",
   "lullFrom", "inLull", "windAt", "sunAtHour", "demandAtHour", "co2Share", "greenShare", "nowCurtailed", "h2Stored",
-  "upgradeChoices", "supplyChoices", "price", "priceRoom", "canShutDown", "shutdownBlocked", "coalShutdowns", "oldCoalLeft",
+  "upgradeChoices", "supplyChoices", "researchGoals", "researchReady", "price", "priceRoom", "canShutDown", "shutdownBlocked", "coalShutdowns", "oldCoalLeft",
   "placePreview", "linePreview", "upgradePreview",
   "place", "buildLine", "upgradeLine", "removeNode", "undo", "shutdownCoal", "toggleGas", "shedLoad", "tradeLines", "applyBuergerPv", "chooseUpgrade",
 ]);
@@ -351,6 +351,13 @@ export class HumanPlayer {
     if (rest > old.produced * 1.3) this.did(s.shutdownCoal(old.id));
   }
 
+  /** A better park or line pays off with many of them, else the piece. */
+  private useOf(id: string): number {
+    const many: Readonly<Record<string, number>> = { wind_research: this.all(K.WIND).length / 7, solar_research: this.all(K.SOLAR).length / 5,
+      superconductor: [...this.s.lines.values()].filter((l) => l.size === BIG).length / 3, cables: [...this.s.lines.values()].filter((l) => l.size !== BIG && !l.auto).length / 4 };
+    return id in many ? (many[id] >= 1 ? 0 : 1) : this.rnd() < 0.7 ? 0 : 1;
+  }
+
   /** The evening cards: what looks good, with the weather report in mind. */
   evening(): void {
     const s = this.s;
@@ -366,7 +373,12 @@ export class HumanPlayer {
       const w = ids.map((id) => (v[id] ?? 2) + this.rnd() * taste);
       return w.indexOf(Math.max(...w));
     };
-    s.chooseUpgrade(best(s.upgradeChoices.map((u) => u.id), like), best(s.supplyChoices.map((x) => x.id), supply));
+    // Research: what the weather report asks for first, then a matter of taste.
+    const goals: Readonly<Record<string, number>> = { r_gas: lull ? 9 : 4, r_battery: lull ? 6 : 4.5, superconductor: 3, cables: 4, wind_research: 4, solar_research: 3 };
+    const ids = s.researchGoals().map((r) => r.id);
+    const uses: Record<string, number> = {};
+    for (const id of s.researchReady) uses[id] = this.useOf(id);
+    s.chooseUpgrade(best(s.upgradeChoices.map((u) => u.id), like), best(s.supplyChoices.map((x) => x.id), supply), ids.length > 0 ? ids[best(ids, goals)] : "", uses);
   }
 }
 

@@ -530,6 +530,47 @@ export const UPGRADES: readonly Upgrade[] = [
   { id: "deal_permit", title: L("Eilgenehmigung Netz", "Fast-track grid"), text: L("+2 HGÜ-Trassen und +2 Umspannwerke.", "+2 HVDC lines and +2 substations."), catchText: L("Alle Windparks −10 % (Auflagen)", "All wind farms −10 % (conditions)"), give: { line_big: 2, hub: 2 }, windMult: -0.1, deal: true, newRules: true },
 ];
 
+// --- Forschung (new rules) ---------------------------------------------------
+/** Ben and Henrik, 2026-12-18: whether you got the superconductor or a gas
+ * plant was luck. Every evening the player sets a goal from this open list, the
+ * next day it is researched, and that evening (or a later one) they decide
+ * which of its two uses they want. The four lasting improvements are only here,
+ * no longer among the shuffled cards. */
+export interface Research {
+  id: string;
+  title: string;
+  text: string;
+  /** What the finished goal can become; applied like a card. */
+  uses: readonly [Upgrade, Upgrade];
+}
+const card = (id: string): Upgrade => UPGRADES.find((u) => u.id === id)!;
+export const RESEARCH: readonly Research[] = [
+  { id: "r_gas", title: L("Gasturbinen", "Gas turbines"), text: L("Reserve für die Dunkelflaute.", "Reserve for the dark lull."), uses: [
+    { id: "gas", title: L("+2 Gaskraftwerke", "+2 gas plants"), text: L("Springen sofort an, brauchen CO₂-Budget.", "Start at once, use CO₂ budget."), give: { gas: 2 } },
+    { id: "battery", title: L("+1 Gaskraftwerk, +1 Speicher", "+1 gas plant, +1 storage"), text: L("Weniger Reserve, dafür ein Puffer für jede Nacht.", "Less reserve, but a buffer for every night."), give: { gas: 1, battery: 1 } },
+  ] },
+  { id: "r_battery", title: L("Speichertechnik", "Storage technology"), text: L("Für Nächte und Flauten.", "For nights and lulls."), uses: [
+    { id: "battery", title: L("+2 Speicher", "+2 storage"), text: L("Laden tagsüber, liefern abends und nachts.", "Charge by day, deliver in the evening and at night."), give: { battery: 2 } },
+    { id: "s_h2", title: L("+1 Speicher, +1 Elektrolyseur", "+1 storage, +1 electrolyser"), text: L("Überschuss wird zu Wasserstoff fürs Gas.", "Surplus becomes hydrogen for gas."), give: { battery: 1, electrolyser: 1 } },
+  ] },
+  { id: "superconductor", title: L("Supraleiter", "Superconductors"), text: L("Für volle HGÜ-Trassen.", "For full HVDC lines."), uses: [
+    card("superconductor"),
+    { id: "big_line", title: L("+1 große Trasse (HGÜ)", "+1 big line (HVDC)"), text: L("Ein neuer Weg statt dickerer alter.", "A new route instead of thicker old ones."), give: { line_big: 1 } },
+  ] },
+  { id: "cables", title: card("cables").title, text: L("Für kleine und mittlere Trassen.", "For small and middle lines."), uses: [
+    card("cables"),
+    { id: "mid_lines", title: L("+2 mittlere Trassen", "+2 middle lines"), text: L("Neue Wege statt dickerer alter.", "New routes instead of thicker old ones."), give: { line_medium: 2 } },
+  ] },
+  { id: "wind_research", title: card("wind_research").title, text: L("Mehr Strom aus Wind.", "More power from wind."), uses: [
+    card("wind_research"),
+    { id: "wind", title: L("+1 Windpark", "+1 wind farm"), text: L("Lohnt sich, wenn du erst wenige hast.", "Pays off while you have only a few."), give: { wind: 1 } },
+  ] },
+  { id: "solar_research", title: card("solar_research").title, text: L("Mehr Strom aus Sonne.", "More power from sun."), uses: [
+    card("solar_research"),
+    { id: "solar", title: L("+1 Solarpark", "+1 solar farm"), text: L("Lohnt sich, wenn du erst wenige hast.", "Pays off while you have only a few."), give: { solar: 1 } },
+  ] },
+];
+
 // --- Colors: flat map (game look) + wooden board-game pieces (style 6a) ----
 // Not used by the sim; kept as CSS hex strings for the UI.
 export const C_SEA = "#dbe6ea";

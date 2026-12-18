@@ -149,7 +149,23 @@ async function main(): Promise<void> {
     },
   };
   window.__scenery = sceneryStats;
-  const audio = new GameAudio(() => game.settings.sound);
+  // The game's own music rests while the figure sings (blessing.ts).
+  const audio = new GameAudio(() => game.settings.sound && game.blessing === null);
+  let showFrame: ((now: number) => void) | null = null;
+  if (__BLESSING__) {
+    // Only switched on once picture and sound are there: without them the
+    // game would stand still for 14 s with nothing to see.
+    void import("./schabi/show")
+      .then(async ({ createShow }) => {
+        showFrame = await createShow(game, camera, () => canvas?.getBoundingClientRect() ?? null);
+        game.blessingOn = true;
+        if ("schabi" in args) {
+          game.blessingAgain = true;
+          game.startBlessing();
+        }
+      })
+      .catch((err: unknown) => console.error(err));
+  }
   window.__audio = audio;
 
   renderApp(performance.now());
@@ -230,6 +246,7 @@ async function main(): Promise<void> {
     view.draw(ctx);
     refresh = Math.floor(now / 500);
     if (scheduler.due(game, now)) renderApp(now);
+    showFrame?.(now);
 
     const work = performance.now() - t0;
     if (stats.count > 0) {

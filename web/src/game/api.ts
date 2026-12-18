@@ -177,7 +177,8 @@ export interface GameApi {
   tradeLines(kind?: LineTrade): void;
   /** The line trades on offer, for the buttons. */
   lineTrades(): LineTrade[];
-  chooseUpgrade(index: number, supplyIndex: number): void;
+  /** `goal`: tomorrow's research; `uses`: what finished goals become (Sim.chooseUpgrade). */
+  chooseUpgrade(index: number, supplyIndex: number, goal?: string, uses?: Readonly<Record<string, number>>): void;
   /** The evening card folded away to look at the map (Henrik: "Wie sieht
    * meine Karte aus? Was will ich jetzt haben?"). Only while it is up. */
   readonly peeking: boolean;

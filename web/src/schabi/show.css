@@ -1,0 +1,68 @@
+/* The blessing (show.ts): over everything, the game below cannot be clicked. */
+.schabi {
+  position: fixed;
+  inset: 0;
+  z-index: 60;
+  overflow: hidden;
+  touch-action: none;
+}
+.schabi[hidden] {
+  display: none;
+}
+.schabi canvas {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+}
+.sb-dim {
+  position: absolute;
+  inset: 0;
+  background: radial-gradient(circle at 50% 42%, rgb(20 14 40 / 35%), rgb(10 8 26 / 86%));
+}
+.sb-fig {
+  position: absolute;
+  left: 0;
+  top: 0;
+  width: 264px;
+  height: 480px;
+  transform-origin: 0 0;
+}
+.sb-fig svg {
+  display: block;
+  width: 100%;
+  height: 100%;
+  overflow: visible;
+}
+/* 1em = one drawing unit (show.ts sets the font size). */
+.sb-text {
+  position: absolute;
+  inset-inline: 0;
+  text-align: center;
+  color: #fff3c9;
+  font-family: Fraunces, Georgia, serif;
+}
+.sb-text b {
+  display: block;
+  font-size: 96em;
+  line-height: 1;
+  font-weight: 750;
+  -webkit-text-stroke: 0.02em #7a4a10;
+  paint-order: stroke fill;
+  text-shadow: 0 0 0.3em #ffcf55, 0 0.04em 0 #7a4a10;
+}
+.sb-text span {
+  display: inline-block;
+  margin-top: 0.7em;
+  padding: 0.3em 0.8em;
+  border-radius: 0.45em;
+  background: rgb(44 29 14 / 88%);
+  color: #ffe9b0;
+  font-size: 28em;
+  font-weight: 700;
+}
+.schabi .btn {
+  position: absolute;
+  right: max(16px, env(safe-area-inset-right));
+  bottom: max(16px, env(safe-area-inset-bottom));
+}

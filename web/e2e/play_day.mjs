@@ -111,6 +111,9 @@ const picks = page.locator(".pick");
 await picks.nth(0).click();
 const supplyCount = await page.evaluate(() => window.__map.sim.supplyChoices.length);
 await picks.nth(supplyCount).click();
+// Then a research goal (the last section): without one the evening does not end.
+check(await page.getByRole("button", { name: "Weiter" }).isDisabled(), "the evening waits for a research goal");
+await page.locator(".pick", { hasText: "Gasturbinen" }).click();
 await page.getByRole("button", { name: "Weiter" }).click();
 await page.waitForTimeout(300);
 const next = await page.evaluate(() => ({ state: window.__map.sim.state, day: window.__map.sim.day() }));

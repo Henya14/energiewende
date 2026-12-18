@@ -213,6 +213,32 @@ h4 {
   font-size: 22px;
   font-weight: 800;
 }
+.lp-day {
+  position: relative;
+}
+.lp-day-text h2 {
+  white-space: nowrap;
+}
+.lp-research {
+  /* Beside the clock: the row keeps its height, so the tools below don't move. */
+  position: absolute;
+  right: 0;
+  bottom: 1px;
+  width: 54px;
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+  font-size: 10px;
+  color: var(--ink-soft);
+}
+.ph-day .lp-research {
+  position: static;
+  margin-left: 4px;
+  width: 50px;
+}
+.lp-research .meter-bar {
+  flex: none;
+}
 .lp-clock {
   font-size: 13px;
   color: var(--ink-soft);
@@ -2059,6 +2085,12 @@ h4 {
 .portrait .ov-row > * {
   flex: 1 1 120px;
 }
+.ov-row.picks.goals {
+  flex-wrap: wrap;
+}
+.ov-row.picks.goals > * {
+  flex: 0 0 calc((100% - 24px) / 3);
+}
 .portrait .ov-row.picks {
   flex-direction: column;
   flex-wrap: nowrap;
@@ -2335,6 +2367,20 @@ h4 {
 .news-list.more {
   mask-image: linear-gradient(to bottom, #000 calc(100% - 46px), transparent);
   -webkit-mask-image: linear-gradient(to bottom, #000 calc(100% - 46px), transparent);
+}
+.news-picture {
+  margin: 8px 0 14px;
+}
+.news-picture svg {
+  display: block;
+  width: 100%;
+  max-width: 400px;
+  margin: 0 auto;
+}
+.news-picture figcaption {
+  margin-top: 8px;
+  text-align: center;
+  font-weight: 800;
 }
 .news-group {
   margin: 12px 0 2px;

@@ -18,7 +18,12 @@ export const CREDITS: readonly CreditsSection[] = [
   },
   {
     heading: L("Klänge und Musik", "Sound and music"),
-    lines: [L("Alle Geräusche und die Hintergrundmusik werden im Spiel erzeugt (prozedural, keine Aufnahmen).", "All sounds and the background music are generated in the game (procedural, no recordings).")],
+    lines: __BLESSING__
+      ? [
+          L("Geräusche und Hintergrundmusik werden im Spiel erzeugt (prozedural).", "Sounds and background music are generated in the game (procedural)."),
+          L("Aufnahmen beim Segen, alle CC0 von freesound.org: Kargyraa von Hjaarlmarch, Höhlengesang von ItsThatRoboGuy, Oud von hammondman", "Recordings in the blessing, all CC0 from freesound.org: kargyraa by Hjaarlmarch, cave singing by ItsThatRoboGuy, oud by hammondman"),
+        ]
+      : [L("Alle Geräusche und die Hintergrundmusik werden im Spiel erzeugt (prozedural, keine Aufnahmen).", "All sounds and the background music are generated in the game (procedural, no recordings).")],
   },
   {
     heading: L("Bibliotheken", "Libraries"),

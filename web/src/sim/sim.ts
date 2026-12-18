@@ -296,6 +296,11 @@ export class Sim {
   upgradeChoices: Upgrade[] = [];
   /** The small daily pick (always all of Config.DAILY_SUPPLY). */
   supplyChoices: SupplyItem[] = [];
+  /** Forschung (Config.RESEARCH), by id: the goal in work today ("" = none),
+   * finished ones waiting for a decision, and every goal ever started. */
+  research = "";
+  researchReady: string[] = [];
+  researchStarted: string[] = [];
   /** Messages for the UI: { "text": String, "pos": Vector2 or null }. */
   events: SimEvent[] = [];
 
@@ -627,6 +632,8 @@ export class Sim {
 
   /** Game hour the Dunkelflaute starts (-1: none, the Godot rules). */
   lullFrom = -1.0;
+  /** The one-time gift of game/blessing.ts was given in this game. */
+  blessed = false;
   /** Game hours the small wind dips start (Config.WIND_DIPS; empty: none). */
   dipsFrom: number[] = [];
   /** New areas so far (every NEW_AREA_GIFT_EVERY-th brings a line). */
@@ -1468,10 +1475,16 @@ export class Sim {
       return;
     }
     if (!this.classicRules) this._deliverRewards();
+    if (this.research !== "") {
+      this.researchReady.push(this.research);
+      this.research = "";
+    }
     const pool: Upgrade[] = [];
     for (const u of Config.UPGRADES) {
       // The Godot pool stays as it was, so its shuffle (golden traces) does too.
       if (this.classicRules && (u.newRules ?? false)) continue;
+      // New rules: the lasting improvements are researched, not drawn.
+      if (!this.classicRules && Config.RESEARCH.some((r) => r.id === u.id)) continue;
       pool.push(u);
     }
     this._shuffle(pool);
@@ -1686,9 +1699,31 @@ export class Sim {
   }
 
   /** Applies the day's picks: one upgrade (index) and one supply item. */
-  chooseUpgrade(index: number, supplyIndex = 0): void {
+  /** Goals that can be set this evening. None on the last one: it would be
+   * finished only when the week is over. */
+  researchGoals(): readonly Config.Research[] {
+    if (this.classicRules || this.mode !== Mode.TOKENS || this.state !== "upgrade" || this.day() >= Config.DAYS_TO_WIN) return [];
+    return Config.RESEARCH.filter((r) => !this.researchStarted.includes(r.id));
+  }
+
+  /** Share of today's research that is done, 0..1. */
+  researchShare(): number {
+    return this.research === "" ? 0.0 : clampf(this.hourOfDay() / 24.0, 0.0, 1.0);
+  }
+
+  /** Ends the evening. `goal` is tomorrow's research ("" = none); `uses` says
+   * for finished goals which use is taken (missing = decide later). All of it is
+   * checked first, so a wrong pick changes nothing. */
+  chooseUpgrade(index: number, supplyIndex = 0, goal = "", uses: Readonly<Record<string, number>> = {}): void {
     if (this.state !== "upgrade" || index < 0 || index >= this.upgradeChoices.length) return;
     if (supplyIndex < 0 || supplyIndex >= this.supplyChoices.length) return;
+    if (goal !== "" && !this.researchGoals().some((r) => r.id === goal)) return;
+    const taken: Upgrade[] = [];
+    for (const id in uses) {
+      const use = this.researchReady.includes(id) ? Config.RESEARCH.find((r) => r.id === id)?.uses[uses[id]] : undefined;
+      if (use === undefined) return;
+      taken.push(use);
+    }
     const u = this.upgradeChoices[index];
     const sup = this.supplyChoices[supplyIndex];
     // A new day: what was built yesterday stays built.
@@ -1696,6 +1731,23 @@ export class Sim {
     for (const key in sup.give) this.inventory[key] = get(this.inventory, key) + sup.give[key];
     const delivery = this.dailyDelivery();
     for (const key in delivery) this.inventory[key] = get(this.inventory, key) + delivery[key];
+    for (const c of [u, ...taken]) this._applyCard(c);
+    this.researchReady = this.researchReady.filter((id) => !(id in uses));
+    this.research = goal;
+    if (goal !== "") this.researchStarted.push(goal);
+    this.upgradeChoices = [];
+    this.supplyChoices = [];
+    this.eveningRewards = [];
+    this.state = "running";
+    const price = u.catchText === undefined ? "" : ` · ${L("Haken", "Catch")}: ${u.catchText}`;
+    const uTitle = Rules.upgradeTitle(u.id, u.title);
+    this.events.push({ text: L(`${sup.title} und ${uTitle}${price}`, `${sup.title} and ${uTitle}${price}`), pos: null });
+    if (taken.length > 0) this.events.push({ text: `${L("Forschung", "Research")}: ${taken.map((c) => Rules.upgradeTitle(c.id, c.title)).join(", ")}`, pos: null });
+    this.solve(0.0);
+  }
+
+  /** What a card gives and takes. */
+  private _applyCard(u: Upgrade): void {
     const give = u.give ?? {};
     for (const key in give) this.inventory[key] = get(this.inventory, key) + give[key];
     // A deal's price: it was payable when offered, and nothing can be built
@@ -1710,14 +1762,6 @@ export class Sim {
       this.bigBonus += u.bigBonus ?? 0.0;
       for (const line of this.lines.values()) this._applyCapacity(line);
     }
-    this.upgradeChoices = [];
-    this.supplyChoices = [];
-    this.eveningRewards = [];
-    this.state = "running";
-    const price = u.catchText === undefined ? "" : ` · ${L("Haken", "Catch")}: ${u.catchText}`;
-    const uTitle = Rules.upgradeTitle(u.id, u.title);
-    this.events.push({ text: L(`${sup.title} und ${uTitle}${price}`, `${sup.title} and ${uTitle}${price}`), pos: null });
-    this.solve(0.0);
   }
 
   // --- Strompreis (Config.PRICE_*) ----------------------------------------------------

@@ -180,6 +180,20 @@ export function Meter(props: { name: string; share: number; color: string; tip: 
   );
 }
 
+/** What is researched today, and how far it is. */
+export function ResearchChip({ sim }: { sim: { research: string; researchShare(): number } }) {
+  const goal = Config.RESEARCH.find((r) => r.id === sim.research);
+  if (goal === undefined) return null;
+  return (
+    <div class="lp-research" data-tip={L(`Forschung: ${goal.title}. Heute Abend ist sie fertig, dann entscheidest du, was du daraus machst.`, `Research: ${goal.title}. It is done this evening, then you decide what to make of it.`)}>
+      <span>{L("Forschung", "Research")}</span>
+      <div class="meter-bar">
+        <div class="meter-fill" style={{ width: `${sim.researchShare() * 100}%`, background: Config.C_STORAGE }} />
+      </div>
+    </div>
+  );
+}
+
 /** The Strompreis: the bar runs from the base price to the limit. */
 export function PriceMeter({ sim }: { sim: { classicRules: boolean; price(): number; priceRoom(): number } | null }) {
   if (sim === null || sim.classicRules) return null;
@@ -262,6 +276,7 @@ export function LeftPanel({ game }: { game: GameApi }) {
           <h2>{dayText(sim !== null ? sim.day() : 1)}</h2>
           <div class="lp-clock">{clockText(hour, sun)}</div>
         </div>
+        {sim !== null && <ResearchChip sim={sim} />}
       </div>
       <div data-tip={T.TIP_WEATHER}>
         {/* Wind and sun now in one line; the 24-hour chart shows what comes (roadmap 5). */}
