@@ -477,11 +477,11 @@ function UpgradeSheet({ game, finishedDay, phone }: { game: GameApi; finishedDay
     <Sheet key={at} title={L(`Tag ${finishedDay} geschafft`, `Day ${finishedDay} done`)} body={L(`Schritt ${at + 1} von ${steps.length}`, `Step ${at + 1} of ${steps.length}`)} width={w}>
       {steps[at].parts}
       <div class="ov-row">
-        {at === 0 ? (
-          <button class="btn big" onClick={() => game.peek(true)} data-tip={L("Die Karte zeigen, ohne zu wählen. Danach holt „Upgrades zeigen“ (oder Esc) diese Karte zurück.", "Look at the map without picking. Then “Show upgrades” (or Esc) brings this card back.")}>
-            {L("Karte ansehen", "View map")}
-          </button>
-        ) : (
+        {/* In every step: the picks are made looking at the map (Henrik, 2026-12-18). */}
+        <button class="btn big" onClick={() => game.peek(true)} data-tip={L("Die Karte zeigen, ohne zu wählen. Danach holt „Upgrades zeigen“ (oder Esc) diese Karte zurück.", "Look at the map without picking. Then “Show upgrades” (or Esc) brings this card back.")}>
+          {phone && at > 0 ? L("Karte", "Map") : L("Karte ansehen", "View map")}
+        </button>
+        {at > 0 && (
           <button class="btn big" onClick={() => setStep(at - 1)}>
             {L("Zurück", "Back")}
           </button>

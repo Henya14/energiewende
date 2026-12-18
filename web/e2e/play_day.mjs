@@ -113,6 +113,13 @@ check(await fits(), "the evening's first step needs no scrolling");
 await page.getByRole("button", { name: "Weiter" }).click();
 check(await fits(), "the evening's second step needs no scrolling");
 for (const row of [0, 1]) await page.locator(".ov-row.picks").nth(row).locator(".pick").first().click();
+// A look at the map keeps the step and the picks.
+await page.getByRole("button", { name: "Karte ansehen" }).click();
+await page.waitForTimeout(300);
+check((await page.locator(".ov-card").count()) === 0, "the map can be seen from the second step too");
+await page.getByRole("button", { name: "Upgrades zeigen" }).click();
+await page.waitForTimeout(300);
+check((await page.locator(".pick.on").count()) === 2, "back from the map the picks are still there");
 // Then a research goal: without one the evening does not end.
 check(await page.getByRole("button", { name: "Nächster Tag" }).isDisabled(), "the evening waits for a research goal");
 await page.locator(".pick", { hasText: "Gasturbinen" }).click();
