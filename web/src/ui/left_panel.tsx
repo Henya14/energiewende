@@ -10,6 +10,7 @@ import { roundi } from "../sim/gdmath";
 import { clockText, dayText, dialLook, pct, toolStock } from "./format";
 import * as T from "./texts";
 import * as Geo from "../sim/geo";
+import * as Rules from "../sim/rules";
 import { incidentText, incidentTip } from "../sim/incidents";
 import { dateText } from "../game/daily";
 
@@ -127,6 +128,40 @@ export function Forecast({ hours, width = 214, height = 40 }: { hours: readonly 
   );
 }
 
+export interface DemandHour {
+  homes: number;
+  industry: number;
+}
+
+/** Sven, 2026-12-18: "next to wind and sun a preview of the demand". The next
+ * 24 hours of the areas on the map now (sim.demandAtHour). */
+export function demandForecast(sim: { demandAtHour(h: number): DemandHour; hourTotal: number }): DemandHour[] {
+  return Array.from({ length: 24 }, (_, i) => sim.demandAtHour(sim.hourTotal + i));
+}
+
+export function DemandForecast({ hours, width = 214, height = 34 }: { hours: readonly DemandHour[]; width?: number; height?: number }) {
+  const total = hours.map((x) => x.homes + x.industry);
+  const max = Math.max(...total);
+  if (!(max > 0)) return null;
+  const top = 11; // room for the words
+  const span = height - top;
+  const step = width / hours.length;
+  const y = (v: number) => height - (v / max) * span;
+  const peak = total.indexOf(max);
+  const label = L(`Bedarf: jetzt ${Math.round(total[0])}, höchstens ${Math.round(max)} GW`, `Demand: now ${Math.round(total[0])}, at most ${Math.round(max)} GW`);
+  return (
+    <svg class="forecast demand-forecast" width={width} height={height} viewBox={`0 0 ${width} ${height}`} role="img" aria-label={label}>
+      <text x={1} y={8} font-size={9} font-weight={700} fill={Config.C_INK_SOFT}>{label}</text>
+      {hours.map((hr, i) => (
+        <g key={i} fill-opacity={i === 0 || i === peak ? 1 : 0.7}>
+          <rect x={i * step + 1} y={y(hr.industry)} width={Math.max(2, step - 2)} height={height - y(hr.industry)} fill={Config.C_INK_SOFT} />
+          <rect x={i * step + 1} y={y(total[i])} width={Math.max(2, step - 2)} height={y(hr.industry) - y(total[i])} fill={i === peak ? Config.C_DANGER : Config.C_AMBER} />
+        </g>
+      ))}
+    </svg>
+  );
+}
+
 export function Meter(props: { name: string; share: number; color: string; tip: string; corridor?: boolean }) {
   const v = Math.min(1, Math.max(0, props.share));
   return (
@@ -172,9 +207,9 @@ export function showH2(sim: { classicRules: boolean; h2Stored: number; inventory
   return false;
 }
 
-export function h2Tip(stored: number): string {
+export function h2Tip(stored: number, capGwh: number): string {
   const now = Math.round(stored);
-  const cap = Math.round(Config.H2_CAP_GWH);
+  const cap = Math.round(capGwh);
   return L(
     `Wasserstoff im ganzen Land: ${now} von ${cap} GWh.\nElektrolyseure machen ihn aus Ökostrom, der sonst abgeregelt würde.\nGaskraftwerke verbrennen ihn zuerst: ohne CO₂ und als Ökostrom.`,
     `Hydrogen in the whole country: ${now} of ${cap} GWh.\nElectrolysers make it from green power that would be curtailed.\nGas plants burn it first: CO₂-free and counted as green power.`,
@@ -211,9 +246,10 @@ export function LeftPanel({ game }: { game: GameApi }) {
         {/* Wind and sun now in one line; the 24-hour chart shows what comes (roadmap 5). */}
         <WindStrip now={wind} hours={[]} sun={sun} />
         {sim !== null && <Forecast hours={forecast(sim)} />}
+        {sim !== null && <DemandForecast hours={demandForecast(sim)} />}
       </div>
       {sim !== null && sim.lullText() !== "" && (
-        <div class="lull" data-tip={T.TIP_LULL}>
+        <div class="lull" data-tip={T.lullTip(sim!)}>
           {sim.lullText()}
         </div>
       )}
@@ -233,7 +269,7 @@ export function LeftPanel({ game }: { game: GameApi }) {
       <div style={{ height: 2 }} />
       <Meter name="CO₂" share={sim !== null ? sim.co2Share() : 0} color={Config.C_COAL} tip={T.TIP_CO2} />
       <Meter name={L("Öko", "Green")} share={sim !== null ? sim.greenShareShown() : 0} color={Config.C_GREEN} tip={T.TIP_ECO} corridor />
-      {sim !== null && showH2(sim) && <Meter name="H₂" share={sim.h2Stored / Config.H2_CAP_GWH} color={Config.C_H2} tip={h2Tip(sim.h2Stored)} />}
+      {sim !== null && showH2(sim) && <Meter name="H₂" share={sim.h2Stored / Rules.h2Cap(sim)} color={Config.C_H2} tip={h2Tip(sim.h2Stored, Rules.h2Cap(sim))} />}
       <div class="lp-build">
         <span class="section-head">{L("BAUEN", "BUILD")}</span>
         <button class="btn" disabled={undoLabel === ""} data-tip={undoTip(undoLabel)} onClick={() => game.undo()}>
@@ -247,8 +283,10 @@ export function LeftPanel({ game }: { game: GameApi }) {
         {sortTrades(game.lineTrades()).map((kind) => {
           const tt = T.tradeText(kind);
           return (
-            <button key={kind} class="btn" data-tip={tt.tip} aria-label={tt.aria} onClick={() => game.tradeLines(kind)}>
-              {tt.label}
+            <button key={kind} class="btn trade" disabled={(sim?.inventory[Config.LINE_TRADES[kind].from] ?? 0) < Config.LINE_TRADES[kind].n} data-tip={tt.tip} aria-label={tt.aria} onClick={() => game.tradeLines(kind)}>
+              <TradeSide size={Config.LINE_TRADES[kind].from} n={Config.LINE_TRADES[kind].n} />
+              <span class="trade-arrow" aria-hidden="true">→</span>
+              <TradeSide size={Config.LINE_TRADES[kind].to} n={Config.LINE_TRADES[kind].get ?? 1} />
             </button>
           );
         })}
@@ -270,6 +308,23 @@ export function LeftPanel({ game }: { game: GameApi }) {
       </div>
       <div class="lp-hint">{T.KEY_HINT}</div>
     </div>
+  );
+}
+
+/** One side of a trade button: the lines drawn as thick as they carry, with
+ * the short name (Sven, 2026-12-17: "the trade buttons need polish"). */
+function TradeSide({ size, n }: { size: string; n: number }) {
+  const w = size === "line_big" ? 5 : size === "line_medium" ? 3.5 : 2;
+  const name = size === "line_big" ? L("HGÜ", "HVDC") : size === "line_medium" ? L("mittel", "middle") : L("klein", "small");
+  return (
+    <span class="trade-side">
+      <svg width={26} height={14} viewBox="0 0 26 14" aria-hidden="true">
+        {Array.from({ length: n }, (_, i) => (
+          <line key={i} x1={3} x2={23} y1={n === 1 ? 7 : 3.5 + i * 7} y2={n === 1 ? 7 : 3.5 + i * 7} stroke="currentColor" stroke-width={w} stroke-linecap="round" />
+        ))}
+      </svg>
+      <small>{`${n} ${name}`}</small>
+    </span>
   );
 }
 

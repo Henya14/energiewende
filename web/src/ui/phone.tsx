@@ -78,7 +78,7 @@ function WindMini({ game }: { game: GameApi }) {
   if (sim !== null) for (let i = 0; i < 12; i++) bars.push(sim.windAt(sim.hourTotal + i));
   const lull = sim !== null ? sim.lullText() : "";
   return (
-    <div class="ph-wind" data-tip={lull !== "" ? T.TIP_LULL : T.TIP_WEATHER}>
+    <div class="ph-wind" data-tip={lull !== "" ? T.lullTip(sim!) : T.TIP_WEATHER_PHONE}>
       {lull !== "" ? <span class="lull">{lull.replace(L("Dunkelflaute", "Dark lull"), L("Flaute", "Lull"))}</span> : <span style={{ color: lv.color }}>{`Wind ${roundi(now * 100)} %`}</span>}
       <svg width={48} height={9} viewBox="0 0 48 9" aria-hidden="true">
         {bars.map((v, i) => {

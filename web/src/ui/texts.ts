@@ -3,14 +3,19 @@
 import * as Config from "../sim/config";
 import { L } from "../i18n";
 
-const lullH = Config.LULL_HOURS;
-const lullWind = Math.round(Config.LULL_WIND * 100);
-const lullSun = Math.round(Config.LULL_SUN * 100);
-/** Play-test 4: the announced Dunkelflaute. */
-export const TIP_LULL = L(
-  `Dunkelflaute: ${lullH} Stunden wenig Wind (${lullWind} %) und wenig Sonne (${lullSun} %). Vorher Speicher füllen; Import, Kohle und Gas müssen tragen.`,
-  `Dark lull: ${lullH} hours of little wind (${lullWind} %) and little sun (${lullSun} %). Fill your storage beforehand; import, coal and gas have to carry the load.`,
-);
+/** Play-test 4: the announced Dunkelflaute. The numbers are this game's: the
+ * even wind of the new rules (it used to say 40 %, the Godot rule) and how
+ * much more the homes of this country need (it was never said). */
+export function lullTip(sim: { classicRules: boolean; lullColdPct(): number }): string {
+  const h = Config.LULL_HOURS;
+  const wind = Math.round((sim.classicRules ? Config.LULL_WIND : Config.LULL_WIND_EVEN) * 100);
+  const sun = Math.round(Config.LULL_SUN * 100);
+  const cold = sim.classicRules ? 0 : sim.lullColdPct();
+  return L(
+    `Dunkelflaute: ${h} Stunden wenig Wind (rund ${wind} %) und wenig Sonne (${sun} %).${cold > 0 ? ` Es ist kalt: Wohngebiete brauchen ${cold} % mehr Strom.` : ""} Vorher Speicher füllen; Import, Kohle und Gas müssen tragen.`,
+    `Dark lull: ${h} hours of little wind (about ${wind} %) and little sun (${sun} %).${cold > 0 ? ` It is cold: residential areas need ${cold} % more power.` : ""} Fill your storage beforehand; import, coal and gas have to carry the load.`,
+  );
+}
 
 /** The trade buttons next to the build tools (play-test 4; play-test 5: one
  * per step, small -> middle and middle -> HVDC). `label` for the desktop
@@ -70,9 +75,13 @@ export const TIP_DAY = L(
   "Ziel: Halte 7 Tage durch, ohne Blackout und unter dem CO₂-Budget. Nach jedem Tag wählst du ein Upgrade.\n\nDie Uhr zählt die Spielzeit: Abends brauchen Wohngebiete am meisten Strom, nachts liefert Solar nichts.",
   "Goal: last 7 days without a blackout and within the CO₂ budget. After each day you pick an upgrade.\n\nThe clock shows game time: residential areas need the most power in the evening, solar delivers nothing at night.",
 );
-export const TIP_WEATHER = L(
+export const TIP_WEATHER_PHONE = L(
   `Wetter jetzt, in Prozent der vollen Leistung. Der Wind ändert sich langsam, die Sonne folgt der Uhrzeit.\n\nDie Vorschau zeigt die nächsten 24 Stunden: blaue Balken Wind, gelbe Kurve Sonne, grau die Dunkelflaute. Kommt eine Flaute, rechtzeitig Speicher füllen.`,
   `Weather now, in percent of full output. The wind changes slowly, the sun follows the clock.\n\nThe forecast shows the next 24 hours: blue bars wind, yellow curve sun, gray the dark lull. If a lull is coming, fill your storage in time.`,
+);
+export const TIP_WEATHER = L(
+  `Wetter jetzt, in Prozent der vollen Leistung. Der Wind ändert sich langsam, die Sonne folgt der Uhrzeit.\n\nDie Vorschau zeigt die nächsten 24 Stunden: blaue Balken Wind, gelbe Kurve Sonne, grau die Dunkelflaute. \n\nDarunter der Bedarf: dunkel die Industrie (rund um die Uhr gleich), gelb die Wohngebiete (viel am Morgen und Abend), rot die höchste Stunde. Kommt eine Flaute, rechtzeitig Speicher füllen.`,
+  `Weather now, in percent of full output. The wind changes slowly, the sun follows the clock.\n\nThe forecast shows the next 24 hours: blue bars wind, yellow curve sun, gray the dark lull. \n\nBelow it the demand: dark is industry (the same all day), yellow residential areas (high in the morning and evening), red the highest hour. If a lull is coming, fill your storage in time.`,
 );
 export const SPEED_LABELS = [L("Pause", "Pause"), L("0,5×", "0.5×"), "1×", "2×"] as const;
 export const SPEED_TIPS = [

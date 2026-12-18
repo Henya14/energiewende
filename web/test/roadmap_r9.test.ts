@@ -24,9 +24,13 @@ const IDLE_LOST_BY = 3;
 /** Henrik, 2026-12-17: "harder, for smart players, and not luck", tuned with
  * the countries' lullCold, co2NewRules and newRulesInventory on seeds 1-32:
  * the smart bot wins about 7 of 8 games in every country, the benchmark bot
- * ("smart, but the game should not be impossible") about 3 of 8. */
+ * about 3 of 8.
+ * 2026-12-18: that was too hard for people. Both bots look ahead on a copy of
+ * the game; a real player with 10 storage units and 100 % green power lost on
+ * day 5 every time (playtest7.test.ts). lullCold went down, and the benchmark
+ * bot must now win at least 5 of 8 (measured: 13-16 of 16). */
 const MIN_WIN_SHARE = 0.625;
-const BENCHMARK_MIN_WIN_SHARE = 0.25;
+const BENCHMARK_MIN_WIN_SHARE = 0.625;
 /** The smart bot's typical game earns at least one star and stays below three
  * stars plus this; the stars (campaign.ts) carry each country's own score
  * scale (France without coal scores about 20 points more, Denmark less). */

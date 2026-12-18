@@ -144,7 +144,7 @@ export const IT: Country = {
   // Roadmap r9 (measured with test/bot_smart.ts, see test/roadmap_r9.test.ts):
   // the long country lost most games (bot 42 against 63 in Germany): a gas
   // plant instead of a small line, a bigger CO₂ budget, and the towns need 10 % less.
-  balance: { co2NewRules: 0.7, lullCold: 2.0, newRulesInventory: { battery: -1, gas: -1 }, startInventory: { wind: -1, solar: 1, line_small: -1, gas: 1 }, co2Budget: 1800 },
+  balance: { co2NewRules: 0.7, lullCold: 1.5, newRulesInventory: { battery: -1, gas: -1 }, startInventory: { wind: -1, solar: 1, line_small: -1, gas: 1 }, co2Budget: 1800 },
 };
 
 // English names for the German zone, region and place names on the map.

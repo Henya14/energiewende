@@ -303,12 +303,32 @@ h4 {
   gap: 4px;
 }
 .lp-trades .btn {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 4px;
   min-width: 0;
-  font-size: 11.5px;
-  min-height: 26px;
-  padding: 3px 4px;
-  line-height: 1.2;
-  white-space: normal;
+  min-height: 34px;
+  padding: 3px 2px;
+}
+.lp-trades .btn:disabled {
+  opacity: 0.45;
+}
+.trade-side {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  line-height: 1;
+}
+.trade-side small {
+  margin-top: 2px;
+  font-size: 10px;
+  font-weight: 700;
+  white-space: nowrap;
+}
+.trade-arrow {
+  font-size: 13px;
+  font-weight: 700;
 }
 /* Classic rules: only one trade, the full width. */
 .lp-trades .btn:only-child {
@@ -2215,11 +2235,6 @@ h4 {
   color: var(--ink);
   background: color-mix(in srgb, var(--amber, #e0a030) 30%, transparent);
 }
-.camp-goal {
-  margin-top: auto;
-  font-size: 11px;
-  color: var(--ink-soft);
-}
 .camp-block {
   margin-top: 10px;
 }
@@ -2586,4 +2601,109 @@ h4 {
 }
 .pick-text.danger {
   color: var(--danger);
+}
+
+/* Sven step 2: tabs on the start and end screens, the week as bars. */
+.sheet-tabs {
+  justify-content: center;
+}
+.sheet-tabs .hs-tab {
+  padding: 6px 16px;
+  font-size: 14px;
+}
+.week-bars {
+  display: flex;
+  gap: 8px;
+  height: 190px;
+}
+.week-day {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  font-size: 12px;
+}
+.week-day small {
+  font-size: 10.5px;
+  color: var(--ink-soft);
+  white-space: nowrap;
+}
+.week-bar {
+  flex: 1;
+  width: 100%;
+  max-width: 46px;
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
+  justify-content: flex-end;
+}
+.week-bar i {
+  display: block;
+  flex: none;
+}
+.week-rows {
+  display: grid;
+  grid-template-columns: auto auto;
+  gap: 4px 16px;
+  margin: 10px 0 0;
+  font-size: 13px;
+}
+.week-rows dt {
+  color: var(--ink-soft);
+}
+.week-rows dd {
+  margin: 0;
+  text-align: right;
+  font-weight: 700;
+}
+.demand-forecast {
+  margin-top: 3px;
+}
+.camp-goals {
+  list-style: none;
+  margin: 8px 0 0;
+  padding: 0;
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(270px, 1fr));
+  gap: 2px 16px;
+  font-size: 12.5px;
+  color: var(--ink-soft);
+}
+.camp-goals b {
+  color: var(--ink);
+}
+@media (min-width: 1200px) {
+  .country-grid {
+    grid-template-columns: repeat(4, minmax(0, 1fr));
+  }
+  .ov-row.start-links {
+    grid-template-columns: repeat(5, minmax(0, 1fr));
+    gap: 8px;
+  }
+}
+/* A laptop screen: every build tool in view without scrolling the panel. */
+@media (max-height: 900px) {
+  .left-panel {
+    gap: 4px;
+  }
+  .left-panel .tool {
+    min-height: 25px;
+  }
+  .left-panel .tools {
+    gap: 1px;
+  }
+  .left-panel .lp-hint {
+    display: none;
+  }
+  .lp-trades .btn {
+    min-height: 27px;
+    padding: 2px;
+  }
+  .lp-trades .trade-side svg {
+    height: 9px;
+  }
+  .lp-trades .trade-side small {
+    margin-top: 1px;
+  }
 }

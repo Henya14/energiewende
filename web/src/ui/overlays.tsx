@@ -3,7 +3,9 @@
 // feedback.gd open). Every button calls the game; the game decides what
 // comes next (GameApi.overlay).
 import { L, lang, switchLang } from "../i18n";
-import { DayReviewCard } from "./day_review";
+import { DayReviewCard, LAYERS } from "./day_review";
+import { weekDays, weekRows } from "../game/stats";
+import type { Sim } from "../sim/sim";
 import { Fragment, type ComponentChildren } from "preact";
 import { useEffect, useRef, useState } from "preact/hooks";
 import * as Config from "../sim/config";
@@ -140,22 +142,41 @@ function SoundButton({ game }: { game: GameApi }) {
 // --- Start: mode choice ---------------------------------------------------------------
 
 function StartSheet({ game, o, phone }: { game: GameApi; o: Extract<Overlay, { kind: "start" }>; phone: boolean }) {
-  const w = 680;
+  const w = 736; // the middle column; four countries a row, so a laptop needs no scrolling
   const inGame = game.sim !== null && (game.sim.state === "running" || game.sim.state === "upgrade");
   const picked = game.settings.country;
   const camp = game.campaign?.() ?? null;
+  // Sven, 2026-12-17: "the start screen is overloaded; everything from the
+  // campaign on in its own tab". Countries first, the campaign one click away.
+  const [tab, setTab] = useState<"play" | "campaign">("play");
+  const tabs = camp !== null && <SheetTabs tabs={[["play", L("Spielen", "Play")], ["campaign", L(`Kampagne ★ ${camp.total}`, `Campaign ★ ${camp.total}`)]]} on={tab} pick={setTab} />;
+  if (tab === "campaign" && camp !== null) {
+    return (
+      <Sheet title="Energiewende" width={680}>
+        {tabs}
+        <CampaignBlock camp={camp} onFinale={campaignComplete(camp) ? () => game.showFinale?.() : undefined} />
+        <div class="ov-row">
+          {camp.next !== null && (
+            <button class="btn big" onClick={() => game.startGame(Config.Mode.TOKENS, undefined, camp.next!)}>
+              {L(`${countryName(camp.next)} spielen`, `Play ${countryName(camp.next)}`)}
+            </button>
+          )}
+          <button class="btn big" onClick={() => setTab("play")}>
+            {L("Alle Länder", "All countries")}
+          </button>
+        </div>
+      </Sheet>
+    );
+  }
   return (
     <Sheet
       title="Energiewende"
       width={w}
       body={L(
-        "Versorge ein Land eine Woche lang mit Strom. Neue Städte und Industrie tauchen auf, " +
-          "Trassen haben begrenzte Kapazität, Kohle verbraucht das CO₂-Budget. Jedes Land hat seine eigene Regel.\n\n" +
-          "Wähle ein Land:",
-        "Keep a country powered for one week. New cities and industry pop up, " +
-          "lines have limited capacity, coal eats into the CO₂ budget. Every country has its own rule.\n\n" +
-          "Pick a country:",
+        "Versorge ein Land eine Woche lang mit Strom: ohne Blackout und unter dem CO₂-Budget.",
+        "Keep a country powered for one week: no blackout, and within the CO₂ budget.",
       )}>
+      {tabs}
       {o.canContinue && <Pick title={L("Weiterspielen", "Continue")} text={o.saveText} onClick={() => game.continueGame()} minHeight={62} />}
       <DailyBlock game={game} />
       <div class="country-grid">
@@ -179,12 +200,10 @@ function StartSheet({ game, o, phone }: { game: GameApi; o: Extract<Overlay, { k
               {next && <span class="camp-badge">{L("Kampagne: als Nächstes", "Campaign: up next")}</span>}
               <span class="country-rule">{c.ruleTitle}</span>
               <span class="country-blurb">{c.blurb}</span>
-              {camp !== null && <span class="camp-goal">{thresholdText(c.id)}</span>}
             </button>
           );
         })}
       </div>
-      {camp !== null && <CampaignBlock camp={camp} onFinale={campaignComplete(camp) ? () => game.showFinale?.() : undefined} />}
       <p class="ov-small">
         {phone
           ? L(
@@ -262,6 +281,13 @@ function CampaignBlock({ camp, onFinale }: { camp: CampaignState; onFinale?: () 
           </span>
         ))}
       </div>
+      <ul class="camp-goals">
+        {camp.countries.map((c) => (
+          <li key={c.country}>
+            <b>{countryName(c.country)}</b> {thresholdText(c.country)}
+          </li>
+        ))}
+      </ul>
       {/* Play-test 4: "I did not understand the campaign". Three steps in a box. */}
       <div class="camp-explain">
         <strong>{L("So geht die Kampagne", "How the campaign works")}</strong>
@@ -492,9 +518,86 @@ function ScoreBox({ o }: { o: Extract<Overlay, { kind: "end" }> }) {
   );
 }
 
+/** Two or more views of one sheet. */
+function SheetTabs<T extends string>({ tabs, on, pick }: { tabs: readonly (readonly [T, string])[]; on: T; pick: (t: T) => void }) {
+  return (
+    <div class="hs-tabs sheet-tabs" role="tablist">
+      {tabs.map(([id, label]) => (
+        <button key={id} role="tab" aria-selected={on === id} class={on === id ? "btn hs-tab on" : "btn hs-tab"} onClick={() => pick(id)}>
+          {label}
+        </button>
+      ))}
+    </div>
+  );
+}
+
+/** Sven, 2026-12-17: "at the end a statistics tab, with more than the usual
+ * one". Every day as one bar (what supplied it, what was missing), then the
+ * week in numbers. */
+function WeekStats({ sim }: { sim: Sim }) {
+  const days = weekDays(sim);
+  const shown = LAYERS.filter((l) => days.some((d) => d[l.key] > 0.5));
+  const max = Math.max(1, ...days.map((d) => shown.reduce((a, l) => a + d[l.key], 0) + d.unserved));
+  const rows = weekRows(sim).filter((r) => r.action === undefined);
+  const days100 = days.filter((d) => d.unserved < 0.5).length;
+  const worst = days.reduce<(typeof days)[number] | null>((a, d) => (d.unserved > (a?.unserved ?? 0.5) ? d : a), null);
+  return (
+    <div class="week-stats">
+      <div class="week-bars" role="img" aria-label={L("Strom je Tag nach Herkunft", "Power per day by source")}>
+        {days.map((d) => {
+          const green = d.green + d.storage + d.import + d.h2;
+          const all = green + d.nuclear + d.gas + d.coal;
+          return (
+            <div class="week-day" key={d.day}>
+              <span class="week-bar">
+                {d.unserved > 0.5 && <i style={{ height: `${(100 * d.unserved) / max}%`, background: Config.C_DANGER }} />}
+                {[...shown].reverse().map((l) => (d[l.key] > 0 ? <i key={l.key} style={{ height: `${(100 * d[l.key]) / max}%`, background: l.color }} /> : null))}
+              </span>
+              <b>{L(`Tag ${d.day}`, `Day ${d.day}`)}</b>
+              <small>{all > 0 ? L(`${Math.round((100 * green) / all)} % Öko`, `${Math.round((100 * green) / all)} % green`) : ""}</small>
+            </div>
+          );
+        })}
+      </div>
+      <div class="day-review-legend">
+        {shown.map((l) => (
+          <span key={l.key}>
+            <i style={{ background: l.color }} />
+            {L(l.de, l.en)}
+          </span>
+        ))}
+        {days.some((d) => d.unserved > 0.5) && (
+          <span>
+            <i style={{ background: Config.C_DANGER }} />
+            {L("fehlte", "missing")}
+          </span>
+        )}
+      </div>
+      <dl class="week-rows">
+        <dt>{L("Tage ohne Lücke", "Days without a gap")}</dt>
+        <dd>{L(`${days100} von ${days.length}`, `${days100} of ${days.length}`)}</dd>
+        {worst !== null && <dt>{L("Schwerster Tag", "Hardest day")}</dt>}
+        {worst !== null && <dd>{L(`Tag ${worst.day}: ${Math.round(worst.unserved)} GWh fehlten`, `Day ${worst.day}: ${Math.round(worst.unserved)} GWh missing`)}</dd>}
+        {rows.map((r) => [<dt key={r.title}>{r.title}</dt>, <dd key={`${r.title}v`}>{r.value !== "" ? r.value : r.sub}</dd>])}
+      </dl>
+    </div>
+  );
+}
+
 function EndSheet({ game, o }: { game: GameApi; o: Extract<Overlay, { kind: "end" }> }) {
+  const [tab, setTab] = useState<"result" | "stats">("result");
+  const tabs = <SheetTabs tabs={[["result", L("Ergebnis", "Result")], ["stats", L("Statistik", "Stats")]]} on={tab} pick={setTab} />;
+  if (tab === "stats" && game.sim !== null) {
+    return (
+      <Sheet title={L("Deine Woche", "Your week")} width={520}>
+        {tabs}
+        <WeekStats sim={game.sim} />
+      </Sheet>
+    );
+  }
   return (
     <Sheet title={`${o.won ? L("Woche geschafft!", "Week done!") : L("Spiel vorbei", "Game over")} · ${countryById(game.sim?.country ?? "de")?.name ?? ""}`} body={`${o.reason}\n\n${o.stats}`} width={520}>
+      {game.sim !== null && tabs}
       <ScoreBox o={o} />
       <ShareButton game={game} end={{ score: o.score.total, label: o.score.label, won: o.won }} />
       {/* Top three only: with five rows the sheet was taller than a 720 px laptop screen. */}

@@ -61,6 +61,9 @@ export const PL: Country = {
     { name: "Großpolen", kind: Kind.WIND, lon: 17.53, lat: 52.83, radius: 40.0, factor: 1.15 },
     { name: "Lubelskie", kind: Kind.SOLAR, lon: 22.98, lat: 50.53, radius: 61.0, factor: 1.35 },
   ],
+  /* Sven, 2026-12-17: "Polish city names are not German". Cities with a German
+   * name in everyday use have it here (the data is German in every country),
+   * the others keep the Polish one. */
   /* Places. tier 0 = start, higher tiers appear later. demand in GW.
    * Five coal plants at the start, each with its own line (the Kohleausstieg
    * rule). Bełchatów, Łódź and Częstochowa are close in reality: nudged a bit
@@ -71,15 +74,15 @@ export const PL: Country = {
   { name: "Opole", kind: Kind.COAL, lon: 17.93, lat: 50.67, tier: 0, label: "left" },
   { name: "Turów", kind: Kind.COAL, lon: 15.0, lat: 51.0, tier: 0 },
   { name: "Połaniec", kind: Kind.COAL, lon: 21.28, lat: 50.43, tier: 0 },
-  { name: "Warszawa", kind: Kind.HOUSING, lon: 21.01, lat: 52.23, demand: 4.0, tier: 0, label: "right" },
-  { name: "Śląsk", kind: Kind.INDUSTRY, lon: 19.02, lat: 50.26, demand: 4.5, tier: 0 },
-  { name: "Łódź", kind: Kind.HOUSING, lon: 19.55, lat: 51.8, demand: 2.0, tier: 0, label: "right" },
-  { name: "Kraków", kind: Kind.HOUSING, lon: 19.94, lat: 50.06, demand: 2.0, tier: 0 },
-  { name: "Wrocław", kind: Kind.HOUSING, lon: 17.03, lat: 51.11, demand: 2.5, tier: 1 },
-  { name: "Poznań", kind: Kind.HOUSING, lon: 16.93, lat: 52.41, demand: 2.0, tier: 1 },
-  { name: "Trójmiasto", kind: Kind.HOUSING, lon: 18.5, lat: 54.38, demand: 2.5, tier: 1 },
+  { name: "Warschau", kind: Kind.HOUSING, lon: 21.01, lat: 52.23, demand: 4.0, tier: 0, label: "right" },
+  { name: "Schlesien", kind: Kind.INDUSTRY, lon: 19.02, lat: 50.26, demand: 4.5, tier: 0 },
+  { name: "Lodz", kind: Kind.HOUSING, lon: 19.55, lat: 51.8, demand: 2.0, tier: 0, label: "right" },
+  { name: "Krakau", kind: Kind.HOUSING, lon: 19.94, lat: 50.06, demand: 2.0, tier: 0 },
+  { name: "Breslau", kind: Kind.HOUSING, lon: 17.03, lat: 51.11, demand: 2.5, tier: 1 },
+  { name: "Posen", kind: Kind.HOUSING, lon: 16.93, lat: 52.41, demand: 2.0, tier: 1 },
+  { name: "Danzig", kind: Kind.HOUSING, lon: 18.5, lat: 54.38, demand: 2.5, tier: 1 },
   { name: "Częstochowa", kind: Kind.INDUSTRY, lon: 18.98, lat: 50.79, demand: 2.0, tier: 1, label: "left" },
-  { name: "Szczecin", kind: Kind.HOUSING, lon: 14.6, lat: 53.43, demand: 1.5, tier: 2, label: "right" },
+  { name: "Stettin", kind: Kind.HOUSING, lon: 14.6, lat: 53.43, demand: 1.5, tier: 2, label: "right" },
   { name: "Lublin", kind: Kind.HOUSING, lon: 22.57, lat: 51.25, demand: 1.5, tier: 2 },
   { name: "Bydgoszcz-Toruń", kind: Kind.HOUSING, lon: 18.3, lat: 53.08, demand: 2.0, tier: 2 },
   // Orlen refinery.
@@ -98,11 +101,11 @@ export const PL: Country = {
   { name: "Import Schweden", lon: 16.85, lat: 54.55, label: "right" },
 ],
   startLines: [
-  ["Bełchatów", "Łódź", LineSize.BIG],
-  ["Kozienice", "Warszawa", LineSize.BIG],
-  ["Opole", "Śląsk", LineSize.BIG],
-  ["Turów", "Śląsk", LineSize.BIG],
-  ["Połaniec", "Kraków", LineSize.BIG],
+  ["Bełchatów", "Lodz", LineSize.BIG],
+  ["Kozienice", "Warschau", LineSize.BIG],
+  ["Opole", "Schlesien", LineSize.BIG],
+  ["Turów", "Schlesien", LineSize.BIG],
+  ["Połaniec", "Krakau", LineSize.BIG],
 ],
   regions: { northFromLat: 53.0, southBelowLat: 51.0 },
   climate: { northLat: 54.8, southLat: 49.0, windSouth: 0.5, windNorth: 1.05, sunSouth: 1.0, sunNorth: 0.72 },
@@ -116,7 +119,7 @@ export const PL: Country = {
   // edge (69 against 80.5); CO₂ budget 2200 -> 2500. Harder start: five old
   // coal plants with a base load burn through 2500 (bot 45 against 57.5,
   // half the games lost on CO₂); 3000.
-  balance: { co2NewRules: 0.65, lullCold: 1.85, newRulesInventory: { battery: -1, line_small: -1 }, startInventory: { coal: 1, wind: -1, line_small: -1, battery: 1 }, co2Budget: 3000 },
+  balance: { co2NewRules: 0.75, lullCold: 1.3, newRulesInventory: { battery: -1, line_small: -1 }, startInventory: { coal: 1, wind: -1, line_small: -1, battery: 1 }, co2Budget: 3000 },
 };
 
 // English names for the German zone, region and place names on the map.
@@ -127,7 +130,12 @@ addPlaceNames({
   "Ostsee offshore": "Baltic offshore",
   "Küste Pommern": "Pomeranian coast",
   "Großpolen": "Greater Poland",
-  "Warszawa": "Warsaw",
-  "Śląsk": "Silesia",
-  "Trójmiasto": "Tricity",
+  "Warschau": "Warsaw",
+  "Schlesien": "Silesia",
+  "Lodz": "Łódź",
+  "Krakau": "Kraków",
+  "Breslau": "Wrocław",
+  "Posen": "Poznań",
+  "Stettin": "Szczecin",
+  "Danzig": "Gdańsk",
 });

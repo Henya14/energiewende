@@ -34,7 +34,7 @@ for (const [tag, opts] of [
   const page = await ctx.newPage();
   page.on("pageerror", (e) => errors.push(String(e)));
   await page.goto(URL);
-  await page.evaluate(() => localStorage.clear());
+  await page.evaluate(() => { localStorage.clear(); localStorage.setItem("energiewende.stats.v1", "no"); });
   await page.reload();
   await page.waitForSelector(".country-card");
   if ((await page.evaluate(() => document.documentElement.lang)) !== "en") errors.push(`${tag}: page language is not en`);
@@ -76,7 +76,7 @@ for (const [tag, opts] of [
   const page = await ctx.newPage();
   page.on("pageerror", (e) => errors.push(String(e)));
   await page.goto(URL);
-  await page.evaluate(() => localStorage.clear());
+  await page.evaluate(() => { localStorage.clear(); localStorage.setItem("energiewende.stats.v1", "no"); });
   await page.reload();
   await page.locator(".country-card", { hasText: "Austria" }).click();
   await page.waitForFunction(() => window.__map.sim !== null);

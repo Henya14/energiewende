@@ -7,7 +7,7 @@ import { Kind as K } from "../sim/config";
 import { formatFixed, roundi, sortCustom } from "../sim/gdmath";
 import type { PowerLine } from "../sim/power_line";
 import type { PowerNode } from "../sim/power_node";
-import type { Sim } from "../sim/sim";
+import { type DaySums, daySums, type Sim } from "../sim/sim";
 import * as Rules from "../sim/rules";
 import { achievementsInPlay, badgeFamilies } from "./achievements";
 import { L, placeName as shownPlace } from "../i18n";
@@ -110,7 +110,7 @@ export function curtailedParks(sim: Sim): StatsRow[] {
   return parks.map((n) => ({
     node: n.id,
     title: placeName(sim, n),
-    value: `-${formatFixed(n.curtailed, 1)} GW`,
+    value: `-${formatFixed(n.curtailed, 1)} GW (${roundi((100.0 * n.curtailed) / Math.max(n.available, 0.001))} %)`,
     sub: L(`liefert ${formatFixed(n.produced, 1)} von ${formatFixed(n.available, 1)} GW`, `delivers ${formatFixed(n.produced, 1)} of ${formatFixed(n.available, 1)} GW`),
     alert: true,
   }));
@@ -124,6 +124,21 @@ const T_CURTAILED = L("Abgeregelt", "Curtailed");
 const T_EXPORTED = L("Exportiert", "Exported");
 const T_UNSERVED = L("Nicht geliefert", "Unserved");
 const T_SUPPLIED = L("Gebiete versorgt", "Areas supplied");
+
+/** Curtailed power as a share of all wind and sun could have given (Sven,
+ * 2026-12-17: "not only the amount, also the percent"); null before any. */
+export function curtailedPct(sim: Sim): number | null {
+  return sim.totalGreenMade > 0.5 ? roundi((100.0 * sim.totalCurtailed) / sim.totalGreenMade) : null;
+}
+
+/** The days of the week for the end screen: the finished ones and, after a
+ * loss, the day it broke off (its hours so far). */
+export function weekDays(sim: Sim): DaySums[] {
+  const out = [...sim.weekLog];
+  const now = daySums(out.length > 0 ? out[out.length - 1].day + 1 : sim.day(), sim.dayLog);
+  if (now.demand > 0.05 && sim.state !== "won") out.push(now);
+  return out;
+}
 
 /** The week so far, in words. */
 export function weekRows(sim: Sim): StatsRow[] {
@@ -150,7 +165,7 @@ export function weekRows(sim: Sim): StatsRow[] {
     { title: L("Kohlestrom bisher", "Coal power so far"), value: `${roundi((100.0 * sim.totalCoal) / delivered)} %` },
     ...(sim.totalGas > 0.05 ? [{ title: L("Gasstrom bisher", "Gas power so far"), value: `${roundi((100.0 * sim.totalGas) / delivered)} %` }] : []),
     { title: T_CO2, value: `${roundi(sim.co2Share() * 100.0)} %`, alert: sim.co2Share() > 0.75 },
-    { title: T_CURTAILED, value: `${roundi(sim.totalCurtailed)} GWh` },
+    { title: T_CURTAILED, value: curtailedPct(sim) === null ? `${roundi(sim.totalCurtailed)} GWh` : `${roundi(sim.totalCurtailed)} GWh (${curtailedPct(sim)} %)` },
     { title: T_EXPORTED, value: `${roundi(sim.totalExport)} GWh` },
     {
       title: L("Alte Kohle abgeschaltet", "Old coal shut down"),

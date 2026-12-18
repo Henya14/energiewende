@@ -36,6 +36,22 @@ export interface NewsEntry {
 /** Newest first. Add a new entry on top for the next update. */
 export const NEWS: readonly NewsEntry[] = [
   {
+    // Sven, 2026-12-17/18, step 2; the play statistics showed games lost on
+    // day 5 with 100 % green power and 10 to 12 storage units.
+    id: "2026-12-18a",
+    date: L("18. Dezember 2026", "December 18, 2026"),
+    headline: L("Die Dunkelflaute ist wieder schaffbar", "The dark lull can be beaten again"),
+    items: [
+      { title: L("Mildere Dunkelflaute", "A milder dark lull"), text: L("Sie war zu hart: In Deutschland brauchten Wohngebiete 90 % mehr Strom, und das Spiel hat es nicht gesagt. Jetzt sind es 35 %, auch die anderen Länder sind milder, und Wetterbericht, Warnung und Tipp nennen die Zahl.", "It was too hard: in Germany residential areas needed 90 % more power, and the game never said so. Now it is 35 %, the other countries are milder too, and the weather report, the warning and the tip name the number.") },
+      { title: L("Vorschau für den Bedarf", "A preview of the demand"), text: L("Am Rechner steht unter Wind und Sonne jetzt der Bedarf der nächsten 24 Stunden: Industrie, Wohngebiete und die höchste Stunde.", "On a computer the demand of the next 24 hours now sits below wind and sun: industry, residential areas and the highest hour.") },
+      { title: L("Statistik am Ende", "Stats at the end"), text: L("Nach dem Spiel zeigt „Statistik“ jeden Tag als Balken und die Woche in Zahlen. Abgeregelter Strom steht jetzt auch in Prozent da.", "After the game “Stats” shows every day as a bar and the week in numbers. Curtailed power is now shown in percent too.") },
+      { title: L("Speicher verlieren etwas", "Storage loses a little"), text: L("Jeder Speicher verliert 0,5 % seines Inhalts pro Stunde. Strom ewig aufheben geht nicht mehr.", "Every storage unit loses 0.5 % of its content per hour. Keeping power forever no longer works.") },
+      { title: L("Mehr Platz für Wasserstoff", "More room for hydrogen"), text: L("Jeder weitere Elektrolyseur bringt 60 GWh Wasserstoff-Speicher mit.", "Every further electrolyser brings 60 GWh of hydrogen storage.") },
+      { title: L("Weniger Strukturhilfe", "Less transition aid"), text: L("Ein altes Kraftwerk abzuschalten bringt 1 kleine Trasse und 1 Windpark statt 2 und 1, in Polen das Doppelte. Dafür ist Polens CO₂-Budget größer.", "Shutting down an old plant pays 1 small line and 1 wind farm instead of 2 and 1, double in Poland. In return Poland's CO₂ budget is bigger.") },
+      { title: L("Aufgeräumt", "Tidied up"), text: L("Die Kampagne hat auf dem Startbildschirm einen eigenen Tab, die Tausch-Knöpfe zeigen die Trassen, große polnische Städte heißen auf Deutsch, und das Solargebiet Oberrhein ist größer.", "The campaign has its own tab on the start screen, the trade buttons show the lines, and the Upper Rhine solar zone is bigger.") },
+    ],
+  },
+  {
     // Tester Sven: "show off my setup for a country's map" (Instagram, WhatsApp).
     // Henrik, 2026-12-17: picture and link together (share.ts).
     id: "2026-12-17i",

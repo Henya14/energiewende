@@ -303,7 +303,7 @@ export class LabelLayout {
         if (detail) {
           return [
             { text: L(`${formatFixed(n.h2In, 1)} GW → H₂`, `${formatFixed(n.h2In, 1)} GW → H₂`), style: "num", col: Config.C_H2 },
-            { text: L(`H₂ ${formatFixed(sim.h2Stored, 0)} / ${formatFixed(Config.H2_CAP_GWH, 0)} GWh`, `H₂ ${formatFixed(sim.h2Stored, 0)} / ${formatFixed(Config.H2_CAP_GWH, 0)} GWh`), style: "sub" },
+            { text: `H₂ ${formatFixed(sim.h2Stored, 0)} / ${formatFixed(Rules.h2Cap(sim), 0)} GWh`, style: "sub" },
           ];
         }
         break;

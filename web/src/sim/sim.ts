@@ -216,6 +216,17 @@ export function emptyDayLog(): DayLog {
   return { demand: z(), green: z(), storage: z(), import: z(), nuclear: z(), gas: z(), coal: z(), unserved: z(), curtailed: z(), export: z(), h2: z() };
 }
 
+/** The GWh of one day, summed over its hours. */
+export type DaySums = { day: number } & Record<Exclude<keyof DayLog, "h2">, number> & { h2: number };
+
+export function daySums(day: number, log: DayLog): DaySums {
+  const sum = (xs: readonly number[] | undefined): number => (xs ?? []).reduce((a, b) => a + b, 0.0);
+  return {
+    day, demand: sum(log.demand), green: sum(log.green), storage: sum(log.storage), import: sum(log.import), nuclear: sum(log.nuclear),
+    gas: sum(log.gas), h2: sum(log.h2), coal: sum(log.coal), unserved: sum(log.unserved), curtailed: sum(log.curtailed), export: sum(log.export),
+  };
+}
+
 export class Sim {
   static readonly K = K;
   static readonly PowerNode = PowerNode;
@@ -315,6 +326,10 @@ export class Sim {
   /** Roadmap 10, Tagesrückblick: GWh per hour of the running day (index =
    * hour of day), and the finished day for the evening card. */
   dayLog: DayLog = emptyDayLog();
+  /** Sven, 2026-12-17 (statistics at the end): one sum per finished day. */
+  weekLog: DaySums[] = [];
+  /** GWh wind and sun could have given so far (used or curtailed). */
+  totalGreenMade = 0.0;
   lastDayLog: DayLog | null = null;
   // Roadmap r1: Zwischenfälle am Tag (incidents.ts). Plain records, saved, so a
   // game loaded mid-incident goes on with it. incidentDay: last day planned.
@@ -464,8 +479,8 @@ export class Sim {
       const dipDays = Config.WIND_DIPS.map((d) => d.day).join(L(" und ", " and "));
       this.events.push({
         text: L(
-          `Wetterbericht: Ab Tag ${Config.LULL_DAY}, ${Config.LULL_FROM_HOUR} Uhr kommt eine Dunkelflaute, ${Config.LULL_HOURS} Stunden wenig Wind und Sonne. Dazu kurze Windflauten an Tag ${dipDays}. Speicher und Reserven einplanen!`,
-          `Weather report: from day ${Config.LULL_DAY}, ${Config.LULL_FROM_HOUR}:00 a dark lull arrives, ${Config.LULL_HOURS} hours of little wind or sun. Short wind dips on day ${dipDays} too. Plan storage and reserves!`,
+          `Wetterbericht: Ab Tag ${Config.LULL_DAY}, ${Config.LULL_FROM_HOUR} Uhr kommt eine Dunkelflaute, ${Config.LULL_HOURS} Stunden wenig Wind und Sonne, und Wohngebiete brauchen ${this.lullColdPct()} % mehr Strom. Dazu kurze Windflauten an Tag ${dipDays}. Speicher und Reserven einplanen!`,
+          `Weather report: from day ${Config.LULL_DAY}, ${Config.LULL_FROM_HOUR}:00 a dark lull arrives, ${Config.LULL_HOURS} hours of little wind or sun, and residential areas need ${this.lullColdPct()} % more power. Short wind dips on day ${dipDays} too. Plan storage and reserves!`,
         ),
         pos: null,
       });
@@ -609,6 +624,30 @@ export class Sim {
     return countryById(this.country)?.balance?.lullCold ?? Config.LULL_COLD;
   }
 
+  /** How much more homes need in the Dunkelflaute, in percent (35). */
+  lullColdPct(): number {
+    return roundi(((countryById(this.country)?.balance?.lullCold ?? Config.LULL_COLD) - 1.0) * 100.0);
+  }
+
+  /** Demand at a game hour to come, of the areas on the map now: homes and
+   * industry in GW (the forecast, Sven 2026-12-18). Includes the cold of the
+   * Dunkelflaute; what rooftops give is taken off, as in _updatePowerValues. */
+  demandAtHour(h: number): { homes: number; industry: number } {
+    const g = 1.0 + (Config.DEMAND_GROWTH_PER_DAY * (h - Config.START_HOUR)) / 24.0;
+    const hour = fmod(h, 24.0);
+    const then = { country: this.country, classicRules: this.classicRules, ruleDays: this.ruleDays, day: () => toInt(h / 24.0) + 1 };
+    const cold = !this.classicRules && this.inLull(h) ? 1.0 + this.lullColdPct() / 100.0 : 1.0;
+    const rule = Rules.demandFactor(then, K.HOUSING, hour);
+    const out = { homes: 0.0, industry: 0.0 };
+    for (const n of this.nodes.values()) {
+      if (n.kind === K.INDUSTRY) out.industry += n.baseDemand * g;
+      else if (n.kind === K.HOUSING) {
+        out.homes += maxf(0.0, n.baseDemand * g * Sim.housingCurve(hour) * rule * cold - n.rooftopPv * this.sunAtHour(h) * this.solarMult);
+      }
+    }
+    return out;
+  }
+
   /** Index of the small wind dip at hour h, or -1. */
   dipAt(h: number): number {
     return this.dipsFrom.findIndex((from, i) => h >= from && h < from + Config.WIND_DIPS[i].hours);
@@ -685,8 +724,8 @@ export class Sim {
     if (this.lullFrom >= 0.0 && this.hourTotal - dt < warnAt && this.hourTotal >= warnAt) {
       this.events.push({
         text: L(
-          `Morgen ab ${Config.LULL_FROM_HOUR} Uhr Dunkelflaute: Speicher heute Nachmittag voll machen, Reserven bereithalten`,
-          `Dark lull tomorrow from ${Config.LULL_FROM_HOUR}:00: fill your storage this afternoon, keep reserves ready`,
+          `Morgen ab ${Config.LULL_FROM_HOUR} Uhr Dunkelflaute, Wohngebiete brauchen ${this.lullColdPct()} % mehr: Speicher heute Nachmittag voll machen, Reserven bereithalten`,
+          `Dark lull tomorrow from ${Config.LULL_FROM_HOUR}:00, residential areas need ${this.lullColdPct()} % more: fill your storage this afternoon, keep reserves ready`,
         ),
         pos: null,
       });
@@ -872,8 +911,9 @@ export class Sim {
     // at most RATED per Elektrolyseur and only while the store has room. The
     // room is shared in proportion, so the store never goes over its cap.
     const h2Before = new Map<number, number>();
+    const h2Cap = Rules.h2Cap(this);
     if (h2Room.size > 0) {
-      const fits = maxf(0.0, (Config.H2_CAP_GWH - this.h2Stored) / (Config.H2_EFFICIENCY * Config.TICK_HOURS));
+      const fits = maxf(0.0, (h2Cap - this.h2Stored) / (Config.H2_EFFICIENCY * Config.TICK_HOURS));
       const want = Config.RATED[K.ELECTROLYSER] * h2Room.size;
       const share = want > fits ? fits / want : 1.0;
       for (const id of h2Room.keys()) {
@@ -881,7 +921,7 @@ export class Sim {
         h2Before.set(id, h2Room.get(id)!);
       }
     }
-    this.nowH2In = h2Room.size > 0 && Config.H2_CAP_GWH - this.h2Stored > 0.0001 ? FlowSolver.push(this.nodes, this.lines, green, h2Room, Source.GREEN) : 0.0;
+    this.nowH2In = h2Room.size > 0 && h2Cap - this.h2Stored > 0.0001 ? FlowSolver.push(this.nodes, this.lines, green, h2Room, Source.GREEN) : 0.0;
 
     this.nowDemand = 0.0;
     this.nowUnserved = 0.0;
@@ -941,6 +981,7 @@ export class Sim {
     for (const n of this.nodes.values()) {
       if (n.kind === K.BATTERY) {
         n.stored = clampf(n.stored + n.batteryFlow * dt, 0.0, Rules.batteryCapacity(n));
+        if (!this.classicRules) n.stored *= 1.0 - Config.BATTERY_LOSS_PER_HOUR * dt;
       } else if (n.kind === K.IMPORT) {
         n.stored = maxf(0.0, n.stored - n.produced * dt);
         n.exportLeft = maxf(0.0, n.exportLeft - n.exported * dt);
@@ -952,7 +993,7 @@ export class Sim {
     // Roadmap r3: hydrogen burned in gas plants is green and CO₂-free; the
     // surplus taken in fills the store (never above its cap).
     const h2Out = minf(this.nowH2Out * dt, this.h2Stored);
-    this.h2Stored = clampf(this.h2Stored - h2Out + this.nowH2In * Config.H2_EFFICIENCY * dt, 0.0, Config.H2_CAP_GWH);
+    this.h2Stored = clampf(this.h2Stored - h2Out + this.nowH2In * Config.H2_EFFICIENCY * dt, 0.0, Rules.h2Cap(this));
     this.totalH2In += this.nowH2In * dt;
     this.totalH2Out += h2Out;
     const delivered = this.nowDemand - this.nowUnserved;
@@ -963,6 +1004,7 @@ export class Sim {
     this.totalCoal += this.nowCoal * dt;
     this.totalUnserved += this.nowUnserved * dt;
     this.totalCurtailed += this.nowCurtailed * dt;
+    for (const n of this.nodes.values()) if (n.kind === K.WIND || n.kind === K.SOLAR || n.kind === K.HOUSING) this.totalGreenMade += n.available * dt;
     this.totalExport += this.nowExport * dt;
     this.totalGas += this.nowGas * dt;
     const co2 = this.nowCoal * dt + (this.nowGas * dt - h2Out) * Config.GAS_CO2_PER_GWH;
@@ -1364,8 +1406,8 @@ export class Sim {
     if (this.lullFrom >= 0.0 && finishedDay + 1 === Config.LULL_DAY) {
       this.events.push({
         text: L(
-          `Heute ab ${Config.LULL_FROM_HOUR} Uhr Dunkelflaute: Reserven bereithalten`,
-          `Dark lull today from ${Config.LULL_FROM_HOUR}:00: keep reserves ready`,
+          `Heute ab ${Config.LULL_FROM_HOUR} Uhr Dunkelflaute, Wohngebiete brauchen ${this.lullColdPct()} % mehr Strom: Reserven bereithalten`,
+          `Dark lull today from ${Config.LULL_FROM_HOUR}:00, residential areas need ${this.lullColdPct()} % more power: keep reserves ready`,
         ),
         pos: null,
       });
@@ -1377,6 +1419,7 @@ export class Sim {
     this.dayGreen = 0.0;
     this.dayCo2 = 0.0;
     this.lastDayLog = this.dayLog;
+    this.weekLog.push(daySums(finishedDay, this.dayLog));
     this.dayLog = emptyDayLog();
     if (this.ecoShare > Config.ECO_DAY_SHARE) this._unlock("eco_day");
     if (this.ecoShare > Config.ECO_DAY_SILVER) this._unlock("eco_day_70");
@@ -2394,9 +2437,8 @@ export class Sim {
     }
     this._removeLinesOf(id);
     this.nodes.delete(id);
-    for (const key in Config.COAL_SHUTDOWN_REWARD) {
-      this.inventory[key] = get(this.inventory, key) + Config.COAL_SHUTDOWN_REWARD[key] * Rules.shutdownRewardFactor(this);
-    }
+    const aid = Rules.shutdownReward(this);
+    for (const key in aid) this.inventory[key] = get(this.inventory, key) + aid[key];
     this.events.push({ text: L(`${n.name} abgeschaltet: Strukturhilfe erhalten`, `${placeName(n.name)} shut down: transition aid received`), pos: n.pos });
     const atom = n.kind === K.NUCLEAR;
     this.onAction?.(atom ? "shutdown:nuclear" : "shutdown:coal");

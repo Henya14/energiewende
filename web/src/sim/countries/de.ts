@@ -63,7 +63,7 @@ export const DE: Country = {
     // Play-test 2: the first zone covered Stuttgart, the second sat on the
     // Schwarzwald where nothing can be built. West of the Schwarzwald the
     // map ends at the Rhine, so the zone is the Rhine plain at Karlsruhe.
-    { name: "Oberrhein", kind: Kind.SOLAR, lon: 8.3, lat: 49.0, radius: 20.0, factor: 1.3 },
+    { name: "Oberrhein", kind: Kind.SOLAR, lon: 8.3, lat: 49.0, radius: 30.0, factor: 1.3 },
     { name: "Brandenburg", kind: Kind.SOLAR, lon: 13.6, lat: 52.0, radius: 44.0, factor: 1.15 },
   ],
   /* Places. tier 0 = start, higher tiers appear later. demand in GW.
@@ -108,7 +108,7 @@ export const DE: Country = {
   regions: { northFromLat: 52.0, southBelowLat: 50.0 },
   climate: { northLat: 54.9, southLat: 47.4, windSouth: 0.45, windNorth: 1.0, sunSouth: 1.05, sunNorth: 0.7 },
   // Four border points share what the two old ones brought (Henrik: same difficulty).
-  balance: { co2NewRules: 0.55, lullCold: 1.9, newRulesInventory: { battery: -1, line_small: -1 }, sharedDayPoints: 2 },
+  balance: { co2NewRules: 0.55, lullCold: 1.35, newRulesInventory: { battery: -1, line_small: -1 }, sharedDayPoints: 2 },
 };
 
 // English names for the German zone, region and place names on the map.

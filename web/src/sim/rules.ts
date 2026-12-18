@@ -148,6 +148,24 @@ export function shutdownRewardFactor(sim: RuleSim): number {
   return ruleOf(sim) === "coalexit" ? COAL_EXIT_REWARD : 1;
 }
 
+/** What shutting down one old plant pays in this game (Strukturhilfe). */
+export function shutdownReward(sim: RuleSim): Config.Inventory {
+  const base = sim.classicRules ? Config.COAL_SHUTDOWN_REWARD : Config.COAL_SHUTDOWN_REWARD_NEW;
+  const out: Config.Inventory = {};
+  for (const key in base) out[key] = base[key] * shutdownRewardFactor(sim);
+  return out;
+}
+
+/** GWh the country's hydrogen store holds. Sven, 2026-12-17: "the capacity
+ * should grow with every Elektrolyseur". The first one brings H2_CAP_GWH,
+ * every further one as much again; never below one, so hydrogen stays when
+ * the only Elektrolyseur is torn down or moved. */
+export function h2Cap(sim: { nodes: ReadonlyMap<number, { kind: number }> }): number {
+  let n = 0;
+  for (const x of sim.nodes.values()) if (x.kind === K.ELECTROLYSER) n += 1;
+  return Config.H2_CAP_GWH * Math.max(1, n);
+}
+
 export interface RuleEvent {
   text: string;
   pos: Vec2 | null;

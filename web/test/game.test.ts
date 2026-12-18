@@ -397,7 +397,7 @@ describe("game flow (main.gd, menu.gd)", () => {
     expect(g.overlay).toEqual({
       kind: "confirm",
       title: "Lausitz abschalten?",
-      body: "Das Kraftwerk geht für immer vom Netz, die Trassen von der Karte gehen mit ihm, deine eigenen kommen zurück in den Vorrat. Als Strukturhilfe bekommst du +2 kleine Trassen und +1 Windpark. Pro Tag geht nur ein Kraftwerk vom Netz.\n\nReicht die Versorgung ohne die Kohle?",
+      body: "Das Kraftwerk geht für immer vom Netz, die Trassen von der Karte gehen mit ihm, deine eigenen kommen zurück in den Vorrat. Als Strukturhilfe bekommst du +1 kleine Trasse und +1 Windpark. Pro Tag geht nur ein Kraftwerk vom Netz.\n\nReicht die Versorgung ohne die Kohle?",
     });
     // Time stands still while the question is open, and the map takes no input.
     g.tick(0.1);
@@ -420,10 +420,10 @@ describe("game flow (main.gd, menu.gd)", () => {
     g.pointerDown(pos, 2);
     g.confirm(true);
     expect(s.nodes.has(id)).toBe(false);
-    expect(s.inventory.line_small).toBe(smallBefore + 2);
+    expect(s.inventory.line_small).toBe(smallBefore + 1);
     expect(s.achieved).toContain("coal_off");
     g.confirm(true); // a second click finds no question
-    expect(s.inventory.line_small).toBe(smallBefore + 2);
+    expect(s.inventory.line_small).toBe(smallBefore + 1);
   });
 
   it("input while an overlay is open is ignored", () => {
@@ -496,12 +496,12 @@ describe("game flow (main.gd, menu.gd)", () => {
     const coal = [...s.nodes.values()].find((n) => n.kind === Config.Kind.COAL && !n.built)!;
     g.pointerDown(coal.pos, 2);
     expect(g.overlay.kind).toBe("confirm");
-    expect((g.overlay as { body: string }).body).toContain("+4 kleine Trassen und +2 Windparks.");
+    expect((g.overlay as { body: string }).body).toContain("+2 kleine Trassen und +2 Windparks.");
     const smallBefore = s.inventory.line_small;
     const windBefore = s.inventory.wind;
     g.confirm(true);
     expect(s.inventory.wind).toBe(windBefore + 2);
-    expect(s.inventory.line_small).toBeGreaterThanOrEqual(smallBefore + 4);
+    expect(s.inventory.line_small).toBeGreaterThanOrEqual(smallBefore + 2);
   });
 
   it("a reached achievement is a medal, not a toast; the menu counts it until the list is opened", () => {

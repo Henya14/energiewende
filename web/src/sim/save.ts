@@ -57,6 +57,8 @@ export function fromJson(text: string): Sim | null {
     s.journal.length = 0;
     s.events.length = 0;
     s.addMissingImports(); // saves from before the imports existed
+    // Saves from before totalGreenMade: the closest the old totals give.
+    if (s.totalGreenMade < s.totalCurtailed) s.totalGreenMade = s.totalGreen + s.totalCurtailed;
     return true;
   });
   return ok === true ? s : null;

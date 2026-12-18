@@ -6,7 +6,7 @@ import { L } from "../i18n";
 import * as Config from "../sim/config";
 import type { DayLog } from "../sim/sim";
 
-const LAYERS: { key: keyof DayLog; color: string; de: string; en: string }[] = [
+export const LAYERS: { key: keyof DayLog; color: string; de: string; en: string }[] = [
   { key: "green", color: Config.C_GREEN, de: "Ökostrom", en: "Green" },
   { key: "storage", color: Config.C_STORAGE, de: "Speicher", en: "Storage" },
   { key: "import", color: Config.C_IMPORT, de: "Import", en: "Import" },

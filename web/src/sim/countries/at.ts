@@ -138,7 +138,7 @@ export const AT: Country = {
   // Play-test 4: the gold badges are reachable now (6 wind farms, Pumpspeicher)
   // and Austria went up to 85.5 against 72: the later towns (tier 2 and 3)
   // need +0.5 GW each.
-  balance: { lullCold: 1.95, newRulesInventory: { battery: -1 }, startInventory: { wind: -1, battery: 1 }, sharedDayPoints: 3 },
+  balance: { lullCold: 1.45, newRulesInventory: { battery: -1 }, startInventory: { wind: -1, battery: 1 }, sharedDayPoints: 3 },
 };
 
 // English names for the German zone, region and place names on the map.

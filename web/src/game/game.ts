@@ -1386,12 +1386,12 @@ export class Game implements GameApi {
 
   /** The Strukturhilfe of this country (Polen: double), as text. */
   private _shutdownReward(): string {
-    const f = Rules.shutdownRewardFactor(this.sim!);
-    const lines = Config.COAL_SHUTDOWN_REWARD.line_small * f;
-    const winds = Config.COAL_SHUTDOWN_REWARD.wind * f;
+    const aid = Rules.shutdownReward(this.sim!);
+    const lines = aid.line_small;
+    const winds = aid.wind;
     return L(
-      `+${lines} kleine Trassen und +${winds} ${f > 1 ? "Windparks" : "Windpark"}`,
-      `+${lines} small lines and +${winds} ${f > 1 ? "wind farms" : "wind farm"}`,
+      `+${lines} ${lines > 1 ? "kleine Trassen" : "kleine Trasse"} und +${winds} ${winds > 1 ? "Windparks" : "Windpark"}`,
+      `+${lines} small ${lines > 1 ? "lines" : "line"} and +${winds} ${winds > 1 ? "wind farms" : "wind farm"}`,
     );
   }
 
@@ -1561,10 +1561,10 @@ export class Game implements GameApi {
       case K.ELECTROLYSER:
         // Roadmap r3: Wasserstoff aus Überschuss.
         body = L(
-          `Macht aus Ökostrom, der sonst abgeregelt würde, Wasserstoff. Nimmt erst, was Städte, Speicher und Export übrig lassen.\n\nNimmt gerade: ${f1(n.h2In)} von ${f1(Config.RATED[K.ELECTROLYSER])} GW\nWasserstoff im Land: ${formatFixed(sim.h2Stored, 0)} / ${formatFixed(Config.H2_CAP_GWH, 0)} GWh (ein Speicher für alle Elektrolyseure: mehr Elektrolyseure füllen ihn schneller, er wird nicht größer)\n\nGaskraftwerke verbrennen ihn zuerst: ohne CO₂ und als Ökostrom. Aus 10 GWh Überschuss werden ${formatFixed(10 * Config.H2_EFFICIENCY, 0)} GWh.`,
-          `Turns green power that would be curtailed into hydrogen. Takes only what towns, storage and export leave over.\n\nTaking now: ${f1(n.h2In)} of ${f1(Config.RATED[K.ELECTROLYSER])} GW\nHydrogen in the country: ${formatFixed(sim.h2Stored, 0)} / ${formatFixed(Config.H2_CAP_GWH, 0)} GWh (one store for all electrolysers: more of them fill it faster, it does not grow)\n\nGas plants burn it first: CO₂-free and counted as green power. 10 GWh of surplus make ${formatFixed(10 * Config.H2_EFFICIENCY, 0)} GWh.`,
+          `Macht aus Ökostrom, der sonst abgeregelt würde, Wasserstoff. Nimmt erst, was Städte, Speicher und Export übrig lassen.\n\nNimmt gerade: ${f1(n.h2In)} von ${f1(Config.RATED[K.ELECTROLYSER])} GW\nWasserstoff im Land: ${formatFixed(sim.h2Stored, 0)} / ${formatFixed(Rules.h2Cap(sim), 0)} GWh (ein Speicher für alle: jeder Elektrolyseur macht ihn größer und füllt ihn schneller)\n\nGaskraftwerke verbrennen ihn zuerst: ohne CO₂ und als Ökostrom. Aus 10 GWh Überschuss werden ${formatFixed(10 * Config.H2_EFFICIENCY, 0)} GWh.`,
+          `Turns green power that would be curtailed into hydrogen. Takes only what towns, storage and export leave over.\n\nTaking now: ${f1(n.h2In)} of ${f1(Config.RATED[K.ELECTROLYSER])} GW\nHydrogen in the country: ${formatFixed(sim.h2Stored, 0)} / ${formatFixed(Rules.h2Cap(sim), 0)} GWh (one store for all: every electrolyser makes it bigger and fills it faster)\n\nGas plants burn it first: CO₂-free and counted as green power. 10 GWh of surplus make ${formatFixed(10 * Config.H2_EFFICIENCY, 0)} GWh.`,
         );
-        if (n.h2In < 0.05 && sim.h2Stored >= Config.H2_CAP_GWH - 0.05) body += L("\nDer Speicher ist voll.", "\nThe store is full.");
+        if (n.h2In < 0.05 && sim.h2Stored >= Rules.h2Cap(sim) - 0.05) body += L("\nDer Speicher ist voll.", "\nThe store is full.");
         else if (n.h2In < 0.05) body += L("\nGerade kein Überschuss hier: neben Parks bauen oder mit einer Trasse anschließen.", "\nNo surplus here right now: build it next to farms or connect it with a line.");
         break;
       case K.NUCLEAR: {
@@ -1593,9 +1593,11 @@ export class Game implements GameApi {
         // "lädt".capitalize() in Godot: first letter upper case.
         const state =
           n.batteryFlow > 0.05 ? L("Lädt", "Charging") : n.batteryFlow < -0.05 ? L("Entlädt", "Discharging") : L("Wartet", "Waiting");
+        const lossPct = formatFixed(Config.BATTERY_LOSS_PER_HOUR * 100, 1);
+        const loss = sim.classicRules ? "" : L(` Verliert ${lossPct.replace(".", ",")} % je Stunde.`, ` Loses ${lossPct} % per hour.`);
         body = L(
-          `Füllstand: ${formatFixed(n.stored, 0)} / ${formatFixed(Rules.batteryCapacity(n), 0)} GWh\n${state} mit ${f1(Math.abs(n.batteryFlow))} GW\n\nLädt nur mit Ökostrom-Überschuss.`,
-          `Level: ${formatFixed(n.stored, 0)} / ${formatFixed(Rules.batteryCapacity(n), 0)} GWh\n${state} at ${f1(Math.abs(n.batteryFlow))} GW\n\nCharges only with surplus green power.`,
+          `Füllstand: ${formatFixed(n.stored, 0)} / ${formatFixed(Rules.batteryCapacity(n), 0)} GWh\n${state} mit ${f1(Math.abs(n.batteryFlow))} GW\n\nLädt nur mit Ökostrom-Überschuss.${loss}`,
+          `Level: ${formatFixed(n.stored, 0)} / ${formatFixed(Rules.batteryCapacity(n), 0)} GWh\n${state} at ${f1(Math.abs(n.batteryFlow))} GW\n\nCharges only with surplus green power.${loss}`,
         );
         if (n.capacity > 0.0) body += L("\nPumpspeicher im Gebirge: fasst dreimal so viel.", "\nPumped storage in the mountains: holds three times as much.");
         break;

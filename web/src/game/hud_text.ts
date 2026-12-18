@@ -265,8 +265,8 @@ function _toolHelp(tool: string): ToolHelp {
       return {
         title: L("Elektrolyseur", "Electrolyser"),
         text: L(
-          `Auf die Karte klicken, am besten neben Wind- oder Solarparks. Nimmt bis ${gw} GW Ökostrom, der sonst abgeregelt würde, und macht daraus Wasserstoff (${eff} % kommen zurück).\n\nGaskraftwerke verbrennen den Wasserstoff zuerst: ohne CO₂ und als Ökostrom. Ein gemeinsamer Speicher für das ganze Land fasst ${cap} GWh: jeder weitere Elektrolyseur füllt ihn schneller, macht ihn aber nicht größer.`,
-          `Click the map, best next to wind or solar farms. Takes up to ${gw} GW of green power that would be curtailed and turns it into hydrogen (${eff} % comes back).\n\nGas plants burn the hydrogen first: CO₂-free and counted as green power. One shared store for the whole country holds ${cap} GWh: each extra electrolyser fills it faster but does not make it bigger.`,
+          `Auf die Karte klicken, am besten neben Wind- oder Solarparks. Nimmt bis ${gw} GW Ökostrom, der sonst abgeregelt würde, und macht daraus Wasserstoff (${eff} % kommen zurück).\n\nGaskraftwerke verbrennen den Wasserstoff zuerst: ohne CO₂ und als Ökostrom. Ein gemeinsamer Speicher für das ganze Land fasst ${cap} GWh je Elektrolyseur: jeder weitere macht ihn größer und füllt ihn schneller.`,
+          `Click the map, best next to wind or solar farms. Takes up to ${gw} GW of green power that would be curtailed and turns it into hydrogen (${eff} % comes back).\n\nGas plants burn the hydrogen first: CO₂-free and counted as green power. One shared store for the whole country holds ${cap} GWh per electrolyser: each extra one makes it bigger and fills it faster.`,
         ),
       };
     }

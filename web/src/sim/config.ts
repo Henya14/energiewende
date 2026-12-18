@@ -137,6 +137,10 @@ export const NEW_COAL_RATED = 4.0;
 /** Play-test 2 and the bot: at night the game was lost because 18 GWh could
  * not carry the day's surplus into the night. 40 GWh at 4 GW lasts 10 hours. */
 export const BATTERY_CAPACITY = 40.0; // GWh
+/** Sven, 2026-12-17: "storage should lose some percent per hour, else you can
+ * save power forever; not too strong". This share of what is stored is lost
+ * per game hour (about 11 % a day). New rules only. */
+export const BATTERY_LOSS_PER_HOUR = 0.005;
 /** Wind: play-test 2 found 70 % -> 10 % within hours exaggerated. Slower
  * changes, a narrower range, and a look ahead in the left panel. */
 export const WIND_NOISE_FREQUENCY = 0.035;
@@ -269,6 +273,10 @@ export const REWARDS_PER_EVENING = 2;
  * day before), while the sun can still fill storage. */
 export const LULL_WARN_HOURS = 18;
 export const COAL_SHUTDOWN_REWARD: Readonly<Inventory> = { line_small: 2, wind: 1 };
+/** Sven, 2026-12-17: "the bonus for a coal plant is much too strong" (Poland:
+ * 4 small lines and 2 wind farms per plant). New rules: one line less, so
+ * Poland's double aid is 2 lines and 2 wind farms (Rules.shutdownReward). */
+export const COAL_SHUTDOWN_REWARD_NEW: Readonly<Inventory> = { line_small: 1, wind: 1 };
 
 /** Play-test 4: "Kleine Trassen in größere Trassen umtauschen können". This
  * many small lines in the inventory trade for one HGÜ (2 × 4.5 GW ≈ 8 GW). */
@@ -566,7 +574,7 @@ export const INCIDENT_PICK_TOP = 3;
  * make H2_EFFICIENCY * 10 GWh. */
 export const H2_EFFICIENCY = 0.6;
 /** GWh the country-wide hydrogen store holds (one gas plant for 20 hours). */
-export const H2_CAP_GWH = 60.0;
+export const H2_CAP_GWH = 60.0; // per Elektrolyseur (Rules.h2Cap)
 /** Hydrogen colour (map piece, H₂ meter, balance bar). */
 export const C_H2 = "#3fae9a";
 /** Every country starts with this many Elektrolyseure (new rules). Not only

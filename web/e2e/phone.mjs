@@ -92,7 +92,7 @@ page.on("pageerror", (e) => errors.push(String(e)));
 page.on("response", (r) => r.status() >= 400 && errors.push(`${r.status()} ${r.url()}`));
 
 await page.goto(URL);
-await page.evaluate(() => localStorage.clear());
+await page.evaluate(() => { localStorage.clear(); localStorage.setItem("energiewende.stats.v1", "no"); });
 await page.reload();
 await page.locator(".country-card", { hasText: "Deutschland" }).tap();
 await page.waitForFunction(() => window.__map.sim !== null);

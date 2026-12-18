@@ -189,7 +189,7 @@ describe("Elektrolyseur in the game", () => {
     expect(showH2(s)).toBe(false);
     s.h2Stored = 1.0;
     expect(showH2(s)).toBe(true);
-    expect(h2Tip(12.4)).toContain("12 von 60 GWh");
+    expect(h2Tip(12.4, Config.H2_CAP_GWH)).toContain("12 von 60 GWh");
     s.classicRules = true;
     expect(showH2(s)).toBe(false);
   });

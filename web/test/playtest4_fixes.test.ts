@@ -67,7 +67,7 @@ describe("texts and cards per country", () => {
     expect(toolHelp("line_big").text).not.toContain("Nord nach Süd");
   });
 
-  it("the electrolyser help says the hydrogen store is shared and does not grow", () => {
-    expect(toolHelp("electrolyser").text).toContain("nicht größer");
+  it("the electrolyser help says the hydrogen store is shared and grows with each one", () => {
+    expect(toolHelp("electrolyser").text).toContain("jeder weitere macht ihn größer");
   });
 });

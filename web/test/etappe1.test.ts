@@ -75,7 +75,7 @@ describe("6 · coal phase-out you can see", () => {
     g.confirm(true);
     expect(s.nodes.has(coal.id)).toBe(false);
     expect(s.coalShutdowns).toBe(1);
-    expect(s.inventory.line_small ?? 0).toBeGreaterThanOrEqual(lines + Config.COAL_SHUTDOWN_REWARD.line_small);
+    expect(s.inventory.line_small ?? 0).toBeGreaterThanOrEqual(lines + Config.COAL_SHUTDOWN_REWARD_NEW.line_small);
   });
 
   it("No on the question keeps the plant", () => {

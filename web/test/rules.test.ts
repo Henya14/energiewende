@@ -213,8 +213,8 @@ describe("Polen: Kohleausstieg", () => {
     const coal = [...s.nodes.values()].find((n) => n.kind === K.COAL && !n.built)!;
     const before = { ...s.inventory };
     expect(s.shutdownCoal(coal.id)).toBe(true);
-    for (const key in Config.COAL_SHUTDOWN_REWARD) {
-      expect(s.inventory[key]).toBe((before[key] ?? 0) + 2 * Config.COAL_SHUTDOWN_REWARD[key]);
+    for (const key in Config.COAL_SHUTDOWN_REWARD_NEW) {
+      expect(s.inventory[key]).toBe((before[key] ?? 0) + 2 * Config.COAL_SHUTDOWN_REWARD_NEW[key]);
     }
   });
 });

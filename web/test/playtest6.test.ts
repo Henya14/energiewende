@@ -46,7 +46,7 @@ describe("shutting coal down costs something", () => {
     expect(s.buildLine(coal.id, town.id, BIG).ok).toBe(true);
     const before = { ...s.inventory };
     expect(s.shutdownCoal(coal.id)).toBe(true);
-    const aid = (k: string) => Config.COAL_SHUTDOWN_REWARD[k] ?? 0;
+    const aid = (k: string) => Config.COAL_SHUTDOWN_REWARD_NEW[k] ?? 0;
     expect(s.inventory.line_big).toBe(before.line_big + 1 + aid("line_big")); // only the player's HGÜ
     expect(s.inventory.line_small).toBe(before.line_small + aid("line_small"));
     expect(s.inventory.line_medium ?? 0).toBe(before.line_medium ?? 0);
@@ -157,7 +157,7 @@ describe("the map's start lines give no token back (Henrik)", () => {
     expect(s.lines.has(map.id)).toBe(false);
     expect(s.inventory).toEqual(start); // no HGÜ token
     expect(s.shutdownCoal(lausitz.id)).toBe(true);
-    const aid = Config.COAL_SHUTDOWN_REWARD;
+    const aid = Config.COAL_SHUTDOWN_REWARD_NEW;
     expect(s.inventory.line_big).toBe(start.line_big + (aid.line_big ?? 0));
     expect(s.inventory.line_small).toBe(start.line_small + 1 + (aid.line_small ?? 0)); // the own line + aid
   });

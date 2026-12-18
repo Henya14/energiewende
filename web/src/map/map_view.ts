@@ -1019,7 +1019,7 @@ export class MapView implements LayoutState {
         const busy = clampf(n.h2In / Config.RATED[K.ELECTROLYSER], 0.0, 1.0);
         if (busy > 0.01) circle(c, cx, cy - s * 0.3, s * 1.1, withAlpha(Config.C_H2, 0.25 * busy));
         polygon(c, [new Vec2(0, -s * 1.1), new Vec2(s * 0.55, -s * 0.05), new Vec2(s * 0.45, s * 0.35), new Vec2(0, s * 0.55), new Vec2(-s * 0.45, s * 0.35), new Vec2(-s * 0.55, -s * 0.05)], Config.C_H2, cx, cy - s * 0.3);
-        const level = clampf(sim.h2Stored / Config.H2_CAP_GWH, 0.0, 1.0);
+        const level = clampf(sim.h2Stored / Rules.h2Cap(sim), 0.0, 1.0);
         fillRect(c, cx - s, cy + s * 0.55, s * 2, 2.5, withAlpha(Config.C_INK, 0.2));
         if (level > 0.01) fillRect(c, cx - s, cy + s * 0.55, s * 2 * level, 2.5, Config.C_H2);
         break;
