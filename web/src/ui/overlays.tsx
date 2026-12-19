@@ -5,6 +5,8 @@
 import { L, lang, switchLang } from "../i18n";
 import { DayReviewCard, LAYERS } from "./day_review";
 import { weekDays, weekRows } from "../game/stats";
+import { KeyStats } from "./key_stats";
+import { demandForecast } from "./left_panel";
 import type { Sim } from "../sim/sim";
 import { Fragment, type ComponentChildren } from "preact";
 import { useEffect, useRef, useState } from "preact/hooks";
@@ -386,6 +388,23 @@ function storageBlocked(game: GameApi): boolean {
 /** `uses` value for a finished goal that waits for another evening. */
 const LATER = -1;
 
+/** What tomorrow asks for, so it can be planned tonight (Henrik, 2026-12-18):
+ * the new areas with their hour, and the highest demand against today's. */
+function TomorrowCard({ sim }: { sim: Sim }) {
+  const ahead = sim.areasAhead();
+  if (sim.classicRules) return null;
+  const peak = Math.max(...demandForecast(sim).map((d) => d.homes + d.industry));
+  const today = Math.max(...(sim.lastDayLog?.demand ?? [0]));
+  const more = Math.round(peak) - Math.round(today);
+  return (
+    <div class="tomorrow">
+      <b>{ahead.length === 0 ? L("Morgen kommt kein neues Gebiet.", "No new area tomorrow.") : `${L("Morgen neu: ", "New tomorrow: ")}${ahead.map((a) => sim.areaText(a)).join(", ")}.`}</b>{" "}
+      {L(`Höchster Bedarf morgen ${Math.round(peak)} GW`, `Highest demand tomorrow ${Math.round(peak)} GW`)}
+      {today > 0 && L(`, heute ${Math.round(today)} GW (${more >= 0 ? "+" : "−"}${Math.abs(more)}).`, `, today ${Math.round(today)} GW (${more >= 0 ? "+" : "−"}${Math.abs(more)}).`)}
+    </div>
+  );
+}
+
 function UpgradeSheet({ game, finishedDay, phone }: { game: GameApi; finishedDay: number; phone: boolean }) {
   const sim = game.sim;
   // Kept while the card is folded away: the picks survive a look at the map.
@@ -416,6 +435,7 @@ function UpgradeSheet({ game, finishedDay, phone }: { game: GameApi; finishedDay
       </p>
       {eveningRewardText(sim) !== "" && <p class="ov-body">{eveningRewardText(sim)}</p>}
       {sim.lastDayLog !== null && <DayReviewCard log={sim.lastDayLog} width={w - 80} />}
+      <TomorrowCard sim={sim} />
     </div>
   );
   const cards = (section: 0 | 1) => {
@@ -475,6 +495,8 @@ function UpgradeSheet({ game, finishedDay, phone }: { game: GameApi; finishedDay
   return (
     // The key: each step starts at its top.
     <Sheet key={at} title={L(`Tag ${finishedDay} geschafft`, `Day ${finishedDay} done`)} body={L(`Schritt ${at + 1} von ${steps.length}`, `Step ${at + 1} of ${steps.length}`)} width={w}>
+      {/* The picks are made with the numbers in view (Henrik, 2026-12-19). */}
+      {at > 0 && <KeyStats sim={sim} look="evening" />}
       {steps[at].parts}
       <div class="ov-row">
         {/* In every step: the picks are made looking at the map (Henrik, 2026-12-18). */}

@@ -3,6 +3,7 @@
 // and the info card with its mix bar (hud.gd _build_info, mix_bar.gd).
 // Toasts live here, beside the map: in Godot they covered München and the
 // southern cities.
+import type { ComponentChildren } from "preact";
 import { useEffect, useMemo, useState } from "preact/hooks";
 import type { GameApi, Info, Medal, Toast } from "../game/api";
 import * as Config from "../sim/config";
@@ -213,7 +214,7 @@ export function MixBar({ mix, width = INFO_TEXT_W }: { mix: NonNullable<Info["mi
 }
 
 /** `width`: inner text width in CSS px (the phone layouts are not 266 wide). */
-export function InfoCard({ info, width = INFO_TEXT_W, bare = false, onAction }: { info: Info; width?: number; bare?: boolean; onAction?: () => void }) {
+export function InfoCard({ info, width = INFO_TEXT_W, bare = false, onAction, onActionAll, children }: { children?: ComponentChildren; info: Info; width?: number; bare?: boolean; onAction?: () => void; onActionAll?: () => void }) {
   if (info.title === "") return null;
   // Play-testing: "Hochtemperaturseile" broke mid-word. A long word makes
   // the text smaller instead (hud.gd _wrap_words).
@@ -228,6 +229,12 @@ export function InfoCard({ info, width = INFO_TEXT_W, bare = false, onAction }: 
           </button>
         )}
       </div>
+      {info.actionAll !== undefined && onActionAll !== undefined && (
+        <button class="btn info-action info-all" data-tip={info.actionAll.tip} onClick={onActionAll}>
+          {info.actionAll.label}
+        </button>
+      )}
+      {children}
       {info.body !== "" && (
         <div class="info-body" style={size !== 12 ? { fontSize: `${size}px` } : undefined}>
           {info.body}

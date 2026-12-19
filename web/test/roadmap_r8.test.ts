@@ -54,7 +54,8 @@ describe("Sterne aus dem Bestwert", () => {
     expect(starsFor("de", 40)).toBe(1);
     expect(starsFor("de", 59)).toBe(1);
     expect(starsFor("de", 60)).toBe(2);
-    expect(starsFor("de", 80)).toBe(3);
+    expect(starsFor("de", 86)).toBe(2);
+    expect(starsFor("de", 87)).toBe(3);
     expect(starsFor("de", 100)).toBe(3);
     expect(starsFor("gb", 35)).toBe(1); // harder country, lower bar
     expect(starsFor("at", 40)).toBe(0); // easier country, higher bar
@@ -63,7 +64,7 @@ describe("Sterne aus dem Bestwert", () => {
   });
 
   it("Karte erklärt die Schwellen, Sterne als Zeichen", () => {
-    expect(thresholdText("de")).toBe("★ ab 40 · ★★ ab 60 · ★★★ ab 80 Punkten");
+    expect(thresholdText("de")).toBe("★ ab 40 · ★★ ab 60 · ★★★ ab 87 Punkten");
     expect(starText(0)).toBe("☆☆☆");
     expect(starText(2)).toBe("★★☆");
     expect(starText(9)).toBe("★★★");
@@ -150,7 +151,7 @@ describe("Startbonus aus allen Sternen", () => {
   });
 
   it("das Spiel liest die Sterne beim Start frisch aus der Bestenliste", () => {
-    const st = storageWith([entry("a", "de", 80), entry("b", "at", 70)]); // 3 + 2 = 5 stars
+    const st = storageWith([entry("a", "de", 87), entry("b", "at", 70)]); // 3 + 2 = 5 stars
     const g = newGame(st);
     expect(g.campaign().total).toBe(5);
     g.startGame(Config.Mode.TOKENS, 5, "dk");

@@ -24,15 +24,16 @@ export const CAMPAIGN_ORDER: readonly string[] = ["de", "at", "dk", "fr", "it", 
  * (45 "Ausbaufähig", 65 "Gut", 80 "Sehr gut"); a few points lower where the
  * play tests and the bot found the country harder, higher where easier. */
 export const STAR_THRESHOLDS: Readonly<Record<string, readonly [number, number, number]>> = {
-  de: [40, 60, 80],
-  at: [45, 65, 85],
-  // Balance 2026-12-17: the smart bot's typical Denmark game scores about 52
-  // (the sea makes the dark-lull evening the hardest), so its stars are lower.
-  dk: [35, 55, 75],
-  fr: [60, 78, 92],
-  it: [35, 55, 75],
+  // 2026-12-19: three stars are for a strong week, at most 5 points below the
+  // smart bot's typical score (test/roadmap_r9.test.ts). Since the easier dark
+  // lull of 2026-12-18 it scores 90 in Germany. One and two stars unchanged.
+  de: [40, 60, 87],
+  at: [45, 65, 88],
+  dk: [35, 55, 88],
+  fr: [60, 78, 97],
+  it: [35, 55, 85],
   pl: [35, 55, 75],
-  gb: [35, 55, 75],
+  gb: [35, 55, 90],
 };
 const DEFAULT_THRESHOLDS: readonly [number, number, number] = [40, 60, 80];
 

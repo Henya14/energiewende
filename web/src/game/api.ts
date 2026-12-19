@@ -58,6 +58,8 @@ export interface Info {
   mix: { parts: MixPart[]; total: number } | null;
   /** A button on the card ("Verschieben", "Abbrechen"): game.infoAction(). */
   action?: { label: string; tip: string };
+  /** A second button ("Alle 4 auf Bereitschaft"): game.infoActionAll(). */
+  actionAll?: { label: string; tip: string };
 }
 
 /** What covers the map (hud.gd overlays and menu.gd screens). */
@@ -100,6 +102,8 @@ export type FeedbackStatus =
 
 export interface Settings {
   sound: boolean;
+  /** The box over the map is folded open (legend, export and so on). */
+  details: boolean;
   /** Country picked last on the start screen (countries/index.ts). */
   country: string;
 }
@@ -172,6 +176,7 @@ export interface GameApi {
   undoLabel(): string;
   /** The info card's button: start moving the picked node, or stop moving. */
   infoAction(): void;
+  infoActionAll(): void;
   /** Lines from the inventory for one of the next size (play-test 4/5).
    * Without a kind: the first trade the rules offer. */
   tradeLines(kind?: LineTrade): void;
@@ -193,6 +198,7 @@ export interface GameApi {
    * selects the next one (map/shortage.ts decides who is short). */
   showShortage(): void;
   setSound(on: boolean): void;
+  setDetails(on: boolean): void;
   saveNow(): SaveResult;
 
   /** Feedback (feedback.gd): sends once per message id; a retry after a failure reuses it. */

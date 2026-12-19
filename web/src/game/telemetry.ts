@@ -12,6 +12,11 @@
 //   nothing, so the same events are never sent twice in parallel. The beacon
 //   on leaving may resend events of a request still running: the server
 //   stores each event id once.
+// - Each waiting event keeps the session it belongs to, and a request carries
+//   one session only: a new game started before the old one's events are sent
+//   (offline, a quick restart) must not take them over.
+// - An event over the server's size limit would make it refuse the whole
+//   batch: the rarest actions are left out until it fits.
 // - The buffer is capped (MAX_BUFFER, oldest go first): an offline evening
 //   cannot grow it without end.
 // - "No" clears the buffer and the player id at once; a request already on
@@ -35,6 +40,11 @@ export interface StatEvent {
   data: Record<string, string | number | boolean | Record<string, number>>;
 }
 
+/** An event in the buffer, with the game it belongs to. */
+interface Waiting extends StatEvent {
+  session: string;
+}
+
 export interface TelemetryDeps {
   storage: Pick<Storage, "getItem" | "setItem" | "removeItem"> | null;
   fetch: typeof fetch;
@@ -49,6 +59,8 @@ export interface TelemetryDeps {
 }
 
 export const MAX_BATCH = 50;
+/** The server takes no event with more data (tools/feedback-worker/rules.js). */
+export const MAX_DATA_CHARS = 1000;
 export const MAX_BUFFER = 200;
 /** Send at most once a minute (or when MAX_BATCH events wait). */
 export const FLUSH_SECONDS = 60;
@@ -143,7 +155,7 @@ export class Telemetry {
   private _consent: Consent;
   private _player = "";
   private _session = "";
-  private _buffer: StatEvent[] = [];
+  private _buffer: Waiting[] = [];
   private _inFlight = false;
   private _lastFlush: number;
   private _playSeconds = 0;
@@ -203,7 +215,7 @@ export class Telemetry {
       this._player = this._hex();
       write(this.deps.storage, PLAYER_KEY, this._player);
     }
-    this._buffer.push({ id: this._hex(), kind, at: this.deps.now(), data: { ...data, play_s: this.playSeconds } });
+    this._buffer.push({ id: this._hex(), kind, at: this.deps.now(), data: fitted({ ...data, play_s: this.playSeconds }), session: this._session });
     if (this._buffer.length > MAX_BUFFER) this._buffer.splice(0, this._buffer.length - MAX_BUFFER);
   }
 
@@ -227,7 +239,7 @@ export class Telemetry {
     if (!this.on || this._inFlight || this._buffer.length === 0) return;
     this._inFlight = true;
     this._lastFlush = this.deps.now();
-    const batch = this._buffer.slice(0, MAX_BATCH);
+    const batch = nextBatch(this._buffer);
     try {
       const r = await this.deps.fetch(this._url(), { method: "POST", headers: { "Content-Type": "text/plain" }, body: this._body(batch) });
       // 2xx: stored. 400: the server will never take these: drop them too.
@@ -244,8 +256,9 @@ export class Telemetry {
   leave(): void {
     if (!this.on || this._buffer.length === 0 || this.deps.beacon === null) return;
     const all = this._buffer;
-    for (let i = 0; i < all.length; i += MAX_BATCH) {
-      const part = all.slice(i, i + MAX_BATCH);
+    for (let i = 0; i < all.length; ) {
+      const part = nextBatch(all.slice(i));
+      i += part.length;
       try {
         if (this.deps.beacon(this._url(), new Blob([this._body(part)], { type: "text/plain" }))) this._drop(part);
       } catch {
@@ -268,8 +281,9 @@ export class Telemetry {
     return this.deps.serverUrl.replace(/\/$/, "") + "/events";
   }
 
-  private _body(events: readonly StatEvent[]): string {
-    return JSON.stringify({ player: this._player, session: this._session, device: this.deps.device, lang: this.deps.lang, version: Config.GAME_VERSION, source: "energiewende", events });
+  private _body(batch: readonly Waiting[]): string {
+    const events: StatEvent[] = batch.map(({ session: _session, ...e }) => e);
+    return JSON.stringify({ player: this._player, session: batch[0].session, device: this.deps.device, lang: this.deps.lang, version: Config.GAME_VERSION, source: "energiewende", events });
   }
 
   private _hex(): string {
@@ -277,6 +291,24 @@ export class Telemetry {
     for (let i = 0; i < 8; i++) s += Math.floor(this.deps.random() * 0x10000).toString(16).padStart(4, "0");
     return s;
   }
+}
+
+/** The oldest events of one game, at most MAX_BATCH (`from` is not empty). */
+function nextBatch(from: readonly Waiting[]): Waiting[] {
+  const other = from.findIndex((e) => e.session !== from[0].session);
+  return from.slice(0, Math.min(MAX_BATCH, other < 0 ? from.length : other));
+}
+
+/** Leaves out the rarest actions until the server takes the event. */
+function fitted(data: StatEvent["data"]): StatEvent["data"] {
+  if (typeof data.actions !== "object") return data;
+  const most = Object.entries(data.actions).sort((a, b) => b[1] - a[1]);
+  let out = data;
+  while (most.length > 0 && JSON.stringify(out).length > MAX_DATA_CHARS) {
+    most.pop();
+    out = { ...data, actions: Object.fromEntries(most) };
+  }
+  return out;
 }
 
 function read(st: TelemetryDeps["storage"], key: string): string | null {

@@ -8,7 +8,7 @@ import { Sim } from "../src/sim/sim";
 import { Vec2 } from "../src/sim/vec2";
 import { balanceValues, legend, parts } from "../src/game/balance";
 import { TOOLS, toolHelp } from "../src/game/hud_text";
-import { h2Tip, showH2 } from "../src/ui/left_panel";
+import { h2Tip, showH2 } from "../src/ui/key_stats";
 import { Game } from "../src/game/game";
 import { MapView } from "../src/map/map_view";
 import { FakeStorage, seeded } from "./fakes";

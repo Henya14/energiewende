@@ -11,7 +11,7 @@ import { countryById } from "../sim/countries";
 
 export const SAVE_KEY = "energiewende.save.v2";
 export const SETTINGS_KEY = "energiewende.settings.v2";
-export const DEFAULT_SETTINGS: Readonly<Settings> = { sound: true, country: "de" };
+export const DEFAULT_SETTINGS: Readonly<Settings> = { sound: true, details: false, country: "de" };
 
 export type StorageLike = NonNullable<GameDeps["storage"]>;
 
@@ -67,6 +67,7 @@ export function loadSettings(storage: StorageLike | null): Settings {
   if (data !== null && typeof data === "object" && !Array.isArray(data)) {
     const d = data as Record<string, unknown>;
     if (typeof d.sound === typeof out.sound) out.sound = d.sound as boolean;
+    if (typeof d.details === typeof out.details) out.details = d.details as boolean;
     if (typeof d.country === "string" && countryById(d.country) !== null) out.country = d.country;
   }
   return out;

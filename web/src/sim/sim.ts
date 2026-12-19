@@ -110,7 +110,7 @@ export interface PlacePreview extends Payable {
  * its lines. `keep` are the lines that follow it (with their new path), `drop`
  * the ones that no longer fit there and go back to the inventory. */
 export interface MovePreview extends PlacePreview {
-  keep: { id: number; path: Vec2[]; length: number }[];
+  keep: { id: number; path: Vec2[]; length: number; ct: number }[];
   drop: number[];  label?: string;
 }
 
@@ -164,6 +164,8 @@ export interface JournalEntry {
   /** "upgrade_line": the size before. */
   oldSize?: number;
   oldPiece?: number;
+  /** "upgrade_line", "buerger_pv", "remove_buerger_pv": paidCt before. */
+  oldPaidCt?: number;
   /** "move_node": where it stood, and what depended on the spot. */
   from?: MovedFrom;
 }
@@ -185,6 +187,7 @@ interface JournalData {
   oldPrebuilt?: boolean;
   oldSize?: number;
   oldPiece?: number;
+  oldPaidCt?: number;
   from?: MovedFrom;
 }
 
@@ -385,7 +388,7 @@ export class Sim {
   priceUp = 0.0;
 
   _tickAcc = 0.0;
-  _spawnPosCache: { key: string; pos: Vec2 } | null = null;
+  _spawnPosCache: { key: string; pos: Map<string, Vec2> } | null = null;
 
   // --- Undo -------------------------------------------------------------------
   // Every build or demolish action writes one entry: what it changed in the
@@ -656,10 +659,10 @@ export class Sim {
     return roundi(((countryById(this.country)?.balance?.lullCold ?? Config.LULL_COLD) - 1.0) * 100.0);
   }
 
-  /** Demand at a game hour to come, of the areas on the map now: homes and
-   * industry in GW (the forecast, Sven 2026-12-18). Includes the cold of the
+  /** Demand at a game hour to come, of the areas on the map now and of those in
+   * `ahead` (areasAhead) that are there by then: homes and industry in GW (the forecast, Sven 2026-12-18). Includes the cold of the
    * Dunkelflaute; what rooftops give is taken off, as in _updatePowerValues. */
-  demandAtHour(h: number): { homes: number; industry: number } {
+  demandAtHour(h: number, ahead: readonly Upcoming[] = []): { homes: number; industry: number } {
     const g = 1.0 + (Config.DEMAND_GROWTH_PER_DAY * (h - Config.START_HOUR)) / 24.0;
     const hour = fmod(h, 24.0);
     const then = { country: this.country, classicRules: this.classicRules, ruleDays: this.ruleDays, day: () => toInt(h / 24.0) + 1 };
@@ -671,6 +674,11 @@ export class Sim {
       else if (n.kind === K.HOUSING) {
         out.homes += maxf(0.0, n.baseDemand * g * this.homeCurve(hour) * rule * cold - n.rooftopPv * this.sunAtHour(h) * this.solarMult);
       }
+    }
+    for (const a of ahead) {
+      if (this.hourTotal + a.hours > h) continue;
+      if (a.kind === K.INDUSTRY) out.industry += a.demand * g * this.industryCurve(hour);
+      else out.homes += a.demand * g * this.homeCurve(hour) * rule * cold;
     }
     return out;
   }
@@ -1119,6 +1127,31 @@ export class Sim {
     };
   }
 
+  /** What the button for all gas plants does, seen from plant `id`: everything
+   * to standby as soon as another plant is on, else everything on. Null with
+   * fewer than two plants. */
+  allGasTarget(id: number): { on: boolean; count: number } | null {
+    const all = [...this.nodes.values()].filter((n) => n.kind === K.GAS);
+    if (this.classicRules || all.length < 2) return null;
+    return { on: !all.some((n) => n.gasOn && n.id !== id), count: all.length };
+  }
+
+  /** All gas plants on or to standby at once (Henrik, 2026-12-18). */
+  setAllGas(on: boolean): ActionResult {
+    const change = [...this.nodes.values()].filter((n) => n.kind === K.GAS && n.gasOn !== on);
+    if (this.classicRules || change.length === 0) return { ok: false, reason: L("Nichts zu schalten", "Nothing to switch") };
+    for (const n of change) n.gasOn = on;
+    this.onAction?.(on ? "gas_on" : "gas_standby");
+    this.solve(0.0);
+    return {
+      ok: true,
+      reason: "",
+      label: on
+        ? L("Alle Gaskraftwerke laufen: vor dem Speicher", "All gas plants are on: they run before the storage")
+        : L("Alle Gaskraftwerke in Bereitschaft: erst wenn der Speicher leer ist", "All gas plants on standby: only when the storage is empty"),
+    };
+  }
+
   /** Lastabwurf on an industry (new rules, blackout.ts). */
   shedLoad(id: number): Blackout.ShedResult {
     const r = Blackout.shedLoad(this, id);
@@ -1155,8 +1188,49 @@ export class Sim {
       ),
       pos: n.pos,
     });
-    const progress = clampf((this.hourTotal - Config.START_HOUR) / (24.0 * Config.DAYS_TO_WIN), 0.0, 1.0);
-    this.nextSpawnAt = this._spawnTimeAfterLull(this.hourTotal + Sim.spawnInterval(progress));
+    this.nextSpawnAt = this._spawnAfter(this.hourTotal, this.areasSpawned);
+  }
+
+  /** When the next area comes if the `count`-th came at hour t. */
+  private _spawnAfter(t: number, count: number): number {
+    const progress = clampf((t - Config.START_HOUR) / (24.0 * Config.DAYS_TO_WIN), 0.0, 1.0);
+    const spread = this.classicRules ? 0.0 : Config.SPAWN_SPREAD[(count - 1) % Config.SPAWN_SPREAD.length];
+    return this._spawnTimeAfterLull(t + Sim.spawnInterval(progress) + spread);
+  }
+
+  /** The areas that come within AREAS_AHEAD_HOURS, soonest first: the order and
+   * the hours are fixed, so this is exact (the spot can still shift a little
+   * when lines are built there). Classic rules: only the announced one. */
+  areasAhead(): Upcoming[] {
+    if (this.classicRules) {
+      const soon = this.upcoming();
+      return soon === null ? [] : [soon];
+    }
+    const out: Upcoming[] = [];
+    const end = Math.min(this.hourTotal + Config.AREAS_AHEAD_HOURS, Config.DAYS_TO_WIN * 24.0);
+    let t = this.nextSpawnAt;
+    for (let i = 0; i < this.spawnPool.length; i++) {
+      t = Math.ceil(t / Config.TICK_HOURS) * Config.TICK_HOURS; // it comes with a step
+      if (t >= end) break;
+      const place = this.spawnPool[i];
+      out.push({ name: place.name, kind: place.kind, pos: this.spawnPos(place), demand: place.demand ?? 0.0, hours: maxf(0.0, t - this.hourTotal) });
+      t = this._spawnAfter(t, this.areasSpawned + i + 1);
+    }
+    return out;
+  }
+
+  /** The hour of the day a new area comes, and what it needs then. */
+  areaWhen(a: Upcoming): { hour: number; gw: string } {
+    const at = this.hourTotal + a.hours;
+    const growth = 1.0 + (Config.DEMAND_GROWTH_PER_DAY * (at - Config.START_HOUR)) / 24.0;
+    return { hour: toInt(fmod(at, 24.0)), gw: formatFixed(a.demand * growth, 1) };
+  }
+
+  /** "Linz um 20 Uhr (+3,0 GW)": a new area as the evening card and the
+   * morning message write it. */
+  areaText(a: Upcoming): string {
+    const { hour, gw } = this.areaWhen(a);
+    return L(`${a.name} um ${hour} Uhr (+${gw.replace(".", ",")} GW)`, `${placeName(a.name)} at ${hour}:00 (+${gw} GW)`);
   }
 
   /** The next day after `d` (wrapping to day 2) that is neither the lull day
@@ -1182,31 +1256,38 @@ export class Sim {
    * looked connected and blocked the line). Cached until the lines change,
    * because the warning ghost asks every frame. */
   spawnPos(place: Place): Vec2 {
-    const key = `${place.name}|${this._nextId}|${this.lines.size}|${this.nodes.size}`;
-    if (this._spawnPosCache !== null && this._spawnPosCache.key === key) return this._spawnPosCache.pos;
+    const key = `${this._nextId}|${this.lines.size}|${this.nodes.size}`;
+    if (this._spawnPosCache === null || this._spawnPosCache.key !== key) this._spawnPosCache = { key, pos: new Map() };
+    const known = this._spawnPosCache.pos.get(place.name);
+    if (known !== undefined) return known;
     const base = Geo.project(place.lon, place.lat);
-    let best = base;
-    if (!this._spawnSpotFree(base)) {
-      let r = 8.0;
-      let found = false;
-      while (r <= Config.SPAWN_SHIFT_MAX && !found) {
-        for (let i = 0; i < 16; i++) {
-          const p = base.add(Vec2.fromAngle((i * TAU) / 16.0).mul(r));
-          if (this._spawnSpotFree(p)) {
-            best = p;
-            found = true;
-            break;
-          }
-        }
-        r += 6.0;
-      }
-    }
-    this._spawnPosCache = { key, pos: best };
-    return best;
+    const best = this.classicRules
+      ? this._freeSpot(base, 34.0, Config.SPAWN_SHIFT_MAX)
+      : // With room around it; on a full map at least not on top of something.
+        this._freeSpot(base, Config.SPAWN_GAP, Config.SPAWN_SHIFT_FAR) ?? this._freeSpot(base, 34.0, Config.SPAWN_SHIFT_FAR);
+    this._spawnPosCache.pos.set(place.name, best ?? base);
+    return best ?? base;
   }
 
-  _spawnSpotFree(p: Vec2): boolean {
-    if (!Geo.isLand(p) || Geo.mountainAt(p) !== "" || this.nodeAt(p, 34.0) !== -1) return false;
+  /** The free spot nearest to `base`, at most `shift` px away, or null. */
+  private _freeSpot(base: Vec2, gap: number, shift: number): Vec2 | null {
+    // Two announced areas keep apart too: areasAhead asks for them in the order
+    // they come, so the earlier one keeps its spot.
+    const taken = this.classicRules ? [] : [...(this._spawnPosCache?.pos.values() ?? [])];
+    const free = (p: Vec2): boolean => taken.every((o) => o.distanceTo(p) > gap) && this._spawnSpotFree(p, gap);
+    if (free(base)) return base;
+    for (let r = 8.0; r <= shift; r += 6.0) {
+      const around = Math.max(16, Math.ceil((TAU * r) / 16.0)); // no wide gaps far out
+      for (let i = 0; i < around; i++) {
+        const p = base.add(Vec2.fromAngle((i * TAU) / around).mul(r));
+        if (free(p)) return p;
+      }
+    }
+    return null;
+  }
+
+  _spawnSpotFree(p: Vec2, gap = 34.0): boolean {
+    if (!Geo.isLand(p) || Geo.mountainAt(p) !== "" || this.nodeAt(p, gap) !== -1) return false;
     for (const line of this.lines.values()) {
       for (let i = 0; i < line.path.length - 1; i++) {
         if (Geometry2D.getClosestPointToSegment(p, line.path[i], line.path[i + 1]).distanceTo(p) < Config.SPAWN_LINE_CLEARANCE) {
@@ -1741,6 +1822,8 @@ export class Sim {
     this.eveningRewards = [];
     this.state = "running";
     const price = u.catchText === undefined ? "" : ` · ${L("Haken", "Catch")}: ${u.catchText}`;
+    const ahead = this.classicRules ? [] : this.areasAhead();
+    if (ahead.length > 0) this.events.push({ text: `${L("Heute neu: ", "New today: ")}${ahead.map((a) => this.areaText(a)).join(", ")}`, pos: ahead[0].pos });
     const uTitle = Rules.upgradeTitle(u.id, u.title);
     this.events.push({ text: L(`${sup.title} und ${uTitle}${price}`, `${sup.title} and ${uTitle}${price}`), pos: null });
     if (taken.length > 0) this.events.push({ text: `${L("Forschung", "Research")}: ${taken.map((c) => Rules.upgradeTitle(c.id, c.title)).join(", ")}`, pos: null });
@@ -1775,7 +1858,7 @@ export class Sim {
   }
 
   /** The power price in ct/kWh: the base and what building pushed it up by.
-   * Never above PRICE_MAX. */
+   * Only lines push it above PRICE_MAX. */
   price(): number {
     return Config.PRICE_BASE + this.priceUp;
   }
@@ -1789,7 +1872,7 @@ export class Sim {
 
   /** Hours until `ct` more fit under the limit (0: now; at most 24). */
   priceWait(ct: number): number {
-    let short = ct - Config.PRICE_ROUND - this.priceRoom();
+    let short = this.price() + ct - Config.PRICE_ROUND - Config.PRICE_MAX; // also from above the limit
     let hours = 0;
     while (short > 0.0 && hours < 24) {
       short -= this.priceFall(this.hourTotal + hours);
@@ -1801,6 +1884,13 @@ export class Sim {
   /** ct that still fit under PRICE_MAX now. */
   priceRoom(): number {
     return this.classicRules ? Infinity : maxf(0.0, Config.PRICE_MAX - this.price());
+  }
+
+  /** ct a line of this size and length (px) adds, also above PRICE_MAX. */
+  lineCt(size: number, lengthPx: number): number {
+    if (this.classicRules) return 0.0;
+    const long = clampf((lengthPx * Config.KM_PER_PX) / Config.PRICE_LINE_KM, Config.PRICE_LINE_MIN, Config.PRICE_LINE_MAX);
+    return roundi(Config.PRICE_CT[Sim.lineKey(size)] * long * 10.0) / 10.0;
   }
 
   /** ct a piece adds right now. What is always allowed
@@ -1822,9 +1912,32 @@ export class Sim {
     );
   }
 
-  _addPrice(ct: number): void {
-    if (ct === 0.0 || this.classicRules) return;
-    this.priceUp = clampf(this.priceUp + ct, 0.0, Config.PRICE_MAX - Config.PRICE_BASE);
+  /** Returns what it really changed: less than `ct` at PRICE_TOP or PRICE_BASE. */
+  _addPrice(ct: number): number {
+    if (ct === 0.0 || this.classicRules) return 0.0;
+    const before = this.priceUp;
+    this.priceUp = clampf(this.priceUp + ct, 0.0, Config.PRICE_TOP - Config.PRICE_BASE);
+    return this.priceUp - before;
+  }
+
+  /** Demolished: half of the ct it added go off the price (not below the base). */
+  _priceBack(paidCt: number): void {
+    this._addPrice(-Config.PRICE_DEMOLISH_BACK * paidCt);
+  }
+
+  /** ct the price falls when this building (with its lines) or line goes now. */
+  demolishCt(lineId: number, nodeId: number): number {
+    let paid = this.nodes.get(nodeId)?.paidCt ?? 0.0;
+    for (const l of this.lines.values()) if (l.id === lineId || l.a === nodeId || l.b === nodeId) paid += l.paidCt;
+    return Math.min(this.priceUp, Config.PRICE_DEMOLISH_BACK * paid);
+  }
+
+  /** The price now and at each of the next 24 full hours from now, if nothing
+   * more is built: the same steps as priceWait, so both name the same hour. */
+  priceAhead(): number[] {
+    const out = [this.price()];
+    for (let i = 0; i < 24; i++) out.push(maxf(Config.PRICE_BASE, out[i] - this.priceFall(this.hourTotal + i)));
+    return out;
   }
 
   /** Roadmap 2: a deal is offered only when the stock holds its price. */
@@ -1952,7 +2065,9 @@ export class Sim {
       result.reason = L(`Höchstens ${Config.MAX_PARALLEL} Trassen zwischen zwei Punkten`, `At most ${Config.MAX_PARALLEL} lines between two points`);
       return result;
     }
-    return this._withToken(result, Sim.lineKey(size));
+    this._withToken(result, Sim.lineKey(size));
+    if (result.ok) result.ct = this.lineCt(size, r.length);
+    return result;
   }
 
   /** Henrik, 2026-12-17 (Roskilde): a new area that comes up on an existing
@@ -2002,17 +2117,19 @@ export class Sim {
     return result;
   }
 
-  _pay(result: Payable, key: string): void {
+  /** Returns the ct that went on the price, for paidCt. */
+  _pay(result: Payable, key: string): number {
     if (result.usesToken) this.inventory[key] -= 1;
-    this._addPrice(result.ct ?? 0.0);
+    return this._addPrice(result.ct ?? 0.0);
   }
 
   buildLine(a: number, b: number, size: number, bend: Geo.Bend = 0): LinePreview {
     const p = this.linePreview(a, b, size, bend);
     if (!p.ok) return p;
     const before = this._wallet();
-    this._pay(p, Sim.lineKey(size));
+    const paid = this._pay(p, Sim.lineKey(size));
     const line = this._createLine(a, b, size, { path: p.path, length: p.km / Config.KM_PER_PX });
+    line.paidCt = paid;
     // A line can bring parks onto the grid (builtCounts onGrid); classic
     // games count parks as before, so nothing changes there.
     const got = this.classicRules ? [] : this._checkBuildAchievements();
@@ -2055,9 +2172,7 @@ export class Sim {
     if (get(this.inventory, Sim.lineKey(to)) > 0) {
       // Only the step up: small first and then bigger costs as much as bigger at once.
       // Like a new line it always goes, also at the limit.
-      result.ct = this.classicRules ? 0.0 : Math.min(Config.PRICE_CT[Sim.lineKey(to)] - Config.PRICE_CT[Sim.lineKey(line.size)], this.priceRoom());
-      result.reason = this.priceBlocked(result.ct);
-      if (result.reason !== "") return result;
+      result.ct = this.lineCt(to, line.lengthPx) - this.lineCt(line.size, line.lengthPx);
       result.usesToken = true;
       result.ok = true;
     } else {
@@ -2075,8 +2190,9 @@ export class Sim {
     const oldPrebuilt = line.prebuilt;
     const oldSize = line.size;
     // One step, nothing in between can fail: give the old line back, pay the new one.
+    const oldPaidCt = line.paidCt;
     this._giveBack(line);
-    this._pay(p, Sim.lineKey(to));
+    line.paidCt += this._pay(p, Sim.lineKey(to));
     const oldPiece = line.piece;
     line.piece = 0; // paid for on its own now
     line.size = to;
@@ -2084,7 +2200,7 @@ export class Sim {
     // Paid for now: it gives its token back like any line the player laid.
     if (!this.classicRules) line.prebuilt = false;
     this._applyCapacity(line);
-    this._record("upgrade_line", L("Trasse aufwerten", "Upgrade line"), before, { line, oldRefundToken, oldPrebuilt, oldSize, oldPiece });
+    this._record("upgrade_line", L("Trasse aufwerten", "Upgrade line"), before, { line, oldRefundToken, oldPrebuilt, oldSize, oldPiece, oldPaidCt });
     this.solve(0.0);
     return p;
   }
@@ -2106,6 +2222,7 @@ export class Sim {
       return;
     }
     this._giveBack(line);
+    this._priceBack(line.paidCt);
     this.lines.delete(line.id);
   }
 
@@ -2257,7 +2374,12 @@ export class Sim {
       // The path keeps its direction a -> b.
       const r = line.a === id ? Geo.route(p, this.nodes.get(other)!.pos, avoid) : Geo.route(this.nodes.get(other)!.pos, p, avoid);
       if (r.blockedBy !== "" || Rules.lineNeedsBig(this, r.path, line.size)) result.drop.push(line.id);
-      else result.keep.push({ id: line.id, path: r.path, length: r.length });
+      else {
+        // Built short and then pulled long costs as much as built long.
+        const ct = maxf(0.0, this.lineCt(line.size, r.length) - this.lineCt(line.size, line.lengthPx));
+        result.keep.push({ id: line.id, path: r.path, length: r.length, ct });
+        result.ct = (result.ct ?? 0.0) + ct;
+      }
     }
     // Lines a move drops must not cut an old coal plant off or dodge a storm either.
     const cut = this.stormHolds(result.drop) || this.cutsOffCoal(result.drop, -1);
@@ -2284,6 +2406,8 @@ export class Sim {
       oldLines.push(line);
       this.lines.delete(line.id);
     }
+    const asked = pv.ct ?? 0.0;
+    const share = asked > 0.0 ? this._addPrice(asked) / asked : 0.0; // below 1 only at PRICE_TOP
     n.pos = pv.pos!;
     n.siteFactor = pv.factor;
     if (n.kind === K.BATTERY) {
@@ -2292,12 +2416,16 @@ export class Sim {
     }
     for (const k of pv.keep) {
       const old = oldLines.find((l) => l.id === k.id)!;
-      const line = Object.assign(new PowerLine(), old, { path: k.path, lengthPx: k.length, flowBySource: [...old.flowBySource] });
+      const line = Object.assign(new PowerLine(), old, { path: k.path, lengthPx: k.length, paidCt: old.paidCt + k.ct * share, flowBySource: [...old.flowBySource] });
       this._applyCapacity(line);
       this.lines.set(line.id, line);
     }
     // After the kept lines are back: one of them may be a piece of a dropped one.
-    for (const lineId of pv.drop) this._giveBack(oldLines.find((l) => l.id === lineId)!);
+    for (const lineId of pv.drop) {
+      const gone = oldLines.find((l) => l.id === lineId)!;
+      this._giveBack(gone);
+      this._priceBack(gone.paidCt);
+    }
     this._autoLink(n);
     const got = this._checkBuildAchievements();
     pv.label = L(`${n.name} verschieben`, `Move ${lowerName(n)}`);
@@ -2312,8 +2440,9 @@ export class Sim {
     if (!pv.ok) return pv;
     // Every check is done; nothing below can fail, so the action is all or nothing.
     const before = this._wallet();
-    this._pay(pv, Sim.BUILD_KEYS[kind]);
+    const paid = this._pay(pv, Sim.BUILD_KEYS[kind]);
     const n = this._newNode(kind, pv.pos, Config.KIND_NAMES[kind]);
+    n.paidCt = paid;
     n.siteFactor = pv.factor;
     n.baseDemand = 0.0;
     n.built = true;
@@ -2566,6 +2695,10 @@ export class Sim {
     la.piece = lb.piece = line.piece !== 0 ? line.piece : line.id;
     la.prebuilt = line.prebuilt;
     lb.prebuilt = line.prebuilt;
+    // Both halves demolished give back as much as the whole line would have.
+    const share = la.lengthPx + lb.lengthPx > 0.0 ? la.lengthPx / (la.lengthPx + lb.lengthPx) : 0.5;
+    la.paidCt = line.paidCt * share;
+    lb.paidCt = line.paidCt - la.paidCt;
     return { old: line, halves: [la, lb] };
   }
 
@@ -2589,6 +2722,7 @@ export class Sim {
     this._removeLinesOf(id);
     const key = Sim.BUILD_KEYS[n.kind];
     if (!this.staysPut(n)) this.inventory[key] = get(this.inventory, key) + 1;
+    this._priceBack(n.paidCt);
     this.nodes.delete(id);
     this._record("remove_node", L(`${n.name} abreißen`, `Remove ${lowerName(n)}`), before, { node: n, lines: itsLines });
     this.solve(0.0);
@@ -2661,9 +2795,10 @@ export class Sim {
     const n = this.nodes.get(id)!;
     const before = this._wallet();
     this.inventory.buerger_pv -= 1;
-    this._addPrice(this.priceOf("buerger_pv"));
+    const oldPaidCt = n.paidCt;
+    n.paidCt += this._addPrice(this.priceOf("buerger_pv"));
     n.rooftopPv += Config.BUERGER_PV_RATED;
-    this._record("buerger_pv", L(`Bürger-PV in ${n.name}`, `Rooftop solar in ${placeName(n.name)}`), before, { node: n });
+    this._record("buerger_pv", L(`Bürger-PV in ${n.name}`, `Rooftop solar in ${placeName(n.name)}`), before, { node: n, oldPaidCt });
     this.events.push({ text: L(`Bürger-PV in ${n.name}`, `Rooftop solar in ${placeName(n.name)}`), pos: n.pos });
     this.solve(0.0);
     return { ok: true, reason: "" };
@@ -2677,8 +2812,12 @@ export class Sim {
     if (n.rooftopPv < Config.BUERGER_PV_RATED - 0.001) return { ok: false, reason: L("Hier ist keine Bürger-PV", "No rooftop solar here") };
     const before = this._wallet();
     n.rooftopPv = maxf(0.0, n.rooftopPv - Config.BUERGER_PV_RATED);
+    const oldPaidCt = n.paidCt;
+    const paid = Math.min(n.paidCt, Config.PRICE_CT.buerger_pv); // one package
+    this._priceBack(paid);
+    n.paidCt -= paid;
     this.inventory.buerger_pv = get(this.inventory, "buerger_pv") + 1;
-    this._record("remove_buerger_pv", L(`Bürger-PV in ${n.name} abbauen`, `Remove rooftop solar in ${placeName(n.name)}`), before, { node: n });
+    this._record("remove_buerger_pv", L(`Bürger-PV in ${n.name} abbauen`, `Remove rooftop solar in ${placeName(n.name)}`), before, { node: n, oldPaidCt });
     this.events.push({ text: L(`Bürger-PV in ${n.name} abgebaut: zurück im Vorrat`, `Rooftop solar in ${placeName(n.name)} removed: back in stock`), pos: n.pos });
     this.solve(0.0);
     return { ok: true, reason: "" };
@@ -2777,14 +2916,17 @@ export class Sim {
       }
       case "buerger_pv":
         e.node!.rooftopPv -= Config.BUERGER_PV_RATED;
+        e.node!.paidCt = e.oldPaidCt ?? 0.0;
         break;
       case "remove_buerger_pv":
         e.node!.rooftopPv += Config.BUERGER_PV_RATED;
+        e.node!.paidCt = e.oldPaidCt ?? 0.0;
         break;
       case "upgrade_line":
         e.line!.size = e.oldSize ?? LineSize.SMALL;
         e.line!.refundToken = e.oldRefundToken!;
         e.line!.piece = e.oldPiece ?? 0;
+        e.line!.paidCt = e.oldPaidCt ?? 0.0;
         e.line!.prebuilt = e.oldPrebuilt ?? e.line!.prebuilt;
         this._applyCapacity(e.line!);
         break;

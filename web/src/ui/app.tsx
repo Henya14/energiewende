@@ -11,11 +11,13 @@ import { useState } from "preact/hooks";
 import type { GameApi } from "../game/api";
 import { L } from "../i18n";
 import { BalanceBar } from "./balance_bar";
+import { KeyStats } from "./key_stats";
 import { useLayout } from "./layout";
 import { LeftPanel } from "./left_panel";
 import { Overlays } from "./overlays";
 import { InfoSheet, StatsSheet, StatusBlock, StatusStrip, ToolBar } from "./phone";
-import { InfoCard, MedalBanner, StatsPanel, Toasts, TopButtons } from "./right_column";
+import { ToolPrice } from "./price_chart";
+import { INFO_TEXT_W, InfoCard, MedalBanner, StatsPanel, Toasts, TopButtons } from "./right_column";
 
 export interface AppProps {
   game: GameApi;
@@ -36,11 +38,12 @@ export function App({ game, refresh, fullscreen, helpOpen = false }: AppProps) {
   const desktop = layout === "desktop";
   const portrait = layout === "portrait";
   const landscape = layout === "landscape";
-  const bar = <BalanceBar sim={game.sim} helpOpen={help} setHelpOpen={setHelp} compact={!desktop} withStats={desktop} onShow={() => game.showShortage()} />;
+  const bar = <BalanceBar sim={game.sim} helpOpen={help} setHelpOpen={setHelp} compact={!desktop} details={game.settings.details} setDetails={(on) => game.setDetails(on)} onShow={() => game.showShortage()} />;
   return (
     <div class={`ew-root ${layout}`}>
       <aside class="ew-left">{desktop ? <LeftPanel game={game} /> : portrait ? <StatusStrip game={game} /> : <ToolBar game={game} rail />}</aside>
       <main class="ew-center">
+        {!landscape && <KeyStats sim={game.sim} look={desktop ? "top" : "phone"} />}
         {landscape ? null : bar}
         <div class="ew-stage">
           <canvas aria-label={L("Karte", "Map")} />
@@ -55,12 +58,13 @@ export function App({ game, refresh, fullscreen, helpOpen = false }: AppProps) {
         {desktop && <TopButtons game={game} fullscreen={fullscreen} />}
         {desktop && game.statsOpen && game.sim !== null && <StatsPanel game={game} refresh={refresh} />}
         {desktop && <Toasts toasts={game.toasts} />}
-        {desktop && <InfoCard info={game.info} onAction={() => game.infoAction()} />}
+        {desktop && <InfoCard info={game.info} onAction={() => game.infoAction()} onActionAll={() => game.infoActionAll()}><ToolPrice game={game} width={INFO_TEXT_W} /></InfoCard>}
         {landscape && <StatusBlock game={game} />}
+        {landscape && <KeyStats sim={game.sim} look="phone" />}
         {landscape && bar}
         {landscape && (
           <div class="ph-info">
-            <InfoCard info={game.info} width={COLUMN_TEXT_W} onAction={() => game.infoAction()} />
+            <InfoCard info={game.info} width={COLUMN_TEXT_W} onAction={() => game.infoAction()} onActionAll={() => game.infoActionAll()}><ToolPrice game={game} width={COLUMN_TEXT_W} /></InfoCard>
           </div>
         )}
         {landscape && <Toasts toasts={game.toasts} latestOnly />}

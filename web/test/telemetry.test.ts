@@ -5,7 +5,7 @@ import * as Config from "../src/sim/config";
 import { Game } from "../src/game/game";
 import { MapView } from "../src/map/map_view";
 import * as Save from "../src/sim/save";
-import { CONSENT_KEY, MAX_BATCH, PLAYER_KEY, Telemetry, type TelemetryDeps } from "../src/game/telemetry";
+import { CONSENT_KEY, MAX_BATCH, MAX_DATA_CHARS, PLAYER_KEY, Telemetry, type TelemetryDeps } from "../src/game/telemetry";
 import { FakeStorage, seeded } from "./fakes";
 
 interface Sent {
@@ -143,6 +143,36 @@ describe("failure paths", () => {
     await s.flush();
     expect(s.waiting).toHaveLength(0);
     expect(srv.sent.map((x) => x.body.events[0].id)).toEqual([srv.sent[0].body.events[0].id, srv.sent[0].body.events[0].id]);
+  });
+
+  it("a new game before the old one's events are sent: each keeps its own session", async () => {
+    for (const way of ["flush", "leave"] as const) {
+      const srv = server();
+      const left: Blob[] = [];
+      const s = sender(srv, (_url, b) => left.push(b) > 0);
+      s.track("day", { day: 1 });
+      s.startSession({ country: "dk" });
+      if (way === "flush") {
+        await s.flush();
+        await s.flush();
+      } else s.leave();
+      const sent: Sent["body"][] = way === "flush" ? srv.sent.map((x) => x.body) : await Promise.all(left.map(async (b) => JSON.parse(await b.text())));
+      expect(sent.map((b) => b.events.map((e) => e.kind)), way).toEqual([["start", "day"], ["start"]]);
+      expect(sent[0].session, way).not.toBe(sent[1].session);
+      expect(sent[0].events[0], way).not.toHaveProperty("session");
+      expect(s.waiting, way).toHaveLength(0);
+    }
+  });
+
+  it("a day with very many kinds of actions still fits the server's limit; the most frequent stay", () => {
+    const s = sender(server());
+    const actions = Object.fromEntries(Array.from({ length: 80 }, (_, i) => [`some_action:number_${i}`, i + 1]));
+    s.track("day", { day: 3, actions });
+    const data = s.waiting[1].data;
+    expect(JSON.stringify(data).length).toBeLessThanOrEqual(MAX_DATA_CHARS);
+    expect(data.day).toBe(3);
+    expect(data.actions).toHaveProperty(["some_action:number_79"], 80);
+    expect(data.actions).not.toHaveProperty(["some_action:number_0"]);
   });
 
   it("a refused batch (400) is dropped, never retried", async () => {

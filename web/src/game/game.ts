@@ -958,6 +958,20 @@ export class Game implements GameApi {
     this._changed();
   }
 
+  /** The second button on a gas plant's card: all gas plants at once. */
+  infoActionAll(): void {
+    if (this._blocked()) return;
+    const sim = this.sim;
+    if (sim === null || sim.state !== "running" || this.pendingCoal !== -1 || this.moving !== -1) return;
+    if (sim.nodes.get(this.selection.node)?.kind !== K.GAS) return;
+    const target = sim.allGasTarget(this.selection.node);
+    if (target === null) return;
+    const r = sim.setAllGas(target.on);
+    this.toast(r.ok ? r.label! : r.reason, !r.ok);
+    this._updateInfo();
+    this._changed();
+  }
+
   moveDrag = false;
 
   get movingName(): string {
@@ -1120,6 +1134,12 @@ export class Game implements GameApi {
     this.selectFromStats(pick.id, -1);
     const n = this.sim.nodes.get(pick.id);
     if (n !== undefined) this.view.camera?.centerOn(n.pos.x, n.pos.y);
+  }
+
+  setDetails(on: boolean): void {
+    this.settings = { ...this.settings, details: on };
+    saveSettings(this.deps.storage, this.settings); // blocked storage: folded again next time
+    this._changed();
   }
 
   setSound(on: boolean): void {
@@ -1700,6 +1720,7 @@ export class Game implements GameApi {
         );
         break;
     }
+    if (sim.canRemoveNode(n.id)) body += this._demolishText(-1, n.id);
     body += incidentNote(sim, n.id, false); // Roadmap r1
     if (this.moving === n.id) {
       return {
@@ -1745,7 +1766,14 @@ export class Game implements GameApi {
         for (const d of dest.slice(0, 5)) body += `\n· ${this._where(sim.nodes.get(d[0])!)}: ${f1(d[1])} GW`;
       }
     }
-    return { title, body, mix, action };
+    const gas = n.kind === K.GAS ? sim.allGasTarget(n.id) : null;
+    const actionAll =
+      gas === null
+        ? undefined
+        : gas.on
+        ? { label: L(`Alle ${gas.count} einschalten`, `Switch on all ${gas.count}`), tip: L("Alle Gaskraftwerke laufen dann vor dem Speicher. Kostet CO₂.", "All gas plants then run before the storage. Costs CO₂.") }
+        : { label: L(`Alle ${gas.count} auf Bereitschaft`, `All ${gas.count} on standby`), tip: L("Alle Gaskraftwerke laufen dann erst, wenn der Speicher leer ist. Spart CO₂.", "All gas plants then run only when the storage is empty. Saves CO₂.") };
+    return { title, body, mix, action, actionAll };
   }
 
   /** Roadmap r4: the blackout stage of a town or industry, and for industry
@@ -1839,6 +1867,12 @@ export class Game implements GameApi {
     return L(n.name + " bei " + best, `${kindName(n.kind)} near ${placeName(best)}`);
   }
 
+  /** What demolishing takes off the Strompreis, or "" when nothing. */
+  private _demolishText(lineId: number, nodeId: number): string {
+    const ct = this.sim!.demolishCt(lineId, nodeId);
+    return ct < 0.05 ? "" : L(`\n\nAbreißen senkt den Strompreis um ${Config.ctText(ct)} ct/kWh.`, `\n\nDemolishing lowers the power price by ${Config.ctText(ct)} ct/kWh.`);
+  }
+
   private _lineInfo(l: PowerLine): Info {
     const sim = this.sim!;
     const f1 = (x: number): string => formatFixed(x, 1);
@@ -1873,6 +1907,7 @@ export class Game implements GameApi {
         `\n\nFree: farms, storage and substations close together connect by themselves, always like a middle line (${f1(Config.LINE_CAPACITY[Config.LineSize.MEDIUM])} GW before loss).`,
       );
     }
+    body += this._demolishText(l.id, -1);
     if (l.loadRatio() >= 0.97) body += L("\n\nEngpass! Eine zweite Trasse oder eine große Trasse hilft.", "\n\nBottleneck! A second line or a big line helps.");
     body += incidentNote(sim, l.id, true); // Roadmap r1
     if (flow >= 0.05) {

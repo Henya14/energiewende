@@ -115,6 +115,9 @@ await page.waitForTimeout(300);
 check(await page.locator(".sheet").count() === 0, "the handle closes the sheet");
 
 // A long press on a tool shows its tip and does not pick it.
+// It may be scrolled out behind the undo button: bring it into view first.
+await page.locator('.tb-tool[data-tool="solar"]').evaluate((el) => el.scrollIntoView({ inline: "center", block: "nearest" }));
+await page.waitForTimeout(200);
 const solarBox = await page.locator('.tb-tool[data-tool="solar"]').boundingBox();
 await touch.hold(solarBox.x + solarBox.width / 2, solarBox.y + solarBox.height / 2, 700);
 await page.waitForTimeout(100);

@@ -73,8 +73,9 @@ export const REAL_SECONDS_PER_DAY = 150.0;
 /** Speed buttons: Pause, 0.5x, 1x, 2x. */
 export const SPEEDS = [0.0, 0.5, 1.0, 2.0] as const;
 export const DAYS_TO_WIN = 7;
-/** Sent with feedback, so a report can be matched to a build. */
-export const GAME_VERSION = "0.6";
+/** Sent with feedback and play statistics. Raise it with every release that
+ * changes the balance, or old and new games cannot be told apart. */
+export const GAME_VERSION = "0.7";
 /** The feedback worker's address (tools/feedback-worker). Empty: the window
  * explains that feedback is not connected yet. */
 export const FEEDBACK_URL = "https://energiewende-feedback.henrikeloe.workers.dev";
@@ -101,6 +102,13 @@ export const DEMAND_GROWTH_PER_DAY = 0.03;
  * areas come a bit faster at the start (every 12 h, was 16) and a bit slower later (every 14 h, was 10). */
 export const SPAWN_INTERVAL_START = 12.0;
 export const SPAWN_INTERVAL_END = 14.0;
+/** Hours added to the pause after the 1st, 2nd, ... new area, over and over
+ * (Henrik, 2026-12-18): areas came only between 7 and 9 and between 19 and 22.
+ * Now at night, in the morning, at noon and in the evening; as many per week
+ * as before, and the same hours in every game (no luck). New rules only. */
+export const SPAWN_SPREAD: readonly number[] = [-4.0, 5.0, 2.0, -3.0];
+/** New areas are shown this long ahead, so a day can be planned. */
+export const AREAS_AHEAD_HOURS = 24.0;
 /** A new area is announced this many hours before it appears. */
 export const SPAWN_WARNING_HOURS = 3.0;
 
@@ -268,28 +276,47 @@ export const START_INVENTORY_TOKENS: Readonly<Inventory> = {
 // money. Every build pushes it up, and it falls again hour by hour: fast with
 // much wind and sun, slowly in a lull (Henrik, 2026-12-18: with a fall only at
 // midnight everything was built in the morning and then nothing). At PRICE_MAX
-// no wind or solar farm, electrolyser or roof solar can be built and no plant
-// shut down until it has fallen enough; the rest always can (PRICE_ALWAYS).
+// no power plant of any kind, electrolyser or roof solar can be built and no
+// old plant shut down until it has fallen enough; what keeps a town on the grid
+// always can (PRICE_ALWAYS).
 // The stock says what you can build, the price how fast. New rules only.
-export const PRICE_BASE = 25.0;
+export const PRICE_BASE = 20.0;
 export const PRICE_MAX = 45.0;
 /** ct the price falls per hour without any wind and sun, and what full wind
- * at full sun adds. An average day gives about 13 ct back. */
-export const PRICE_FALL = 0.2;
-export const PRICE_FALL_WEATHER = 0.85;
+ * at full sun adds. An average day gives about 19 ct back: with
+ * lines that cost their length the human-like bots then win as often as with
+ * the first price; with 13 ct whoever builds wind first lost too often. */
+export const PRICE_FALL = 0.4;
+export const PRICE_FALL_WEATHER = 1.0;
+/** Lines cost by their length (Henrik, 2026-12-18: they were free at the limit,
+ * whatever their length): PRICE_CT is for PRICE_LINE_KM, a short one costs less,
+ * a long one more, within these factors. A town in trouble can always get one:
+ * lines go above PRICE_MAX, up to PRICE_TOP, and everything else waits longer. */
+export const PRICE_LINE_KM = 140.0;
+export const PRICE_LINE_MIN = 0.3;
+export const PRICE_LINE_MAX = 2.5;
+export const PRICE_TOP = 60.0;
 /** ct a build may be short of room: the screen shows one decimal. */
 export const PRICE_ROUND = 0.05;
-/** ct per piece, by inventory key. */
+/** ct per piece, by inventory key. Wind 4 (was 5), gas 2.5 (1.5), coal 3 (2),
+ * Henrik 2026-12-18: "the prices do not feel good". Playtests called wind dear
+ * and gas cheap for what they give; green builders stood at the limit most. */
 export const PRICE_CT: Readonly<Record<string, number>> = {
-  wind: 5.0, solar: 2.5, battery: 1.5, electrolyser: 1.5, gas: 1.5, coal: 2.0,
+  wind: 4.0, solar: 2.5, battery: 1.5, electrolyser: 1.5, gas: 2.5, coal: 3.0,
   line_big: 2.5, hub: 0.5, line_medium: 1.0, line_small: 0.5, buerger_pv: 0.5,
 };
 /** ct for shutting down an old plant. */
 export const PRICE_SHUTDOWN = 5.0;
+/** Share of the ct a piece really added that demolishing it takes off the price
+ * again (Sven, 2026-12-19: moving things around is possible, but not free). */
+export const PRICE_DEMOLISH_BACK = 0.5;
 /** The way out of a looming blackout: always allowed, also at PRICE_MAX (the
- * price then stays at the limit). Bots that play like people lost nearly every
- * game with lines, storage and coal in stock they were not allowed to use. */
-export const PRICE_ALWAYS: ReadonlySet<string> = new Set(["line_small", "line_medium", "line_big", "hub", "battery", "gas", "coal"]);
+ * price then stays at the limit; only lines go above it). Gas and coal were in
+ * here too, so at the limit only fossil plants could be built (Sven,
+ * 2026-12-19). Without them the human-like bots win as often as before (732 of
+ * 840 games, was 728). Lines and storage stay: with them in stock but not
+ * allowed the bots lost nearly every game. */
+export const PRICE_ALWAYS: ReadonlySet<string> = new Set(["line_small", "line_medium", "line_big", "hub", "battery"]);
 
 /** "2,5" or "5": ct as the game writes them. */
 export function ctText(ct: number): string {
@@ -301,14 +328,16 @@ export function ctText(ct: number): string {
 export const START_LESS: Readonly<Inventory> = { wind: 1, solar: 1, line_big: 1, line_medium: 1, hub: 1 };
 /** ...and every evening (1st to 6th) delivers some, on top of the cards. The
  * 3rd and 4th bring a gas plant each: who got no gas card had no chance in the
- * dark lull, and that was luck (Sven, Ben, 2026-12-18). */
+ * dark lull, and that was luck (Sven, Ben, 2026-12-18). Every one has a small
+ * line: in the playtests (four agents, eight tactics of bots) new areas stayed
+ * dark because no line was left, far more often than the price was in the way. */
 export const DAILY_DELIVERY: readonly Inventory[] = [
-  { wind: 1, line_big: 1 },
-  { solar: 1, hub: 1, line_small: 1 },
-  { gas: 1, battery: 1, line_medium: 1 },
-  { gas: 1, wind: 1, line_small: 1 },
-  { solar: 1, line_medium: 1 },
-  { battery: 1, line_small: 1 },
+  { wind: 1, line_big: 1, line_small: 1 },
+  { solar: 1, hub: 1, line_small: 2 },
+  { gas: 1, battery: 1, line_medium: 1, line_small: 1 },
+  { gas: 1, wind: 1, line_small: 2 },
+  { solar: 1, line_medium: 1, line_small: 1 },
+  { battery: 1, line_small: 2 },
 ];
 
 /** Middle lines every new game starts with, in place of as many small ones
@@ -379,6 +408,11 @@ export const NEW_PLACE_GRACE_HOURS = 1.0;
  * to find such a spot (play-test 2: towns appeared on top of lines). */
 export const SPAWN_LINE_CLEARANCE = 14.0;
 export const SPAWN_SHIFT_MAX = 40.0;
+/** New rules (Henrik, 2026-12-18: "sometimes the areas are above each other"):
+ * the circles of two places touch below this distance (px), so a new area
+ * looks for this much room, up to SPAWN_SHIFT_FAR away when it is crowded. */
+export const SPAWN_GAP = 46.0;
+export const SPAWN_SHIFT_FAR = 160.0;
 
 // --- Daily rewards ---------------------------------------------------------
 export interface SupplyItem {

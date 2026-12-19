@@ -14,6 +14,9 @@ import { barStats } from "../game/stats";
 
 const STORAGE_TITLE = L("Speicher", "Storage");
 
+const GREEN_TITLE = L("Ökostrom", "Green power");
+const CO2_TITLE = L("CO₂-Budget", "CO₂ budget");
+
 const ZERO: BalanceValues = { green: 0, wind: 0, solar: 0, imported: 0, storage: 0, coal: 0, nuclear: 0, missing: 0, demand: 0, coalReserve: 0, gas: 0, gasReserve: 0, curtailed: 0, h2: 0 };
 
 function Wedge({ x }: { x: number }) {
@@ -26,7 +29,7 @@ function Wedge({ x }: { x: number }) {
   );
 }
 
-export function BalanceBar({ sim, helpOpen, setHelpOpen, compact = false, onShow, withStats = false }: { sim: Sim | null; helpOpen: boolean; setHelpOpen: (on: boolean) => void; compact?: boolean; onShow?: () => void; withStats?: boolean }) {
+export function BalanceBar({ sim, helpOpen, setHelpOpen, compact = false, onShow, details, setDetails }: { sim: Sim | null; helpOpen: boolean; setHelpOpen: (on: boolean) => void; compact?: boolean; onShow?: () => void; details: boolean; setDetails: (on: boolean) => void }) {
   const inner = useRef<HTMLDivElement>(null);
   const [width, setWidth] = useState(540);
   useEffect(() => {
@@ -38,7 +41,7 @@ export function BalanceBar({ sim, helpOpen, setHelpOpen, compact = false, onShow
     const ro = new ResizeObserver(read);
     ro.observe(el);
     return () => ro.disconnect();
-  }, [compact]);
+  }, [compact, details]);
 
   const v = sim !== null ? balanceValues(sim) : ZERO;
   const short = sim !== null && v.missing > 0.05 ? shortPlaces(sim) : [];
@@ -70,7 +73,29 @@ export function BalanceBar({ sim, helpOpen, setHelpOpen, compact = false, onShow
       ))}
     </div>
   );
-  if (compact) {
+  // Folded (the default): is there enough power, and the bar. Open: what the
+  // colours mean, export, curtailed power and so on. Stays as the player left it.
+  const foldButton = sim !== null && (
+    <button class={details ? "bb-fold on" : "bb-fold"} aria-expanded={details} data-tip={details ? L("Weniger zeigen", "Show less") : L("Woher der Strom kommt, Speicher, Export und mehr. Bleibt offen, bis du es zuklappst.", "Where the power comes from, storage, export and more. Stays open until you fold it.")}
+      onClick={(e) => {
+        e.stopPropagation();
+        setDetails(!details);
+      }}>
+      {L("Details", "Details")} {details ? "▴" : "▾"}
+    </button>
+  );
+  // Green share and CO₂ stand above already (key_stats.tsx).
+  const stats = sim !== null ? barStats(sim).filter((r) => r.title !== GREEN_TITLE && r.title !== CO2_TITLE) : null;
+  const week = stats !== null && (
+    <div class="bb-stats" data-tip={L("Die Woche bisher (mehr unter Statistik)", "The week so far (more under Stats)")}>
+      {stats.map((r) => (
+        <span key={r.title} class={r.alert ? "alert" : undefined} data-tip={r.title === STORAGE_TITLE ? r.sub : undefined}>
+          {r.title} <b>{r.value}</b>
+        </span>
+      ))}
+    </div>
+  );
+  if (compact || !details) {
     return (
       <div class="bbar compact" data-tip={tipGeneral()} onClick={() => helpOpen && setHelpOpen(false)}>
         <div class="bbc-top">
@@ -84,6 +109,7 @@ export function BalanceBar({ sim, helpOpen, setHelpOpen, compact = false, onShow
               {lay.demand.text}
             </span>
           )}
+          {foldButton}
           {helpButton}
         </div>
         <div class="bbc-bar" ref={inner}>
@@ -94,29 +120,31 @@ export function BalanceBar({ sim, helpOpen, setHelpOpen, compact = false, onShow
           </div>
           <Wedge x={lay.dx} />
         </div>
-        <div class="bbc-legend">
+        {details && <div class="bbc-legend">
           {lay.legend.map((it, i) => (
             <span key={i} class={`bb-legend ${it.tone}`} style={{ color: it.tone === "danger" ? "var(--danger)" : it.tone === "soft" ? "var(--ink-soft)" : undefined }} data-tip={it.tip}>
               <span class={it.hatch ? "swatch hatch" : "swatch"} style={{ backgroundColor: it.color }} />
               {it.text}
             </span>
           ))}
-        </div>
+        </div>}
+        {details && week}
         {helpBox}
       </div>
     );
   }
-  const stats = withStats && sim !== null ? barStats(sim) : null;
   return (
     <div class={stats !== null ? "bbar with-stats" : "bbar"} data-tip={tipGeneral()} onClick={() => helpOpen && setHelpOpen(false)}>
       <div class="bb-title">
-        <h3>{title()}</h3>
-        <span class="bb-dot">·</span>
+        {/* Short of power, the status needs the room (it names place and GW). */}
+        {v.missing <= 0.05 && <h3>{title()}</h3>}
+        {v.missing <= 0.05 && <span class="bb-dot">·</span>}
         <span class="bb-status" style={{ color: st.color }}>
           {st.text}
         </span>
         {showButton}
       </div>
+      {foldButton}
       {helpButton}
       <div class="bb-inner" ref={inner}>
         <div class="bb-zone" style={{ left: 0, width: `${lay.dx}px` }} data-tip={TIP_DEMAND} />
@@ -144,15 +172,7 @@ export function BalanceBar({ sim, helpOpen, setHelpOpen, compact = false, onShow
           </span>
         ))}
       </div>
-      {stats !== null && (
-        <div class="bb-stats" data-tip={L("Die Woche bisher (mehr unter Statistik)", "The week so far (more under Stats)")}>
-          {stats.map((r) => (
-            <span key={r.title} class={r.alert ? "alert" : undefined} data-tip={r.title === STORAGE_TITLE ? r.sub : undefined}>
-              {r.title} <b>{r.value}</b>
-            </span>
-          ))}
-        </div>
-      )}
+      {week}
       {helpBox}
     </div>
   );

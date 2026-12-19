@@ -266,16 +266,6 @@ h4 {
   flex: 1;
   padding: 3px 0;
 }
-.meter {
-  display: flex;
-  align-items: center;
-  gap: 8px;
-  font-size: 13px;
-}
-.meter-name {
-  width: 36px;
-  color: var(--ink-soft);
-}
 .meter-bar {
   position: relative;
   flex: 1;
@@ -290,11 +280,10 @@ h4 {
   bottom: 0;
   border-radius: 4px;
 }
-.meter-band {
+.price-part {
   position: absolute;
   top: 0;
   bottom: 0;
-  background: rgba(63, 158, 94, 0.18);
 }
 .meter-mark {
   position: absolute;
@@ -303,16 +292,6 @@ h4 {
   width: 1.5px;
   margin-left: -0.75px;
   background: var(--ink-soft);
-}
-.meter-value {
-  width: 42px;
-  text-align: right;
-}
-/* "26,5 ct/kWh" */
-.meter-value.wide {
-  width: auto;
-  min-width: 74px;
-  white-space: nowrap;
 }
 .lp-build {
   display: flex;
@@ -459,6 +438,10 @@ h4 {
   min-height: 24px;
   padding: 2px 10px;
 }
+.info-all {
+  width: 100%;
+  margin: 4px 0;
+}
 /* The announced Dunkelflaute in the weather (left panel, phone header). */
 .lull {
   font-size: 12px;
@@ -540,6 +523,12 @@ h4 {
   font-size: 12.5px;
   gap: 8px;
   padding-left: 12px;
+}
+/* On its side: over the map only, the numbers on the right stay in view. */
+.landscape .peek-bar {
+  left: calc(var(--left-w) + 8px);
+  right: calc(var(--right-w) + 8px);
+  bottom: 10px;
 }
 /* "Was ist neu": one line per change, title in bold. */
 .news-item {
@@ -805,6 +794,189 @@ h4 {
 }
 .bb-helpbox p:first-child {
   font-weight: 800;
+}
+
+/* The numbers that decide the game, over the map (key_stats.tsx). */
+.keys {
+  display: grid;
+  grid-auto-flow: column;
+  grid-auto-columns: minmax(0, 1fr);
+  gap: 8px;
+  flex: none;
+}
+.keys.top {
+  margin-bottom: 8px;
+}
+.key {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+  padding: 7px 12px 8px;
+  background: var(--bar-bg);
+  border: 2px solid transparent;
+  border-radius: 10px;
+  box-shadow: var(--soft-shadow);
+  white-space: nowrap;
+}
+.key > span {
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.key-name {
+  font-size: 12.5px;
+  font-weight: 700;
+  color: var(--ink-soft);
+}
+.key-value {
+  font-size: 21px;
+  font-weight: 800;
+  line-height: 1.2;
+  font-variant-numeric: tabular-nums;
+}
+.key-value small {
+  font-size: 12px;
+  font-weight: 700;
+  color: var(--ink-soft);
+}
+.key .meter-bar {
+  flex: none;
+  margin: 3px 0 4px;
+  overflow: hidden;
+}
+.key .meter-mark {
+  top: 0;
+  bottom: 0;
+}
+.key-note {
+  font-size: 12px;
+  color: var(--ink-soft);
+}
+.key.alert {
+  border-color: var(--danger);
+}
+.key.alert .key-value,
+.key.alert .key-note {
+  color: var(--danger);
+}
+.keys.evening .key {
+  padding: 5px 10px 6px;
+  box-shadow: none;
+  border-width: 1px;
+  border-color: var(--card-edge);
+}
+.keys.evening .key.alert {
+  border-color: var(--danger);
+}
+.keys.evening .key-value {
+  font-size: 16px;
+}
+/* On a computer beside the title: in the flow the picks no longer fit a
+ * laptop window without scrolling. */
+.ov-card:has(.keys.evening) {
+  position: relative;
+}
+.desktop .keys.evening {
+  position: absolute;
+  top: 22px;
+  right: 26px;
+  width: 440px;
+  gap: 6px;
+}
+.desktop .keys.evening .key {
+  padding: 4px 8px 6px;
+}
+.desktop .keys.evening .key-name {
+  font-size: 11px;
+}
+.desktop .keys.evening .key-note {
+  display: none;
+}
+.keys.phone,
+.portrait .keys.evening,
+.landscape .keys.evening {
+  gap: 5px;
+}
+.keys.phone {
+  margin-bottom: 5px;
+}
+.keys.phone .key,
+.portrait .keys.evening .key,
+.landscape .keys.evening .key {
+  padding: 3px 7px 5px;
+}
+.keys.phone .key-name,
+.portrait .keys.evening .key-name,
+.landscape .keys.evening .key-name {
+  font-size: 10.5px;
+}
+.keys.phone .key-value,
+.portrait .keys.evening .key-value,
+.landscape .keys.evening .key-value {
+  font-size: 15px;
+}
+.keys.phone .key-value small,
+.portrait .keys.evening .key-value small,
+.landscape .keys.evening .key-value small {
+  font-size: 10px;
+}
+.keys.phone .meter-bar,
+.portrait .keys.evening .meter-bar,
+.landscape .keys.evening .meter-bar {
+  height: 6px;
+  margin: 2px 0 0;
+}
+/* No room for the words on a phone; a tap shows them. */
+.keys.phone .key-note,
+.portrait .keys.evening .key-note,
+.landscape .keys.evening .key-note {
+  display: none;
+}
+.portrait .key-when,
+.landscape .key-when {
+  display: none;
+}
+/* The narrow column of a phone on its side: two by two. */
+.landscape .keys.phone {
+  grid-auto-flow: row;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+}
+.bb-fold {
+  flex: none;
+  font: inherit;
+  font-size: 11px;
+  font-weight: 700;
+  line-height: 14px;
+  padding: 1px 8px;
+  border: 1px solid rgba(122, 89, 59, 0.6);
+  border-radius: 8px;
+  background: var(--bar-track);
+  cursor: pointer;
+}
+.bbar.with-stats .bb-fold {
+  position: absolute;
+  z-index: 2;
+  right: 34px;
+  top: 5px;
+}
+/* One row: a long status is shortened, "Zeigen" and "Details" keep their
+ * room and never overlap (Henrik, 2026-12-19). */
+.bbar.with-stats .bb-title {
+  right: 124px;
+  display: flex;
+  align-items: center;
+}
+.bbar.with-stats .bb-title > * {
+  flex: none;
+}
+.bbar.with-stats .bb-title .bb-status {
+  flex: 0 1 auto;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.portrait .bb-fold,
+.landscape .bb-fold {
+  min-height: 24px;
 }
 
 /* --- Right column --------------------------------------------------------- */
@@ -1655,34 +1827,6 @@ h4 {
 .block .ph-row {
   justify-content: space-between;
 }
-.ph-meters {
-  flex: 1;
-  min-width: 0;
-  display: flex;
-  flex-direction: column;
-  gap: 2px;
-}
-.ph-meters .meter {
-  font-size: 11px;
-  line-height: 14px;
-  gap: 6px;
-}
-.ph-meters .meter-name {
-  width: 26px;
-}
-.ph-meters .meter-value {
-  width: 30px;
-}
-/* No room on a phone: "45 ct", the unit is in the tip. */
-.ph-meters .meter-value.wide {
-  min-width: 36px;
-}
-.ph-meters .meter-unit {
-  display: none;
-}
-.ph-meters .meter-bar {
-  height: 6px;
-}
 .ph-wind {
   display: flex;
   flex-direction: column;
@@ -1774,6 +1918,25 @@ h4 {
 }
 .bbar.compact .bb-wedge {
   top: -4px;
+}
+.bbar.compact .bb-stats {
+  flex-wrap: wrap;
+  justify-content: flex-start;
+  gap: 2px 12px;
+}
+.bbar.compact .bb-stats b {
+  display: inline;
+}
+/* Phone on its side: the status gets a line of its own. */
+.landscape .bbc-top {
+  flex-wrap: wrap;
+  gap: 4px 8px;
+}
+.landscape .bbc-top .bb-status {
+  flex: 1 0 100%;
+}
+.landscape .bbc-top .bb-fold {
+  margin-left: auto;
 }
 .bbc-legend {
   display: flex;
@@ -2108,6 +2271,18 @@ h4 {
     padding-top: calc(env(safe-area-inset-top) + 10px);
     padding-bottom: calc(env(safe-area-inset-bottom) + 10px);
   }
+  .landscape .day-review {
+    padding-top: 4px;
+    padding-bottom: 4px;
+  }
+  .landscape .ov-card .eve-part p,
+  .landscape .day-review-tip,
+  .landscape .tomorrow {
+    font-size: 12px;
+    padding-top: 0;
+    padding-bottom: 0;
+    line-height: 1.25;
+  }
 }
 /* Lower still: the supply cards drop their picture, the title says it too. */
 @media (max-height: 690px) {
@@ -2173,6 +2348,12 @@ h4 {
   display: flex;
   flex-direction: column;
   gap: 5px;
+}
+.tomorrow {
+  border-left: 3px solid var(--danger);
+  padding: 2px 0 2px 10px;
+  font-size: 13px;
+  line-height: 1.35;
 }
 .day-review-legend {
   display: flex;

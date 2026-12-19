@@ -31,7 +31,7 @@ const { SMALL, MEDIUM, BIG } = Config.LineSize;
 export type Persona = "sven" | "careful" | "beginner";
 /** Mechanics a player may have understood (Henrik, 2026-12-18).
  *   price: near the limit, wind and sun first (they get blocked), storage and
- *     gas after (they never are), and the better of wind and sun by forecast,
+ *     gas after (storage never is, gas is only wanted for the lull), and the better of wind and sun by forecast,
  *   imports: borders on the grid before the lull, counted with what they bring,
  *   trades: spare lines up, and down again when towns wait for one,
  *   mountains: Speicher in Austria's mountains, they hold twice as much,
@@ -389,8 +389,8 @@ export class HumanPlayer {
     const s = this.s;
     const biggest = (): PowerNode[] => this.pick(this.towns().filter((t) => this.powered(t.id)).sort((a, b) => b.baseDemand - a.baseDemand));
     const lines = (): number => this.have("line_small") + this.have("line_medium") + this.have("line_big");
-    // Wind and sun are blocked at the price limit, gas and storage never: so
-    // they go first, unless the lull is close.
+    // Wind and sun are blocked at the price limit, storage never: so they go
+    // first, unless the lull is close (gas, blocked too, then matters more).
     const parksFirst = this.knows("price") && !s.inLull(s.hourTotal + 12.0) && s.priceRoom() >= Config.PRICE_CT.solar;
     if (parksFirst) for (const kind of this.windBetter() ? [K.WIND, K.SOLAR] : [K.SOLAR, K.WIND]) if (this.left > 1 && lines() > 1) this.did(this.park(kind));
     if (this.lullComes() || s.inLull(s.hourTotal)) {

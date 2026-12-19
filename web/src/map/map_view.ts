@@ -194,7 +194,7 @@ const BOXES: Record<"plate" | "ghost" | "badge_side" | "badge", StyleBox> = {
     shadowSize: 2,
     shadowOffset: [1, 1.5],
   },
-  ghost: { bg: withAlpha(Config.C_PLATE, 0.8), radius: 3 },
+  ghost: { bg: Config.C_PLATE, radius: 3 },
   badge_side: { bg: Config.C_DANGER_DARK, radius: 6, shadowColor: rgba(0.08, 0.05, 0.03, 0.35), shadowSize: 4, shadowOffset: [2, 3] },
   badge: { bg: Config.C_DANGER, radius: 6 },
 };
@@ -407,8 +407,8 @@ export class MapView implements LayoutState {
   netSignature(): string {
     const sim = this.sim;
     if (sim === null) return "none";
-    const soon = sim.upcoming();
-    return `[${instanceId(sim)}, ${sim.revision}, ${sim.lines.size}, ${sim.nodes.size}, ${sim._nextId}, ${this.hoverNode}, ${this.hoverLine}, ${this.hoverUpgrade}, ${this.selectedNode}, ${this.infoLine}, ${this.focusNode}, ${this.focusLine}, ${this.showAllNumbers}, ${this.dragFrom}, ${this.placeKind}, ${this.showZoneKind}, "${soon === null ? "" : soon.name}"]`;
+    const soon = sim.areasAhead().map((a) => a.name).join();
+    return `[${instanceId(sim)}, ${sim.revision}, ${sim.lines.size}, ${sim.nodes.size}, ${sim._nextId}, ${this.hoverNode}, ${this.hoverLine}, ${this.hoverUpgrade}, ${this.selectedNode}, ${this.infoLine}, ${this.focusNode}, ${this.focusLine}, ${this.showAllNumbers}, ${this.dragFrom}, ${this.placeKind}, ${this.showZoneKind}, "${soon}"]`;
   }
 
   // --- Hit tests ----------------------------------------------------------------------------
@@ -1273,14 +1273,23 @@ export class MapView implements LayoutState {
   }
 
   private _drawUpcoming(c: Ctx, sim: Sim): void {
-    const soon = sim.upcoming();
-    if (soon === null) return;
-    const p = soon.pos;
-    const pulse = 0.5 + 0.5 * Math.sin(this.time * 3.0);
-    const col = withAlpha(Config.C_INK, 0.4 + 0.35 * pulse);
-    for (let i = 0; i < 12; i++) {
-      const a0 = (i * TAU) / 12.0 + this.time * 0.3;
-      arc(c, p.x, p.y, 14, a0, a0 + TAU / 24.0, col, 2.0);
+    // All of the next 24 hours; the one that comes within the hours of the
+    // "Bald" message pulses.
+    for (const soon of sim.areasAhead()) {
+      const near = soon.hours <= Config.SPAWN_WARNING_HOURS;
+      const p = soon.pos;
+      const pulse = near ? 0.5 + 0.5 * Math.sin(this.time * 3.0) : 1.0;
+      if (!sim.classicRules) {
+        // A plain dashed ring was easy to miss on the dark map (Henrik,
+        // 2026-12-18): a light disc with the house or factory that comes.
+        circle(c, p.x, p.y, 14, Config.C_PLATE);
+        polygon(c, this._shape(soon.kind === K.INDUSTRY ? "factory" : "house", 7.5), Config.C_DANGER, p.x, p.y);
+      }
+      const col = withAlpha(sim.classicRules ? Config.C_INK : Config.C_DANGER, 0.4 + 0.5 * pulse);
+      for (let i = 0; i < 12; i++) {
+        const a0 = (i * TAU) / 12.0 + (near ? this.time * 0.3 : 0.0);
+        arc(c, p.x, p.y, sim.classicRules ? 14 : 16, a0, a0 + TAU / 24.0, col, sim.classicRules ? 2.0 : 3.0);
+      }
     }
   }
 
@@ -1427,7 +1436,7 @@ export class MapView implements LayoutState {
       case "ghost":
       case "ghost_sub": {
         styleBox(c, x, y, w, h, BOXES.ghost);
-        const dash = rgba(0.48, 0.35, 0.23, 0.8);
+        const dash = Config.C_DANGER;
         const cs = [
           [x, y],
           [x + w, y],

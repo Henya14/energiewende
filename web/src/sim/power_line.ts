@@ -25,6 +25,8 @@ export class PowerLine {
   /** The line this one was split from, 0 when it was never split. New rules:
    * the token comes back with the last piece of it (Sim._giveBack). */
   piece = 0;
+  /** ct it added to the Strompreis; split lines share it by length. */
+  paidCt = 0.0;
 
   flow = 0.0;
   /** Signed flow per source, used to color the animated dots. */

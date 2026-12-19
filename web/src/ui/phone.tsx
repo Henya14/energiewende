@@ -14,7 +14,8 @@ import { gameDaylight } from "../map/weather";
 import { formatFixed, roundi } from "../sim/gdmath";
 import { ToolIcon } from "./card_icon";
 import { clockText, dayText, toolStock } from "./format";
-import { Dial, Meter, PriceMeter, ResearchChip, tooDear } from "./left_panel";
+import { ToolPrice } from "./price_chart";
+import { Dial, ResearchChip, tooDear } from "./left_panel";
 import { InfoCard, StatsPanel, UnseenDot } from "./right_column";
 import * as T from "./texts";
 
@@ -119,17 +120,6 @@ function Speeds({ game, which }: { game: GameApi; which: readonly number[] }) {
   );
 }
 
-function Meters({ game }: { game: GameApi }) {
-  const sim = game.sim;
-  return (
-    <div class="ph-meters">
-      <Meter name="CO₂" share={sim !== null ? sim.co2Share() : 0} color={Config.C_COAL} tip={T.TIP_CO2} />
-      <Meter name={L("Öko", "Green")} share={sim !== null ? sim.greenShareShown() : 0} color={Config.C_GREEN} tip={T.TIP_ECO} corridor />
-      <PriceMeter sim={sim} />
-    </div>
-  );
-}
-
 function MenuButtons({ game }: { game: GameApi }) {
   const inGame = game.sim !== null;
   return (
@@ -159,7 +149,6 @@ export function StatusStrip({ game }: { game: GameApi }) {
         <Speeds game={game} which={[0, 2, 3]} />
       </div>
       <div class="ph-row">
-        <Meters game={game} />
         <WindMini game={game} />
         <MenuButtons game={game} />
       </div>
@@ -173,12 +162,11 @@ export function StatusBlock({ game }: { game: GameApi }) {
     <div class="ph-status block">
       <div class="ph-row">
         <DayClock game={game} long />
-        <MenuButtons game={game} />
       </div>
       <Speeds game={game} which={[0, 1, 2, 3]} />
       <div class="ph-row">
-        <Meters game={game} />
         <WindMini game={game} />
+        <MenuButtons game={game} />
       </div>
     </div>
   );
@@ -352,7 +340,9 @@ export function InfoSheet({ game }: { game: GameApi }) {
         <span class="sheet-x">×</span>
       </button>
       <div class="sheet-body">
-        <InfoCard info={info} width={Math.min(420, window.innerWidth) - 44} bare onAction={() => game.infoAction()} />
+        <InfoCard info={info} width={Math.min(420, window.innerWidth) - 44} bare onAction={() => game.infoAction()} onActionAll={() => game.infoActionAll()}>
+          <ToolPrice game={game} width={Math.min(420, window.innerWidth) - 44} />
+        </InfoCard>
       </div>
     </div>
   );

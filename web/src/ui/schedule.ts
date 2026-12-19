@@ -24,6 +24,7 @@ export function uiSignature(g: GameApi): string {
     g.info.title,
     g.info.mix === null ? -1 : g.info.mix.parts.length,
     g.settings.sound,
+    g.settings.details,
     g.feedback.kind,
     g.ownsSave,
     s === null ? "-" : `${s.state}|${s.mode}|${actionSignature(s)}|${s.achieved.length}`,

@@ -2,6 +2,7 @@
 // clock, wind strip and forecast, speed buttons, CO₂ and Öko meters,
 // the build tools with their stock, and the key hints.
 import * as Config from "../sim/config";
+import type { Sim } from "../sim/sim";
 import type { GameApi } from "../game/api";
 import { L } from "../i18n";
 import { TOOLS, toolHelp, undoTip, windLevel } from "../game/hud_text";
@@ -99,7 +100,22 @@ export function forecast(sim: { windAt(h: number): number; sunAtHour(h: number):
   return out;
 }
 
-export function Forecast({ hours, width = 214, height = 40 }: { hours: readonly ForecastHour[]; width?: number; height?: number }) {
+/** A red line at the hour a new area comes (Henrik, 2026-12-18); `at`: hours
+ * from the chart's left edge. */
+function AreaMarks({ marks, step, height }: { marks: readonly number[]; step: number; height: number }) {
+  return (
+    <>
+      {marks.map((at) => (
+        <g key={at} class="area-mark">
+          <line x1={at * step} y1={0} x2={at * step} y2={height} stroke={Config.C_DANGER} stroke-width={1.8} />
+          <path d={`M${at * step - 3.5},0 h7 l-3.5,5 z`} fill={Config.C_DANGER} />
+        </g>
+      ))}
+    </>
+  );
+}
+
+export function Forecast({ hours, marks = [], width = 214, height = 40 }: { hours: readonly ForecastHour[]; marks?: readonly number[]; width?: number; height?: number }) {
   if (hours.length === 0) return null;
   const top = 2;
   const base = height - 12; // room for the hour marks
@@ -124,6 +140,7 @@ export function Forecast({ hours, width = 214, height = 40 }: { hours: readonly 
           {i === 0 ? L("jetzt", "now") : `+${i} h`}
         </text>
       ))}
+      <AreaMarks marks={marks} step={step} height={base} />
     </svg>
   );
 }
@@ -134,12 +151,13 @@ export interface DemandHour {
 }
 
 /** Sven, 2026-12-18: "next to wind and sun a preview of the demand". The next
- * 24 hours of the areas on the map now (sim.demandAtHour). */
-export function demandForecast(sim: { demandAtHour(h: number): DemandHour; hourTotal: number }): DemandHour[] {
-  return Array.from({ length: 24 }, (_, i) => sim.demandAtHour(sim.hourTotal + i));
+ * 24 hours, with the new areas that come in them (sim.demandAtHour). */
+export function demandForecast(sim: Pick<Sim, "demandAtHour" | "areasAhead" | "hourTotal">): DemandHour[] {
+  const ahead = sim.areasAhead();
+  return Array.from({ length: 24 }, (_, i) => sim.demandAtHour(sim.hourTotal + i, ahead));
 }
 
-export function DemandForecast({ hours, width = 214, height = 34 }: { hours: readonly DemandHour[]; width?: number; height?: number }) {
+export function DemandForecast({ hours, marks = [], width = 214, height = 34 }: { hours: readonly DemandHour[]; marks?: readonly number[]; width?: number; height?: number }) {
   const total = hours.map((x) => x.homes + x.industry);
   const max = Math.max(...total);
   if (!(max > 0)) return null;
@@ -158,25 +176,10 @@ export function DemandForecast({ hours, width = 214, height = 34 }: { hours: rea
           <rect x={i * step + 1} y={y(total[i])} width={Math.max(2, step - 2)} height={y(hr.industry) - y(total[i])} fill={i === peak ? Config.C_DANGER : Config.C_AMBER} />
         </g>
       ))}
+      <g transform={`translate(0 ${top})`}>
+        <AreaMarks marks={marks} step={step} height={span} />
+      </g>
     </svg>
-  );
-}
-
-export function Meter(props: { name: string; share: number; color: string; tip: string; corridor?: boolean; value?: string; unit?: string }) {
-  const v = Math.min(1, Math.max(0, props.share));
-  return (
-    <div class="meter" data-tip={props.tip}>
-      <span class="meter-name">{props.name}</span>
-      <div class="meter-bar">
-        {props.corridor && <div class="meter-band" style={{ left: `${Config.ECO_LOW * 100}%`, width: `${(Config.ECO_HIGH - Config.ECO_LOW) * 100}%` }} />}
-        <div class="meter-fill" style={{ width: `${v * 100}%`, background: props.color }} />
-        {props.corridor && [Config.ECO_LOW, Config.ECO_HIGH].map((x) => <div key={x} class="meter-mark" style={{ left: `${x * 100}%` }} />)}
-      </div>
-      <span class={props.unit !== undefined ? "meter-value wide" : "meter-value"}>
-        {props.value ?? pct(props.share)}
-        {props.unit !== undefined && <span class="meter-unit">{props.unit}</span>}
-      </span>
-    </div>
   );
 }
 
@@ -194,16 +197,10 @@ export function ResearchChip({ sim }: { sim: { research: string; researchShare()
   );
 }
 
-/** The Strompreis: the bar runs from the base price to the limit. */
-export function PriceMeter({ sim }: { sim: { classicRules: boolean; price(): number; priceRoom(): number; priceFall(): number } | null }) {
-  if (sim === null || sim.classicRules) return null;
-  const share = (sim.price() - Config.PRICE_BASE) / (Config.PRICE_MAX - Config.PRICE_BASE);
-  return <Meter name={L("Preis", "Price")} share={share} color={sim.priceRoom() < 2.5 ? Config.C_DANGER : Config.C_AMBER} tip={`${L(`Fällt gerade um ${Config.ctText(sim.priceFall())} ct pro Stunde.`, `Falling by ${Config.ctText(sim.priceFall())} ct per hour right now.`)}\n\n${T.TIP_PRICE}`} value={`${Config.ctText(sim.price())} ct`} unit="/kWh" />;
-}
-
-/** "+5 ct" on a tool; "" where nothing is added. */
+/** "+5 ct" on a tool, "0,2+" for a line (that or more, by length); "" where nothing is added. */
 export function toolCt(sim: { classicRules: boolean } | null, key: string): string {
   const ct = sim === null || sim.classicRules ? 0 : Config.PRICE_CT[key] ?? 0;
+  if (ct > 0 && key.startsWith("line_")) return `${Config.ctText(ct * Config.PRICE_LINE_MIN)}+`;
   return ct > 0 ? `+${Config.ctText(ct)}` : "";
 }
 
@@ -234,23 +231,6 @@ function Chips({ count }: { count: number }) {
   );
 }
 
-/** Roadmap r3: the H₂ meter shows once the player has an Elektrolyseur (built or in stock). */
-export function showH2(sim: { classicRules: boolean; h2Stored: number; inventory: Record<string, number>; nodes: Map<number, { kind: number }> }): boolean {
-  if (sim.classicRules) return false;
-  if (sim.h2Stored > 0.0 || (sim.inventory.electrolyser ?? 0) > 0) return true;
-  for (const n of sim.nodes.values()) if (n.kind === Config.Kind.ELECTROLYSER) return true;
-  return false;
-}
-
-export function h2Tip(stored: number, capGwh: number): string {
-  const now = Math.round(stored);
-  const cap = Math.round(capGwh);
-  return L(
-    `Wasserstoff im ganzen Land: ${now} von ${cap} GWh.\nElektrolyseure machen ihn aus Ökostrom, der sonst abgeregelt würde.\nGaskraftwerke verbrennen ihn zuerst: ohne CO₂ und als Ökostrom.`,
-    `Hydrogen in the whole country: ${now} of ${cap} GWh.\nElectrolysers make it from green power that would be curtailed.\nGas plants burn it first: CO₂-free and counted as green power.`,
-  );
-}
-
 export function LeftPanel({ game }: { game: GameApi }) {
   const sim = game.sim;
   const hour = sim !== null ? sim.hourOfDay() : Config.START_HOUR;
@@ -258,6 +238,7 @@ export function LeftPanel({ game }: { game: GameApi }) {
   const wind = sim !== null ? sim.wind() : 0.5;
   const undoLabel = sim !== null ? game.undoLabel() : "";
 
+  const ahead = sim === null ? [] : sim.areasAhead();
   return (
     <div class="card left-panel">
       <h1>Energiewende</h1>
@@ -281,8 +262,8 @@ export function LeftPanel({ game }: { game: GameApi }) {
       <div data-tip={T.TIP_WEATHER}>
         {/* Wind and sun now in one line; the 24-hour chart shows what comes (roadmap 5). */}
         <WindStrip now={wind} hours={[]} sun={sun} />
-        {sim !== null && <Forecast hours={forecast(sim)} />}
-        {sim !== null && <DemandForecast hours={demandForecast(sim)} />}
+        {sim !== null && <Forecast hours={forecast(sim)} marks={ahead.map((a) => a.hours + sim.hourTotal - Math.floor(sim.hourTotal))} />}
+        {sim !== null && <DemandForecast hours={demandForecast(sim)} marks={ahead.map((a) => a.hours)} />}
       </div>
       {sim !== null && sim.lullText() !== "" && (
         <div class="lull" data-tip={T.lullTip(sim!)}>
@@ -302,11 +283,6 @@ export function LeftPanel({ game }: { game: GameApi }) {
           </button>
         ))}
       </div>
-      <div style={{ height: 2 }} />
-      <Meter name="CO₂" share={sim !== null ? sim.co2Share() : 0} color={Config.C_COAL} tip={T.TIP_CO2} />
-      <Meter name={L("Öko", "Green")} share={sim !== null ? sim.greenShareShown() : 0} color={Config.C_GREEN} tip={T.TIP_ECO} corridor />
-      {sim !== null && showH2(sim) && <Meter name="H₂" share={sim.h2Stored / Rules.h2Cap(sim)} color={Config.C_H2} tip={h2Tip(sim.h2Stored, Rules.h2Cap(sim))} />}
-      <PriceMeter sim={sim} />
       <div class="lp-build">
         <span class="section-head">{L("BAUEN", "BUILD")}</span>
         <button class="btn" disabled={undoLabel === ""} data-tip={undoTip(undoLabel)} onClick={() => game.undo()}>

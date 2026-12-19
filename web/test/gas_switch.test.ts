@@ -42,6 +42,26 @@ describe("gas plant on / standby", () => {
     expect(s.nodes.get(bat)).toBeDefined();
   });
 
+  it("all plants at once: off as soon as another one is on, else on; the storage is spared or used again", () => {
+    const { s, gas } = grid();
+    expect(s.allGasTarget(gas)).toBeNull(); // one plant needs no second button
+    const second = add(s, K.GAS, 320).id;
+    const third = add(s, K.GAS, 340).id;
+    const on = (): boolean[] => [gas, second, third].map((id) => s.nodes.get(id)!.gasOn);
+    expect(s.allGasTarget(gas)).toEqual({ on: true, count: 3 });
+    s.toggleGas(gas);
+    expect(s.allGasTarget(gas)!.on).toBe(true); // the only one on: the others can follow
+    expect(s.allGasTarget(second)!.on).toBe(false);
+    expect(s.setAllGas(true).ok).toBe(true);
+    expect(on()).toEqual([true, true, true]);
+    const spared = s.nowStorage;
+    expect(s.setAllGas(false).label).toContain("Bereitschaft");
+    expect(on()).toEqual([false, false, false]);
+    expect(s.nowStorage).toBeGreaterThan(spared);
+    expect(s.setAllGas(false).ok).toBe(false); // a second click changes nothing
+    expect(on()).toEqual([false, false, false]);
+  });
+
   it("classic games have no switch and keep the old order", () => {
     const { s, gas } = grid(true);
     expect(s.toggleGas(gas).ok).toBe(false);

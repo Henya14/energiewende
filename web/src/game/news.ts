@@ -38,6 +38,23 @@ export interface NewsEntry {
 /** Newest first. Add a new entry on top for the next update. */
 export const NEWS: readonly NewsEntry[] = [
   {
+    // Henrik and Sven, 2026-12-19: the price was hidden on the left, new areas came as a surprise.
+    id: "2026-12-19a",
+    date: L("19. Dezember 2026", "December 19, 2026"),
+    headline: L("Alles Wichtige im Blick", "Everything important in view"),
+    items: [
+      { title: L("Das Wichtigste oben", "The key numbers on top"), text: L("Strompreis, Ökostrom, CO₂-Budget und Wasserstoff stehen jetzt groß über der Karte und werden rot, wenn du aufpassen musst. Auch abends bei der Auswahl. Export, Speicher und mehr klappst du mit „Details“ auf; das bleibt so, wie du es lässt.", "Power price, green power, CO₂ budget and hydrogen now stand large above the map and turn red when you need to watch out. Also in the evening while you pick. Export, storage and more unfold with “Details”, which stays the way you leave it.") },
+      { title: L("Sehen, was morgen kommt", "See what comes tomorrow"), text: L("Neue Gebiete der nächsten 24 Stunden stehen mit Uhrzeit und Bedarf auf der Karte, auf der Abendkarte und in der Vorschau. Sie kommen jetzt auch nachts und mittags und halten mehr Abstand voneinander.", "New areas of the next 24 hours are shown with their hour and demand on the map, on the evening card and in the forecast. They now also come at night and at noon, and keep more distance from each other.") },
+      { title: L("Neue Preise", "New prices"), text: L("Der Strompreis startet bei 20 statt 25 ct/kWh und fällt schneller. Ein Windpark kostet 4 ct statt 5, ein Gaskraftwerk 2,5 statt 1,5 und ein Kohlekraftwerk 3 statt 2.", "The power price starts at 20 instead of 25 ct/kWh and falls faster. A wind farm costs 4 ct instead of 5, a gas plant 2.5 instead of 1.5 and a coal plant 3 instead of 2.") },
+      { title: L("Gas und Kohle warten auch", "Gas and coal have to wait too"), text: L("Am Limit von 45 ct/kWh lassen sich auch Gas- und Kohlekraftwerke nicht mehr bauen. Trassen, Umspannwerke und Speicher gehen immer.", "At the limit of 45 ct/kWh gas and coal plants can no longer be built either. Lines, substations and storage always work.") },
+      { title: L("Lange Trassen kosten mehr", "Long lines cost more"), text: L("Der Preis einer Trasse hängt jetzt von ihrer Länge ab. Dafür bringt jede Abendlieferung eine kleine Trasse mehr.", "The price of a line now depends on its length. In return every evening delivery brings one more small line.") },
+      { title: L("Abreißen gibt etwas zurück", "Demolishing gives something back"), text: L("Wer abreißt, senkt den Strompreis um die Hälfte dessen, was der Bau gekostet hat.", "Demolishing lowers the power price by half of what the building added.") },
+      { title: L("Preis-Vorschau", "Price preview"), text: L("Die Info-Karte zeigt, wie der Strompreis in den nächsten 24 Stunden fällt und wann dein Bauwerk passt.", "The info card shows how the power price falls over the next 24 hours and when your building fits.") },
+      { title: L("Alle Gaskraftwerke auf einmal", "All gas plants at once"), text: L("Mit einem Knopf gehen alle Gaskraftwerke an oder in Bereitschaft.", "One button switches all gas plants on or to standby.") },
+      { title: L("Drei Sterne sind schwerer", "Three stars are harder"), text: L("Der dritte Stern braucht jetzt mehr Punkte: Deutschland 87, Österreich 88, Dänemark 88, Frankreich 97, Italien 85, Großbritannien 90. Polen bleibt bei 75. Das gilt auch für alte Bestwerte, also kann ein dritter Stern wegfallen.", "The third star now needs more points: Germany 87, Austria 88, Denmark 88, France 97, Italy 85, Great Britain 90. Poland stays at 75. That also counts for old best scores, so a third star can go away.") },
+    ],
+  },
+  {
     // Henrik, 2026-12-18: building only in the morning was dull; the evening card was too long.
     id: "2026-12-18d",
     date: L("18. Dezember 2026", "December 18, 2026"),

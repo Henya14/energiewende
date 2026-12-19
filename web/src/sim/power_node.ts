@@ -13,6 +13,8 @@ export class PowerNode {
   baseDemand = 0.0;
   siteFactor = 1.0;
   rooftopPv = 0.0;
+  /** ct it (or, on a town, its roof solar) added to the Strompreis. */
+  paidCt = 0.0;
   stored = 0.0;
   /** Speicher: GWh it holds; 0 means Config.BATTERY_CAPACITY (Pumpspeicher hold more). */
   capacity = 0.0;

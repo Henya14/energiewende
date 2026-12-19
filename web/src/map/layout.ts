@@ -240,8 +240,8 @@ export class LabelLayout {
   /** world_view.gd _signature(). */
   static signature(v: LayoutState): string {
     const sim = v.sim!;
-    const soon = sim.upcoming();
-    return `${sim.nodes.size}|${sim.lines.size}|${v.hoverNode}|${v.selectedNode}|${v.infoLine}|${v.hoverLine}|${v.showAllNumbers}|${soon === null ? "" : soon.name}|${v.showZoneKind}|${v.placeKind ?? -1}`;
+    const soon = sim.areasAhead().map((a) => a.name).join();
+    return `${sim.nodes.size}|${sim.lines.size}|${v.hoverNode}|${v.selectedNode}|${v.infoLine}|${v.hoverLine}|${v.showAllNumbers}|${soon}|${v.showZoneKind}|${v.placeKind ?? -1}`;
   }
 
   /** Rows for one node, with style badge | plate | num | sub | ghost | ghost_sub. */
@@ -350,8 +350,8 @@ export class LabelLayout {
     const sim = v.sim!;
     const solid: Solid[] = [];
     for (const n of sim.nodes.values()) solid.push([n.pos, nodeExtent(n)]);
-    const soon = sim.upcoming();
-    if (soon !== null) solid.push([soon.pos, 17.0]);
+    const ahead = sim.areasAhead();
+    for (const soon of ahead) solid.push([soon.pos, 17.0]);
     const problems: Group[] = [];
     const names: Group[] = [];
     for (const n of sim.nodes.values()) {
@@ -364,18 +364,17 @@ export class LabelLayout {
     const placed: Rect[] = [];
     const out: (Placed | null)[] = [];
     for (const g of problems) out.push(this.placeGroup(v, paths, g, placed, solid));
-    for (const line of sim.lines.values()) {
-      const tag = this.lineTag(v, paths, line, placed, solid);
-      if (tag !== null) out.push(tag);
-    }
-    for (const g of names) out.push(this.placeGroup(v, paths, g, placed, solid));
-    if (soon !== null) {
+    // New areas right after the problems: their names must never be the ones
+    // left out (Henrik, 2026-12-18: "make sure that the cities are visible").
+    for (const soon of ahead) {
       const kindText = soon.kind === K.INDUSTRY ? L("Industrie", "Industry") : L("Wohnen", "Residential");
+      const { hour, gw } = sim.areaWhen(soon);
+      const near = sim.classicRules || soon.hours <= Config.SPAWN_WARNING_HOURS;
       const g2 = this.group(
-        "soon",
+        `soon${soon.name}`,
         [
-          { text: L("Bald: ", "Soon: ") + placeName(soon.name), style: "ghost" },
-          { text: `${kindText} ${formatFixed(soon.demand * sim.growth(), 1)} GW · in ${ceili(soon.hours)} h`, style: "ghost_sub" },
+          { text: near ? L("Bald: ", "Soon: ") + placeName(soon.name) : L(`Neu um ${hour} Uhr: ${soon.name}`, `New at ${hour}:00: ${placeName(soon.name)}`), style: "ghost" },
+          { text: `${kindText} ${gw} GW · in ${near ? ceili(soon.hours) : roundi(soon.hours)} h`, style: "ghost_sub" },
         ],
         soon.pos,
         17.0,
@@ -383,6 +382,11 @@ export class LabelLayout {
       );
       out.push(this.placeGroup(v, paths, g2, placed, solid));
     }
+    for (const line of sim.lines.values()) {
+      const tag = this.lineTag(v, paths, line, placed, solid);
+      if (tag !== null) out.push(tag);
+    }
+    for (const g of names) out.push(this.placeGroup(v, paths, g, placed, solid));
     if (v.showZoneKind !== -1) {
       const zones = Geo.zones();
       for (let i = 0; i < zones.length; i++) {
