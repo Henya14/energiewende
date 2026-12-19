@@ -19,7 +19,7 @@ import * as FB from "../game/feedback";
 import * as Stats from "../game/telemetry";
 import { CARD_ICONS, cardText, cardTitle, ecoSummary, ecoSummaryColor, fitFontSize, upgradeHeads } from "../game/hud_text";
 import { BalancePicture } from "./balance_picture";
-import { BadgeIcon, CardIcon } from "./card_icon";
+import { BadgeIcon, CardIcon, CountryArt } from "./card_icon";
 import { measureText } from "./measure";
 import { achievementsInPlay, badgeFamilies, eveningRewardText, waitingRewardText } from "../game/achievements";
 import { COUNTRIES, countryById } from "../sim/countries";
@@ -28,9 +28,10 @@ import { campaignComplete, countryCode, starText, thresholdText, type CampaignSt
 import { FinaleSheet } from "./finale";
 import { startBonusRule, startBonusText } from "../sim/start_bonus";
 import { ShareButton, SharedBar } from "./share";
+import { StylesSheet } from "./style_picker";
 
 /** Overlay card: dim layer, centred card with heading and body (hud.gd _open_overlay). */
-function Sheet(props: { title: string; body?: string; width: number; children?: ComponentChildren }) {
+export function Sheet(props: { title: string; body?: string; width: number; children?: ComponentChildren }) {
   return (
     <div class="ov" role="dialog" aria-modal="true" aria-label={props.title}>
       <div class="ov-center">
@@ -62,7 +63,7 @@ export function cardTextWidth(width: number, n: number, gap = 12): number {
 /** A big clickable card: title, text, optional icon (hud.gd _card). The icon
  * always sits in the lower right corner, next to the catch of a deal, so
  * every card in a row looks the same (Henrik, 2026-12-16). */
-function Pick(props: { title: string; text: string; catchText?: string; onClick: () => void; on?: boolean; icon?: string; minHeight?: number; textWidth?: number }) {
+function Pick(props: { title: string; text: string; catchText?: string; onClick: () => void; on?: boolean; icon?: string; cardId?: string; minHeight?: number; textWidth?: number }) {
   const tw = props.textWidth ?? 0;
   const ts = tw > 0 ? titleSize(props.title, tw) : 17;
   const ds = tw > 0 ? textSize(props.text, tw) : 12;
@@ -84,7 +85,7 @@ function Pick(props: { title: string; text: string; catchText?: string; onClick:
           ) : (
             <span />
           )}
-          {props.icon !== undefined && <CardIcon icon={props.icon} />}
+          {props.icon !== undefined && <CardIcon icon={props.icon} cardId={props.cardId} />}
         </span>
       )}
     </button>
@@ -192,6 +193,7 @@ function StartSheet({ game, o, phone }: { game: GameApi; o: Extract<Overlay, { k
             <button key={c.id} class={cls} onClick={() => game.startGame(Config.Mode.TOKENS, undefined, c.id)}>
               <span class="country-top">
                 <strong>{c.name}</strong>
+                <CountryArt country={c.id} />
                 {camp !== null && (
                   <span class="camp-stars" aria-label={L(`${stars} von 3 Sternen`, `${stars} of 3 stars`)}>
                     {starText(stars)}
@@ -351,6 +353,7 @@ function MenuSheet({ game, phone, fullscreen }: { game: GameApi; phone: boolean;
       )}
       <Pick title={L("Bestenliste", "Leaderboard")} text={L("Deine besten Spiele mit Punkten", "Your best games with points")} onClick={() => game.showOverlay({ kind: "highscores", back: "menu" })} minHeight={62} />
       <Pick title={L("Neues Spiel", "New game")} text={L("Land wählen und neu anfangen", "Pick a country and start over")} onClick={() => game.showOverlay({ kind: "start", canContinue: false, saveText: "" })} minHeight={62} />
+      <Pick title={L("Spielstil", "Visual style")} text={L("Aussehen von Karte und Oberfläche ändern", "Change the map and interface appearance")} onClick={() => game.showOverlay({ kind: "styles", back: "menu" })} minHeight={62} />
       <Pick title={L("Was ist neu", "What's new")} text={L(`Das letzte Update: ${NEWS[0].date}`, `Latest update: ${NEWS[0].date}`)} onClick={() => game.showOverlay({ kind: "news", back: "menu", entries: NEWS.slice(0, 1) })} minHeight={62} />
       <Pick title="Credits" text={L("Schriften, Klänge, Bibliotheken", "Fonts, sounds, libraries")} onClick={() => game.showOverlay({ kind: "credits", back: "menu" })} minHeight={62} />
       <Pick title={Stats.PRIVACY_TITLE} text={L("Was das Spiel speichert und schickt", "What the game stores and sends")} onClick={() => game.showOverlay({ kind: "privacy", back: "menu" })} minHeight={62} />
@@ -445,7 +448,7 @@ function UpgradeSheet({ game, finishedDay, phone }: { game: GameApi; finishedDay
         <div class="section-head">{heads[section]}</div>
         <div class={section === 0 ? "ov-row picks supply" : "ov-row picks"}>
           {items.map((it, i) => (
-            <Pick key={it.id} title={cardTitle(it.id, it.title)} text={cardText(it.id, it.text)} catchText={"catchText" in it ? it.catchText : undefined} icon={CARD_ICONS[it.id]} on={picked[section] === i} minHeight={96}
+            <Pick key={it.id} title={cardTitle(it.id, it.title)} text={cardText(it.id, it.text)} catchText={"catchText" in it ? it.catchText : undefined} icon={CARD_ICONS[it.id]} cardId={it.id} on={picked[section] === i} minHeight={96}
               textWidth={cardTextWidth(w, items.length)}
               onClick={() => setPicked(section === 0 ? [i, picked[1]] : [picked[0], i])} />
           ))}
@@ -459,7 +462,7 @@ function UpgradeSheet({ game, finishedDay, phone }: { game: GameApi; finishedDay
       <div class="section-head">{L(`FERTIG ERFORSCHT: ${r.title} · was machst du daraus?`, `RESEARCH DONE: ${r.title} · what do you make of it?`)}</div>
       <div class="ov-row picks">
         {r.uses.map((u, i) => (
-          <Pick key={i} title={cardTitle(u.id, u.title)} text={cardText(u.id, u.text)} on={uses[r.id] === i} minHeight={64} textWidth={cardTextWidth(w, 3)} onClick={() => setUses({ ...uses, [r.id]: i })} />
+          <Pick key={i} title={cardTitle(u.id, u.title)} text={cardText(u.id, u.text)} icon={game.settings.style === "original" ? undefined : CARD_ICONS[u.id]} cardId={u.id} on={uses[r.id] === i} minHeight={64} textWidth={cardTextWidth(w, 3)} onClick={() => setUses({ ...uses, [r.id]: i })} />
         ))}
         <Pick title={L("Später", "Later")} text={L("Aufheben und an einem anderen Abend entscheiden.", "Keep it and decide on another evening.")} on={uses[r.id] === LATER} minHeight={64} textWidth={cardTextWidth(w, 3)} onClick={() => setUses({ ...uses, [r.id]: LATER })} />
       </div>
@@ -470,7 +473,7 @@ function UpgradeSheet({ game, finishedDay, phone }: { game: GameApi; finishedDay
       <div class="section-head">{L("NEUE FORSCHUNG · wähle 1 Ziel, morgen Abend entscheidest du, was daraus wird", "NEW RESEARCH · pick 1 goal, tomorrow evening you decide what comes of it")}</div>
       <div class="ov-row picks goals">
         {goals.map((r) => (
-          <Pick key={r.id} title={cardTitle(r.id, r.title)} text={r.text} on={goal === r.id} minHeight={64} textWidth={cardTextWidth(w, 3)} onClick={() => setGoal(r.id)} />
+          <Pick key={r.id} title={cardTitle(r.id, r.title)} text={r.text} icon={game.settings.style === "original" ? undefined : CARD_ICONS[r.id]} cardId={r.id} on={goal === r.id} minHeight={64} textWidth={cardTextWidth(w, 3)} onClick={() => setGoal(r.id)} />
         ))}
       </div>
     </div>
@@ -1007,6 +1010,8 @@ export function Overlays({ game, phone = false, fullscreen = false }: { game: Ga
       return <CreditsSheet game={game} />;
     case "privacy":
       return <PrivacySheet game={game} />;
+    case "styles":
+      return <StylesSheet game={game} />;
     case "news":
       return <NewsSheet game={game} entries={o.entries} />;
     case "highscores":

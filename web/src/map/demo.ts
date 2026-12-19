@@ -162,7 +162,7 @@ export function runScenario(args: Args, view: MapView): Sim | null {
       selectTool(view, "line_big");
       view.dragFrom = from;
       view.dragPos = sim.nodes.get(to)!.pos;
-      view.dragPreview = sim.linePreview(from, to, LineSize.BIG);
+      view.dragPreview = { ...sim.linePreview(from, to, LineSize.BIG), size: LineSize.BIG };
     }
   }
   if ("numbers" in args) view.showAllNumbers = true;

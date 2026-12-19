@@ -42,7 +42,11 @@ function dashedRing(c: Ctx, p: Vec2, r: number, col: ColorLike, time: number, wi
 }
 
 /** Every announced or running incident. `tag` draws a small label (MapView._drawTag). */
-export function drawIncidents(c: Ctx, sim: Sim, paths: ReadonlyMap<number, Vec2[]>, time: number, tag: (x: number, y: number, s: string, ok: boolean, leftOf?: boolean) => void): void {
+export function drawIncidents(
+  c: Ctx, sim: Sim, paths: ReadonlyMap<number, Vec2[]>, time: number,
+  tag: (x: number, y: number, s: string, ok: boolean, leftOf?: boolean) => void,
+  symbol?: (kind: "storm" | "outage" | "spike", x: number, y: number, size: number, angle: number) => boolean,
+): void {
   if (sim.incidents.length === 0) return;
   const pulse = 0.5 + 0.5 * Math.sin(time * 3.0);
   for (const inc of sim.incidents) {
@@ -60,10 +64,14 @@ export function drawIncidents(c: Ctx, sim: Sim, paths: ReadonlyMap<number, Vec2[
         polyline(c, path, withAlpha(Config.C_DANGER, 0.35 + 0.25 * pulse), w + 8.0);
         // The break: a gap in plate colour and a red zigzag across it.
         circle(c, pos.x, pos.y, w + 5.0, Config.C_PLATE);
-        const z = w + 4.0;
-        line(c, pos.x - z, pos.y - z, pos.x - z * 0.2, pos.y + z * 0.1, Config.C_DANGER_DARK, 3.0);
-        line(c, pos.x - z * 0.2, pos.y + z * 0.1, pos.x + z * 0.2, pos.y - z * 0.1, Config.C_DANGER_DARK, 3.0);
-        line(c, pos.x + z * 0.2, pos.y - z * 0.1, pos.x + z, pos.y + z, Config.C_DANGER_DARK, 3.0);
+        const a = sim.nodes.get(l.a), b = sim.nodes.get(l.b);
+        const angle = a && b ? Math.atan2(b.pos.y - a.pos.y, b.pos.x - a.pos.x) : 0;
+        if (!symbol?.("storm", pos.x, pos.y, (w + 5.0) * 2, angle)) {
+          const z = w + 4.0;
+          line(c, pos.x - z, pos.y - z, pos.x - z * 0.2, pos.y + z * 0.1, Config.C_DANGER_DARK, 3.0);
+          line(c, pos.x - z * 0.2, pos.y + z * 0.1, pos.x + z * 0.2, pos.y - z * 0.1, Config.C_DANGER_DARK, 3.0);
+          line(c, pos.x + z * 0.2, pos.y - z * 0.1, pos.x + z, pos.y + z, Config.C_DANGER_DARK, 3.0);
+        }
       }
       // Beside the line, on the side away from the two place names (they sit
       // under their nodes): at the midpoint the tag covered a city's name.
@@ -93,10 +101,12 @@ export function drawIncidents(c: Ctx, sim: Sim, paths: ReadonlyMap<number, Vec2[
     } else if (inc.kind === "outage") {
       const r = nodeRadius(n) + 3.0;
       circle(c, n.pos.x, n.pos.y, r, withAlpha(C_GREY, 0.7));
+      symbol?.("outage", n.pos.x, n.pos.y, r * 1.6, 0);
       arc(c, n.pos.x, n.pos.y, r * 0.7, 0.0, TAU, Config.C_DANGER_DARK, 3.0);
       line(c, n.pos.x - r * 0.5, n.pos.y + r * 0.5, n.pos.x + r * 0.5, n.pos.y - r * 0.5, Config.C_DANGER_DARK, 3.0);
     } else {
       arc(c, n.pos.x, n.pos.y, ext + 6.0 + 4.0 * pulse, 0.0, TAU, withAlpha("#e8892b", 0.85), 4.0);
+      symbol?.("spike", n.pos.x, n.pos.y - ext, 14, 0);
     }
     tag(n.pos.x + ext + 4, n.pos.y - ext, label(inc, sim), inc.phase === "soon");
   }

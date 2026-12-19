@@ -15,6 +15,6 @@ export default defineConfig(({ command }) => ({
     // sounds.html: the sound lab (pick the sound variants), next to the game.
     // The key "index" keeps the game's file name assets/index-<hash>.js
     // (tools/publish_web.sh checks for it).
-    rollupOptions: { input: { index: "index.html", sounds: "sounds.html" } },
+    rollupOptions: { input: { index: "index.html", sounds: "sounds.html", styles: "style-guide.html" } },
   },
 }));

@@ -8,10 +8,11 @@ import type { Sim } from "../sim/sim";
 import type { GameDeps, Settings } from "./api";
 import * as Config from "../sim/config";
 import { countryById } from "../sim/countries";
+import { isPickableStyle } from "../scenery/styles";
 
 export const SAVE_KEY = "energiewende.save.v2";
 export const SETTINGS_KEY = "energiewende.settings.v2";
-export const DEFAULT_SETTINGS: Readonly<Settings> = { sound: true, details: false, country: "de" };
+export const DEFAULT_SETTINGS: Readonly<Settings> = { sound: true, details: false, country: "de", style: "original" };
 
 export type StorageLike = NonNullable<GameDeps["storage"]>;
 
@@ -69,6 +70,7 @@ export function loadSettings(storage: StorageLike | null): Settings {
     if (typeof d.sound === typeof out.sound) out.sound = d.sound as boolean;
     if (typeof d.details === typeof out.details) out.details = d.details as boolean;
     if (typeof d.country === "string" && countryById(d.country) !== null) out.country = d.country;
+    if (typeof d.style === "string" && isPickableStyle(d.style)) out.style = d.style;
   }
   return out;
 }

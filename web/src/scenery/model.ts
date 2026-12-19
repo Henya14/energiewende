@@ -44,6 +44,43 @@ export function menuDaylight(time: number, phaseOffset: number): number {
   return smoothstep(-0.3, 0.3, Math.cos(TAU * p));
 }
 
+/** Hour on the scenery clock; the menu loop has noon at phase zero. */
+export function sceneryHour(time: number, phaseOffset: number, sim: Sim | null): number {
+  return sim ? fposmod(sim.hourOfDay(), 24) : fposmod(12 + (time / BG_CYCLE_SECONDS + phaseOffset) * 24, 24);
+}
+
+export type MinimalSkyPalette = "day" | "warm" | "night";
+
+/** A new palette advances from the bottom to the top of the sky. */
+export function minimalSkyState(hour: number): { upper: MinimalSkyPalette; lower: MinimalSkyPalette; boundary: number } {
+  const h = fposmod(hour, 24);
+  const transition = (upper: MinimalSkyPalette, lower: MinimalSkyPalette, start: number, end: number) => ({
+    upper, lower, boundary: Math.round((H + 48 - ((h - start) / (end - start)) * (H + 96)) / 4) * 4,
+  });
+  if (h >= 3 && h < 5.5) return transition("night", "warm", 3, 5.5);
+  if (h >= 5.5 && h < 8) return transition("warm", "day", 5.5, 8);
+  if (h >= 8 && h < 15.5) return { upper: "day", lower: "day", boundary: 0 };
+  if (h >= 15.5 && h < 18.5) return transition("day", "warm", 15.5, 18.5);
+  if (h >= 18.5 && h < 21) return transition("warm", "night", 18.5, 21);
+  return { upper: "night", lower: "night", boundary: 0 };
+}
+
+export function minimalIsSun(hour: number): boolean {
+  const h = fposmod(hour, 24);
+  return h >= 5.5 && h < 18.5;
+}
+
+/** Both bodies rise from and set below the viewport, on alternating arcs. */
+export function minimalCelestialPosition(hour: number, isSun: boolean): { x: number; y: number } {
+  const progress = isSun
+    ? Math.max(0, Math.min(1, (fposmod(hour, 24) - 5.5) / 13))
+    : Math.max(0, Math.min(1, fposmod(hour - 18.5, 24) / 11));
+  return {
+    x: Math.round((1120 + progress * 100) / 2) * 2,
+    y: Math.round((H + 56 - (H + 56 - 110) * Math.sin(Math.PI * progress)) / 2) * 2,
+  };
+}
+
 export interface Star {
   x: number;
   y: number;

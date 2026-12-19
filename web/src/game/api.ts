@@ -78,6 +78,7 @@ export type Overlay =
   | { kind: "highscores"; back: "start" | "menu" }
   | { kind: "credits"; back: "start" | "menu" | "game" }
   | { kind: "privacy"; back: "start" | "menu" }
+  | { kind: "styles"; back: "menu" }
   /** "Was ist neu" after an update (news.ts). */
   | { kind: "news"; back: "start" | "menu"; entries: readonly NewsEntry[] }
   | { kind: "feedback"; back: "start" | "menu" | "game" | "end" }
@@ -106,6 +107,8 @@ export interface Settings {
   details: boolean;
   /** Country picked last on the start screen (countries/index.ts). */
   country: string;
+  /** Visual style ID (scenery/styles.ts STYLES). */
+  style: string;
 }
 
 /** Result of writing the save (localStorage can be full or blocked). */
@@ -168,7 +171,7 @@ export interface GameApi {
   showFinale?(): void;
   closeFinale?(): void;
 
-  // Controls
+  /// Controls
   selectTool(t: Tool): void;
   selectSpeed(i: number): void;
   togglePause(): void;
@@ -199,6 +202,7 @@ export interface GameApi {
   showShortage(): void;
   setSound(on: boolean): void;
   setDetails(on: boolean): void;
+  setStyle(styleId: string): void;
   saveNow(): SaveResult;
 
   /** Feedback (feedback.gd): sends once per message id; a retry after a failure reuses it. */

@@ -171,13 +171,19 @@ export function BadgeIcon({ icon, tier, size = 40 }: { icon: string; tier: numbe
   const fill = tier === 3 ? "#e8b923" : tier === 2 ? "#b9c0c8" : tier === 1 ? "#c58a4a" : "#e2d8c4";
   const edge = tier === 3 ? "#a37b0c" : tier === 2 ? "#7d858e" : tier === 1 ? "#8a5a2b" : "#c9bda5";
   return (
-    <svg width={size} height={size} viewBox="0 0 32 32" aria-hidden="true" style={{ overflow: "visible", opacity: tier === 0 ? 0.55 : 1 }}>
-      <circle cx={C} cy={C} r={15.5} fill={fill} stroke={edge} stroke-width={1.5} />
-      <circle cx={C} cy={C} r={12} fill="#fff8e6" fill-opacity={0.85} />
-      <g transform={`translate(${C} ${C}) scale(0.62) translate(${-C} ${-C})`}>
-        <Shape kind={icon} />
-      </g>
-    </svg>
+    <span class="style-badge" style={{ width: `${size}px`, height: `${size}px` }} aria-hidden="true">
+      {tier > 0 && <span class="badge-art">
+        <ArtSprite cell={["awards", 8 + Math.min(tier, 3)]} />
+        <svg class="badge-art-icon" viewBox="0 0 32 32"><Shape kind={icon} /></svg>
+      </span>}
+      <svg class="badge-original" width={size} height={size} viewBox="0 0 32 32" style={{ overflow: "visible", opacity: tier === 0 ? 0.55 : 1 }}>
+        <circle cx={C} cy={C} r={15.5} fill={fill} stroke={edge} stroke-width={1.5} />
+        <circle cx={C} cy={C} r={12} fill="#fff8e6" fill-opacity={0.85} />
+        <g transform={`translate(${C} ${C}) scale(0.62) translate(${-C} ${-C})`}>
+          <Shape kind={icon} />
+        </g>
+      </svg>
+    </span>
   );
 }
 
@@ -187,29 +193,71 @@ const TOOL_SHAPES: Readonly<Record<Tool, string>> = {
   battery: "battery", hub: "hub", buerger_pv: "roof", coal: "coal", gas: "gas", electrolyser: "h2", demolish: "demolish",
 };
 
+type ArtCell = readonly ["map" | "states" | "symbols" | "cards" | "awards" | "countries", number];
+const TOOL_ART: Readonly<Record<Tool | "undo", ArtCell>> = {
+  select: ["symbols", 0], demolish: ["symbols", 1], undo: ["symbols", 2],
+  line_small: ["states", 2], line_medium: ["states", 3], line_big: ["states", 4],
+  wind: ["map", 9], solar: ["map", 11], battery: ["map", 5], hub: ["map", 6],
+  buerger_pv: ["states", 0], coal: ["map", 2], gas: ["map", 3], electrolyser: ["map", 7],
+};
+const CARD_ART: Readonly<Record<string, ArtCell>> = {
+  wind_research: ["cards", 0], solar_research: ["cards", 1], cables: ["cards", 2], superconductor: ["cards", 3],
+  gas: ["cards", 4], r_gas: ["cards", 4], r_battery: ["cards", 5],
+  deal_coal: ["cards", 6], deal_modules: ["cards", 7], deal_offshore: ["cards", 8],
+  deal_lease: ["cards", 9], deal_gas: ["cards", 10], deal_permit: ["cards", 11],
+};
+const ICON_ART: Readonly<Record<string, ArtCell>> = {
+  wind: ["map", 9], "wind+": ["symbols", 9], solar: ["map", 11], "solar+": ["cards", 1],
+  battery: ["map", 5], line: ["states", 2], mid_line: ["states", 3], big_line: ["states", 4],
+  cable: ["cards", 2], hub: ["map", 6], roof: ["states", 0], coal: ["map", 2],
+  gas: ["map", 3], h2: ["map", 7], coin: ["states", 7], eco: ["symbols", 7], clock: ["symbols", 8],
+};
+
+function ArtSprite({ cell }: { cell: ArtCell }) {
+  const [sheet, index] = cell;
+  return <span class="art-sprite" aria-hidden="true" style={{
+    backgroundImage: `var(--art-${sheet})`,
+    backgroundPosition: `${(index % 4) * 100 / 3}% ${Math.floor(index / 4) * 50}%`,
+  }} />;
+}
+
+const COUNTRY_CELLS: Readonly<Record<string, number>> = { de: 0, at: 1, dk: 2, fr: 3, it: 4, gb: 5, pl: 6 };
+
+export function CountryArt({ country }: { country: string }) {
+  const index = COUNTRY_CELLS[country];
+  return index === undefined ? null : <span class="country-art" aria-hidden="true"><ArtSprite cell={["countries", index]} /></span>;
+}
+
 /** A tool's picture (or "undo") for the phone tool bar, `size` CSS px. */
 export function ToolIcon({ tool, size = 26 }: { tool: Tool | "undo"; size?: number }) {
   return (
-    <svg width={size} height={size} viewBox="0 0 32 32" aria-hidden="true" style={{ overflow: "visible" }}>
-      <Shape kind={tool === "undo" ? "undo" : TOOL_SHAPES[tool]} />
-    </svg>
+    <span class="style-icon" style={{ width: size, height: size }} aria-hidden="true">
+      <ArtSprite cell={TOOL_ART[tool]} />
+      <svg width={size} height={size} viewBox="0 0 32 32" style={{ overflow: "visible" }}>
+        <Shape kind={tool === "undo" ? "undo" : TOOL_SHAPES[tool]} />
+      </svg>
+    </span>
   );
 }
 
-export function CardIcon({ icon }: { icon: string }) {
+export function CardIcon({ icon, cardId }: { icon: string; cardId?: string }) {
   const plus = icon.endsWith("+");
   const kind = plus ? icon.slice(0, -1) : icon;
+  const art = (cardId ? CARD_ART[cardId] : undefined) ?? ICON_ART[icon];
   return (
-    <svg width={32} height={32} viewBox="0 0 32 32" aria-hidden="true" style={{ overflow: "visible" }}>
-      <circle cx={C} cy={C} r={15} fill={Config.C_CARD_EDGE} fill-opacity={0.35} />
-      <Shape kind={kind} />
-      {plus && (
-        <g>
-          <circle cx={C + 11} cy={C + 11} r={6} fill={Config.C_GREEN} />
-          <Line a={at(8, 11)} b={at(14, 11)} color="#fff" w={2} round={false} />
-          <Line a={at(11, 8)} b={at(11, 14)} color="#fff" w={2} round={false} />
-        </g>
-      )}
-    </svg>
+    <span class="style-icon card-art" aria-hidden="true">
+      {art && <ArtSprite cell={art} />}
+      <svg width={32} height={32} viewBox="0 0 32 32" style={{ overflow: "visible" }}>
+        <circle cx={C} cy={C} r={15} fill={Config.C_CARD_EDGE} fill-opacity={0.35} />
+        <Shape kind={kind} />
+        {plus && (
+          <g>
+            <circle cx={C + 11} cy={C + 11} r={6} fill={Config.C_GREEN} />
+            <Line a={at(8, 11)} b={at(14, 11)} color="#fff" w={2} round={false} />
+            <Line a={at(11, 8)} b={at(11, 14)} color="#fff" w={2} round={false} />
+          </g>
+        )}
+      </svg>
+    </span>
   );
 }

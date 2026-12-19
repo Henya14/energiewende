@@ -43,7 +43,7 @@ export const CARD_ICONS: Readonly<Record<string, string>> = {
   r_gas: "gas", r_battery: "battery",
   s_wind: "wind", wind: "wind", wind_research: "wind+",
   s_solar: "solar", solar: "solar", solar_research: "solar+",
-  s_lines: "line", big_line: "big_line", mid_lines: "mid_line", cables: "cable",
+  s_lines: "line", big_line: "big_line", mid_lines: "mid_line", cables: "cable", superconductor: "big_line",
   s_battery: "battery", battery: "battery", hubs: "hub",
   buerger_pv: "roof", grant: "coin", gas: "gas",
   deal_coal: "coal", deal_modules: "solar", deal_offshore: "wind", deal_lease: "battery", deal_gas: "gas", deal_permit: "big_line", s_h2: "h2",

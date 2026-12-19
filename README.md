@@ -82,6 +82,37 @@ godot --path . -- --shot=$PWD/shots/x.png --scenario=play --mode=0 --hours=6
 
 Szenarien: `start`, `menu`, `credits`, `play`, `upgrade`, `build` (`--tool=wind --lon= --lat=`), optional `--drag=<Ort>`, `--menu` (Spielmenü offen).
 
+## Spielgrafiken erzeugen
+
+Das lokale Gemini-Werkzeug erzeugt Grafiken aus einem Prompt und optionalen
+Concept-Art-Referenzen. Einrichtung und Aufruf: [Spielgrafiken mit Gemini](tools/ASSET_GENERATION.md).
+
+Im Web-Spiel lässt sich über Menü → Spielstil zwischen dem Original und drei
+Grafikstilen wechseln. Diese umfassen Landschaft, Karte, Leitungen, Rotoren,
+Warnungen sowie Farben und Illustrationen der Oberfläche. Die Einstellung
+bleibt lokal gespeichert. Speicher- und Wasserstofffüllstand werden weiterhin
+live angezeigt; Spielregeln und Spielstand bleiben unverändert.
+
+Die separate [Stilübersicht](web/style-guide.html) zeigt eine Beispielkarte
+mit allen Objekttypen, Tageszeiten und Zwischenfällen, eine Vorschau der
+Spieloberfläche sowie die kuratierten Bildtafeln und Abendkarten. Die Vorschau
+verändert weder Spielstand noch Stileinstellung; noch nicht integrierte
+Entwürfe sind gekennzeichnet. Die feststehenden Stil- und Ansichtsschalter
+erlauben Vergleiche, ohne zur Auswahl zurückzuscrollen; die ausgewählte
+Ansicht und Bildtafel bleiben beim Stilwechsel erhalten. Der Cosy-Stil
+verwendet eine generierte Geländetextur, die auf die Landflächen jedes
+Landes zugeschnitten wird. Alle drei neuen Kartenstile haben eigene
+Gebirgsdarstellungen; der Minimal-Stil ergänzt pixelige Landkonturen und
+Geländedetails sowie Windräder vor einem gerasterten Himmel und gestaffelten
+Hügeln. Im Tageslauf wandern Sonne und Mond über den Himmel; beim Sonnenauf-
+und -untergang verschieben sich die Farbbänder. Die Vergleichsansicht bietet
+dafür auch Morgen- und Abendzeiten. Die Energiefluss-Marken verwenden die
+kuratierten Stilgrafiken und behalten ihre Farben für die Energiequellen.
+Der Schweizer Netzplan unterscheidet Land, Meer und Kartenhintergrund durch
+eigene Farben; die Bedienflächen passen sich ebenfalls dem gewählten Stil an.
+Die HUD-Themen gelten auf Desktop und Mobilgeräten, einschließlich
+Statuskarten, Wetteranzeige, Energiebalken und Werkzeugleiste.
+
 ## Web-Export
 
 Braucht die Godot-Export-Templates 4.8 (Editor → Export → Templates verwalten). Danach:

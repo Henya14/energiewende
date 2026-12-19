@@ -3,6 +3,10 @@
 *.tmp
 /shots/
 .DS_Store
+.env
+.env.*
+!.env.example
 
 # wrangler cache (feedback worker)
 .wrangler/
+.env

@@ -11,6 +11,7 @@
 import { decodeSnap, hashOpener } from "./game/share";
 import "./fonts.css";
 import "./ui/style.css";
+import "./ui/style_themes.css";
 import { h, render } from "preact";
 import { GameAudio } from "./audio/audio";
 import { Game } from "./game/game";
@@ -94,6 +95,15 @@ async function main(): Promise<void> {
   const camera = new Camera(800, 600, window.devicePixelRatio || 1);
   view.camera = camera;
   const game = demo ? startDemo(args, view) : new Game(view);
+  if (demo && "styleguide" in args && window.parent !== window) {
+    window.addEventListener("message", (event: MessageEvent<unknown>) => {
+      if (event.origin !== location.origin || event.source !== window.parent) return;
+      const message = event.data;
+      if (typeof message !== "object" || message === null || !("type" in message) || !("style" in message)) return;
+      if (message.type === "style-guide:set-style" && typeof message.style === "string") game.setStyle(message.style);
+    });
+  }
+  let appliedStyle = "";
   if (!demo) {
     // A shared grid (#netz=... link, share.ts): opened read-only. The code
     // stays in the address bar while it is looked at (a reload shows it
@@ -230,6 +240,11 @@ async function main(): Promise<void> {
 
     const before = game.sim !== null ? game.sim.nodes.size : 0;
     game.tick(dt);
+    if (game.settings.style !== appliedStyle) {
+      appliedStyle = game.settings.style;
+      scenery.setStyle(appliedStyle);
+      view.setStyle(appliedStyle);
+    }
     if (demo && game.sim !== null && game.speed > 0) demoFrame(game, game.sim, before, endless);
     audio.frame(dt, game.sim);
     const s0 = performance.now();

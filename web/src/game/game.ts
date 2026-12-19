@@ -41,6 +41,7 @@ import { COUNTRY_EN, L, placeName } from "../i18n";
 import { kindName, shownNodeName } from "./stats";
 import { Telemetry, deviceOf } from "./telemetry";
 import { lang } from "../i18n";
+import { isPickableStyle } from "../scenery/styles";
 
 /** Real seconds between autosaves while a game is open (menu.gd). Play-test 2:
  * after a hang the reload lost too much. An unchanged game is not written again. */
@@ -89,7 +90,7 @@ export const C_FREE = "#e2d3b0";
 
 /** Overlays that belong to the menu (menu.gd is_open): they pause the game and
  * take only Esc from the keyboard. */
-const MENU_KINDS: ReadonlySet<Overlay["kind"]> = new Set(["start", "menu", "achievements", "credits", "privacy", "feedback", "highscores", "news"]);
+const MENU_KINDS: ReadonlySet<Overlay["kind"]> = new Set(["start", "menu", "styles", "achievements", "credits", "privacy", "feedback", "highscores", "news"]);
 
 type Back = "start" | "menu" | "game" | "end";
 
@@ -1148,6 +1149,16 @@ export class Game implements GameApi {
     this._changed();
   }
 
+  setStyle(styleId: string): void {
+    if (!isPickableStyle(styleId)) {
+      this.toast(L("Unbekannter Spielstil", "Unknown visual style"), true);
+      return;
+    }
+    this.settings = { ...this.settings, style: styleId };
+    if (!saveSettings(this.deps.storage, this.settings)) this.toast(SAVE_FAILED_MESSAGE, true);
+    this._changed();
+  }
+
   // --- Saving -----------------------------------------------------------------------
 
   /** Writes the save unless it would be the same as the last one (paused game). */
@@ -1389,7 +1400,10 @@ export class Game implements GameApi {
       const last = this._dragTrail[this._dragTrail.length - 1];
       if (last === undefined || last.distanceTo(pos) > 4.0) this._dragTrail.push(pos);
       this._lastDragPos = pos;
-      if (n !== -1 && n !== this.dragFrom) view.dragPreview = sim.linePreview(this.dragFrom, n, this._lineSize(), this._dragBend(n));
+      if (n !== -1 && n !== this.dragFrom) {
+        const size = this._lineSize();
+        view.dragPreview = { ...sim.linePreview(this.dragFrom, n, size, this._dragBend(n)), size };
+      }
       else view.dragPreview = { reason: L("Ziel wählen", "Pick a target"), ok: false };
     }
     if (this.moving !== -1) {

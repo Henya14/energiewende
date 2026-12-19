@@ -32,10 +32,12 @@ export function startDemo(args: Args, view: MapView): Game {
   const sim = runScenario(args, view);
   if (sim === null) {
     const game = new Game(view, { storage: memoryStorage(), channel: null });
+    if (args.style) game.setStyle(args.style);
     if (args.scenario === "credits") game.showOverlay({ kind: "credits", back: "start" });
     return game;
   }
   const game = new Game(view, { storage: memoryStorage({ [SAVE_KEY]: toJson(sim) }), channel: null });
+  if (args.style) game.setStyle(args.style);
   game.continueGame();
   const s = game.sim;
   if (s === null) return game;

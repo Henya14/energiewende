@@ -42,6 +42,7 @@ import {
   polygon,
   polyline,
   rgba,
+  roundRectPath,
   styleBox,
   text,
   textOutline,
@@ -75,6 +76,14 @@ import { EASE_SECONDS, gameDaylight, rotorSpeed } from "./weather";
 import * as Rules from "../sim/rules";
 import * as Blackout from "../sim/blackout";
 import { L } from "../i18n";
+import { batteryChargeFraction, loadStyleSprites, MapSprite, nodeSpriteKey, type SpriteSet } from "./style_sprites";
+import { drawStyledLine } from "./styled_line";
+import { drawStyledBattery } from "./styled_battery";
+import { drawTerrain } from "./terrain";
+import { windSpriteLayout } from "./styled_wind";
+import { drawStyledMountains } from "./styled_mountains";
+import { drawPixelTerrain, pixelLand } from "./pixel_terrain";
+import { createStyledBeadSprites, hasCuratedBeadArtwork, loadFlowBeadArtwork } from "./styled_beads";
 
 /** The drag preview's "no target yet" reason. sim.ts and game.ts set it as
  * L("Ziel wählen", "Pick a target"), so it is compared in the page's language
@@ -117,7 +126,7 @@ export function loadColor(ratio: number): RGBA {
 }
 
 /** What main.gd puts into drag_preview: a sim line preview, or {} (nothing). */
-export type DragPreview = Partial<LinePreview>;
+export type DragPreview = Partial<LinePreview> & { size?: number };
 export type PlacePreviewLike = Partial<PlacePreview>;
 
 // --- Still map data (world_view.gd _ready) -------------------------------------------
@@ -207,6 +216,25 @@ const BOARD_BOX: StyleBox = {
   shadowOffset: [0, 10],
 };
 
+interface MapPalette {
+  board: string;
+  land: string;
+  sea: string;
+  mountain: string;
+  river: string;
+  border: string;
+  ink: string;
+  softInk: string;
+  plate: string;
+  plateEdge: string;
+}
+
+const MAP_PALETTES: Readonly<Record<string, MapPalette>> = {
+  cosy: { board: "#e7d2ae", land: "#f5e3c4", sea: "#c5e0dc", mountain: "#d8bc99", river: "#8fbfc1", border: "#a77a57", ink: "#50352e", softInk: "#806351", plate: "#fff0cf", plateEdge: "#a96847" },
+  minimal: { board: "#dce5d2", land: "#f1f0dd", sea: "#cbdedb", mountain: "#c7cdbc", river: "#9cbfbd", border: "#9aafa0", ink: "#263d4c", softInk: "#5e7779", plate: "#f6f1dc", plateEdge: "#91a69b" },
+  swiss: { board: "#e8efee", land: "#fffaf0", sea: "#b9dbe3", mountain: "#e4e9e5", river: "#6d9fac", border: "#67828c", ink: "#172d48", softInk: "#4b6170", plate: "#f9f8f2", plateEdge: "#a6b6b7" },
+};
+
 type Ctx = CanvasRenderingContext2D | OffscreenCanvasRenderingContext2D;
 type AnyCanvas = HTMLCanvasElement | OffscreenCanvas;
 
@@ -292,14 +320,60 @@ export class MapView implements LayoutState {
   private _shapeCache = new Map<string, Vec2[]>();
   private _beadSprites = new Map<string, AnyCanvas>();
   private _beadScale = 0;
+  private readonly _beadArtwork = new Map<string, HTMLCanvasElement>();
+  private readonly _beadLoading = new Set<string>();
   private _segLenCache = new WeakMap<Vec2[], { lens: Float64Array; total: number }>();
+  private _style = "original";
+  private _sprites: SpriteSet | null = null;
+  private readonly _styleSprites = new Map<string, SpriteSet>();
+  private _cosyTerrain: HTMLImageElement | null = null;
 
   constructor(measure?: Measure) {
-    this.labels = new LabelLayout(measure ?? (typeof document !== "undefined" ? canvasMeasure() : fakeMeasure));
+    const measureText = measure ?? (typeof document !== "undefined" ? canvasMeasure() : fakeMeasure);
+    this.labels = new LabelLayout((text, font) => measureText(text, this._mapFont(font)));
     for (let i = 0; i < STREAKS; i++) {
       this._spawnStreak(i);
       this._streakAge[i] = this._randf() * this._streakLife[i];
     }
+
+  }
+
+  private _mapFont(font: FontSpec): FontSpec {
+    return this._style === "minimal" || this._style === "swiss" ? { ...font, family: "Nunito" } : font;
+  }
+
+  setStyle(style: string): void {
+    if (this._style === style) return;
+    this._style = style;
+    this._beadScale = 0;
+    this._sprites = this._styleSprites.get(style) ?? null;
+    this._gridDirty = true;
+    this._boardDirty = true;
+    this.labels.layoutSig = "";
+    if (hasCuratedBeadArtwork(style) && !this._beadArtwork.has(style) && !this._beadLoading.has(style)) {
+      this._beadLoading.add(style);
+      void loadFlowBeadArtwork(style).then((artwork) => {
+        if (artwork === null) throw new Error(`Missing energy-bead artwork for style ${style}`);
+        this._beadArtwork.set(style, artwork);
+        if (this._style === style) this._beadScale = 0;
+      }).catch((error: unknown) => console.error("Could not load energy-bead artwork", error))
+        .finally(() => this._beadLoading.delete(style));
+    }
+    if (style === "cosy" && this._cosyTerrain === null && typeof Image !== "undefined") {
+      const terrain = new Image();
+      this._cosyTerrain = terrain;
+      terrain.onload = () => { if (this._style === "cosy") this._boardDirty = true; };
+      terrain.onerror = () => console.error("Could not load Cosy map terrain");
+      terrain.src = `${import.meta.env.BASE_URL}styles/cosy/terrain.jpg`;
+    }
+    if (style === "original" || this._sprites !== null || typeof Image === "undefined") return;
+    void loadStyleSprites(style).then((sprites) => {
+      this._styleSprites.set(style, sprites);
+      if (this._style === style) {
+        this._sprites = sprites;
+        this._gridDirty = true;
+      }
+    }).catch((error: unknown) => console.error("Could not load map style", error));
   }
 
   /** line id -> path with the parallel offset applied (also used for hit tests) */
@@ -498,7 +572,7 @@ export class MapView implements LayoutState {
           }
           this._drawLayout(c, lab.layout);
         }
-        polyline(c, boardData().boardPoly, rgba(1, 1, 1, 0.18), 1.0, true);
+        if (this._style === "original") polyline(c, boardData().boardPoly, rgba(1, 1, 1, 0.18), 1.0, true);
         return true;
       });
     }
@@ -513,7 +587,7 @@ export class MapView implements LayoutState {
     // Quieter background while a place lacks power: a land-coloured veil over
     // zones and seas, under the night tint (so night stays night); streaks and
     // beads fade too. Pieces, lines and labels stay sharp.
-    if (this.shortFade > 0.001) polygon(ctx, bp, withAlpha(Config.C_LAND, 0.55 * this.shortFade));
+    if (this.shortFade > 0.001) polygon(ctx, bp, withAlpha(MAP_PALETTES[this._style]?.land ?? Config.C_LAND, 0.55 * this.shortFade));
     // night, dusk: the board polygon in the tint colour, like the layer modulate.
     if (this._nightAlpha > 0.001) polygon(ctx, bp, withAlpha(C_NIGHT, this._nightAlpha));
     if (this._duskAlpha > 0.0) polygon(ctx, bp, rgba(0.95, 0.55, 0.25, this._duskAlpha));
@@ -587,15 +661,47 @@ export class MapView implements LayoutState {
 
   private _drawBoard(c: Ctx): boolean {
     const d = boardData();
-    styleBox(c, BOARD.x, BOARD.y, BOARD.w, BOARD.h, BOARD_BOX);
-    for (const sea of d.seas) polygon(c, sea, Config.C_SEA);
+    const lands = this._style === "minimal" ? pixelLand(d.lands) : d.lands;
+    const palette = MAP_PALETTES[this._style];
+    const boardStyle: StyleBox = this._style === "swiss"
+      ? { ...BOARD_BOX, bg: palette.board, radius: 5, borderColor: "#a6b6b7", borderWidth: 1, shadowSize: 5, shadowOffset: [0, 2] }
+      : this._style === "minimal"
+        ? { ...BOARD_BOX, bg: palette.board, radius: 4, borderColor: "#344859", borderWidth: 2, shadowSize: 4, shadowOffset: [0, 2] }
+      : palette ? { ...BOARD_BOX, bg: palette.board } : BOARD_BOX;
+    styleBox(c, BOARD.x, BOARD.y, BOARD.w, BOARD.h, boardStyle);
+    if (this._style === "cosy") {
+      styleBox(c, BOARD.x + 7, BOARD.y + 7, BOARD.w - 14, BOARD.h - 14,
+        { bg: "#f5e3c4", borderColor: "#b18a62", borderWidth: 2, radius: 2 });
+    }
+    if (this._style !== "original") {
+      const inset = this._style === "cosy" ? 9 : boardStyle.borderWidth ?? 0;
+      const radius = this._style === "cosy" ? 0 : Math.max(0, boardStyle.radius - inset);
+      c.save();
+      c.beginPath();
+      roundRectPath(c, BOARD.x + inset, BOARD.y + inset, BOARD.w - inset * 2, BOARD.h - inset * 2, radius);
+      c.clip();
+    }
+    for (const sea of d.seas) polygon(c, sea, palette?.sea ?? Config.C_SEA);
     for (let i = 0; i < d.zones.length; i++) {
       const z = d.zones[i];
       const strong = this.showZoneKind === z.kind;
       const col = z.kind === K.WIND ? Config.C_WIND : Config.C_SOLAR;
       for (const ring of d.zonePolys[i]) for (const poly of ring) polygon(c, poly, withAlpha(col, strong ? 0.16 : 0.07));
     }
-    for (const land of d.lands) polygon(c, land, Config.C_LAND);
+    for (const land of lands) polygon(c, land, palette?.land ?? Config.C_LAND);
+    if (this._style === "cosy" && this._cosyTerrain?.complete && this._cosyTerrain.naturalWidth > 0) {
+      drawTerrain(c, this._cosyTerrain, d.lands, BOARD);
+    }
+    if (this._style === "minimal") drawPixelTerrain(c, lands, BOARD);
+    if (this._style === "swiss") {
+      c.save();
+      c.beginPath();
+      c.rect(BOARD.x + 2, BOARD.y + 2, BOARD.w - 4, BOARD.h - 4);
+      c.clip();
+      for (let x = BOARD.x; x <= BOARD.x + BOARD.w; x += 16) line(c, x, BOARD.y, x, BOARD.y + BOARD.h, withAlpha("#8ea6a9", 0.22), 0.6);
+      for (let y = BOARD.y; y <= BOARD.y + BOARD.h; y += 16) line(c, BOARD.x, y, BOARD.x + BOARD.w, y, withAlpha("#8ea6a9", 0.22), 0.6);
+      c.restore();
+    }
     // Re-tint zones on land (the land polygon covers them).
     for (let i = 0; i < d.zones.length; i++) {
       const z = d.zones[i];
@@ -604,18 +710,25 @@ export class MapView implements LayoutState {
       const col = z.kind === K.WIND ? Config.C_WIND : Config.C_SOLAR;
       for (const ring of d.zonePolys[i]) for (const poly of ring) polygon(c, poly, withAlpha(col, strong ? 0.15 : 0.06));
     }
-    for (const r of d.rivers) polyline(c, r, "#a9c7d6", 2.0);
-    for (const m of d.mountains) {
-      for (const poly of m.polys) polygon(c, poly, Config.C_MOUNTAIN);
-      for (const dx of [-10.0, 0.0, 10.0]) {
-        const bx = m.center.x + dx;
-        const by = m.center.y + 3;
-        if (hasPoint(BOARD, bx, by)) {
-          polyline(c, [new Vec2(bx - 4, by), new Vec2(bx, by - 6), new Vec2(bx + 4, by)], "#b4a993", 1.5);
+    const styledMountains = this._style === "cosy" || this._style === "minimal" || this._style === "swiss";
+    if (styledMountains) {
+      for (const m of d.mountains) drawStyledMountains(c, m.polys, lands, this._style);
+    }
+    for (const r of d.rivers) polyline(c, r, palette?.river ?? "#a9c7d6", 2.0);
+    if (!styledMountains) {
+      for (const m of d.mountains) {
+        for (const poly of m.polys) polygon(c, poly, palette?.mountain ?? Config.C_MOUNTAIN);
+        for (const dx of [-10.0, 0.0, 10.0]) {
+          const bx = m.center.x + dx;
+          const by = m.center.y + 3;
+          if (hasPoint(BOARD, bx, by)) {
+            polyline(c, [new Vec2(bx - 4, by), new Vec2(bx, by - 6), new Vec2(bx + 4, by)], palette?.softInk ?? "#b4a993", 1.5);
+          }
         }
       }
     }
-    for (const land of d.lands) polyline(c, land, Config.C_BORDER, 2.0, true);
+    for (const land of lands) polyline(c, land, palette?.border ?? Config.C_BORDER, 2.0, true);
+    if (this._style !== "original") c.restore();
     return true;
   }
 
@@ -663,8 +776,10 @@ export class MapView implements LayoutState {
       const path = dp.get(l.id)!;
       if (l.auto) {
         // Free link inside a park cluster: a short plain cable.
-        polyline(c, path, Config.C_INK, 5.0);
-        polyline(c, path, Config.C_PLATE, 1.6);
+        if (!drawStyledLine(c, path, this._style, 5.0, LineSize.SMALL)) {
+          polyline(c, path, Config.C_INK, 5.0);
+          polyline(c, path, Config.C_PLATE, 1.6);
+        }
         continue;
       }
       const big = l.size === LineSize.BIG;
@@ -676,7 +791,13 @@ export class MapView implements LayoutState {
       }
       // Colour by load as a rim around the cable; the red rims of full lines
       // are on the "pulse" layer (_drawFullRims).
-      if (!full && Math.abs(l.flow) > 0.05) polyline(c, path, withAlpha(loadColor(l.loadRatio()), 0.55), w + 5.0);
+      if (!full && Math.abs(l.flow) > 0.05) {
+        const styled = this._style !== "original";
+        polyline(c, path, withAlpha(loadColor(l.loadRatio()), styled ? 0.38 : 0.55), w + (styled ? 3.0 : 5.0));
+      }
+      if (!full && drawStyledLine(c, path, this._style, w, l.size)) {
+        continue;
+      }
       if (big) {
         polyline(c, path, full ? Config.C_DANGER_DARK : Config.C_CABLE[0], w);
         polyline(c, path, full ? "#f08a7a" : Config.C_CABLE[1], 2.0, false, -1, -1.6);
@@ -769,7 +890,7 @@ export class MapView implements LayoutState {
     // _drawFullRims) the beads get smaller and see-through and lose their comet
     // tails, so the red rim and the red cable stay readable under them.
     const full = !l.auto && l.loadRatio() >= FULL_LOAD;
-    const r = (l.size === LineSize.BIG ? 4.0 : 3.4) * (full ? 0.75 : 1.0);
+    const r = (l.size === LineSize.BIG ? 4.0 : 3.4) * (full ? 0.75 : 1.0) * (this._style === "swiss" ? 0.6 : this._style !== "original" ? 0.82 : 1);
     const alphaBefore = c.globalAlpha;
     if (full) c.globalAlpha = alphaBefore * 0.5;
     const half = (BEAD_R + BEAD_PAD) * (r / BEAD_R);
@@ -797,7 +918,7 @@ export class MapView implements LayoutState {
           const back = b.d - k * r * 0.85;
           if (back < 0) break;
           const [tx, ty] = at(back);
-          circle(c, tx, ty, r * (0.95 - k * 0.15), withAlpha(trail[b.color], 0.62 - k * 0.11));
+          circle(c, tx, ty, r * (0.95 - k * 0.15), withAlpha(trail[b.color], (0.62 - k * 0.11) * (this._style === "swiss" ? 0.35 : this._style !== "original" ? 0.7 : 1)));
         }
       }
       const pulse = 1.0 + 0.12 * Math.sin(this.time * 9.0 + b.id * 1.7);
@@ -812,6 +933,12 @@ export class MapView implements LayoutState {
   private _ensureBeadSprites(scale: number): void {
     if (this._beadScale === scale && this._beadSprites.size > 0) return;
     this._beadScale = scale;
+    const artwork = this._beadArtwork.get(this._style);
+    if (artwork) {
+      this._beadSprites = createStyledBeadSprites(this._style, scale, artwork);
+      return;
+    }
+    this._beadSprites.clear();
     const units = (BEAD_R + BEAD_PAD) * 2.0; // 14 design px for a bead of radius 4
     const px = Math.max(4, Math.ceil(units * scale));
     const q = px / units;
@@ -917,6 +1044,37 @@ export class MapView implements LayoutState {
   private _drawNode(c: Ctx, n: PowerNode, sim: Sim): void {
     const p = n.pos;
     const r = nodeRadius(n);
+    if (n.kind === K.BATTERY && drawStyledBattery(c, p.x, p.y, r, batteryChargeFraction(n.stored, Rules.batteryCapacity(n)), this._style)) return;
+    const key = nodeSpriteKey(n.kind, n.rooftopPv, n.demand, n.delivered);
+    const sprite = this._sprites?.get(key) ?? this._sprites?.get(n.kind);
+    if (sprite) {
+      const rotor = this._sprites?.get(MapSprite.ROTOR);
+      const wind = n.kind === K.WIND && rotor ? windSpriteLayout(this._style, sprite, rotor, p.x, p.y, r) : null;
+      if (wind) {
+        c.save();
+        c.imageSmoothingEnabled = this._style === "swiss";
+        c.drawImage(sprite, wind.towerX, wind.towerY, wind.towerWidth, wind.towerHeight);
+        c.restore();
+        return;
+      }
+      const maxW = r * 2.0;
+      const maxH = r * 1.8;
+      const scale = Math.min(maxW / sprite.width, maxH / sprite.height);
+      const w = sprite.width * scale;
+      const h = sprite.height * scale;
+      c.save();
+      c.imageSmoothingEnabled = this._style === "swiss";
+      if (n.kind === K.SOLAR) c.filter = `brightness(${0.58 + 0.42 * clampf(sim.sun() * 1.5, 0, 1)})`;
+      if (key === MapSprite.ROOFTOP_SOLAR && n.demand > 0.001 && n.delivered <= 0.001) c.filter = "brightness(0.55)";
+      c.drawImage(sprite, p.x - w / 2, p.y - h / 2 - 2, w, h);
+      c.restore();
+      if (n.kind === K.ELECTROLYSER) {
+        const level = batteryChargeFraction(sim.h2Stored, Rules.h2Cap(sim));
+        fillRect(c, p.x - r * 0.65, p.y + r * 0.62, r * 1.3, 3.5, "#27343a");
+        fillRect(c, p.x - r * 0.65 + 0.7, p.y + r * 0.62 + 0.7, Math.max(0, r * 1.3 - 1.4) * level, 2.1, Config.C_H2);
+      }
+      return;
+    }
     const col: readonly [string, string] = Config.PIECE[n.kind] ?? ["#ffffff", "#bebebe"];
     switch (n.kind) {
       case K.INDUSTRY:
@@ -1049,6 +1207,15 @@ export class MapView implements LayoutState {
     const py = n.pos.y + 2;
     const R = ringRadius(n);
     const ok = coal || share >= Config.SERVED_RATIO;
+    const palette = MAP_PALETTES[this._style];
+    if (palette) {
+      const on = coal ? Config.C_COAL : ok ? Config.C_GREEN : Config.C_AMBER;
+      const width = this._style === "swiss" ? 2.0 : 3.0;
+      circle(c, px, py, haloRadius(n), withAlpha(palette.land, 0.9));
+      arc(c, px, py, R, 0, TAU, withAlpha(palette.softInk, 0.3), width);
+      if (share > 0.001) arc(c, px, py, R, -PI / 2, -PI / 2 + TAU * clampf(share, 0, 1), on, width);
+      return;
+    }
     circle(c, px, py, haloRadius(n), withAlpha(Config.C_LAND, 0.92));
     arc(c, px, py, haloRadius(n), 0, TAU, rgba(0.48, 0.35, 0.23, 0.3), 1.0);
     const count = coal ? 12 : 14;
@@ -1138,18 +1305,30 @@ export class MapView implements LayoutState {
   /** Rotors, smoke, glints, highlights, previews. */
   private _drawAnimated(c: Ctx, sim: Sim): void {
     for (const n of sim.nodes.values()) {
-      if (n.isConsumer()) this._spark(c, n);
+      if (n.isConsumer() && this._style === "original") this._spark(c, n);
       switch (n.kind) {
         case K.WIND: {
           const r = nodeRadius(n);
           const spin = this._rotor * (0.85 + 0.3 * fposmod(n.id * 0.618, 1.0)) + n.id * 1.3;
           const cx = n.pos.x;
           const cy = n.pos.y - 2;
-          for (let i = 0; i < 3; i++) {
-            const a = spin + (i * TAU) / 3.0;
-            line(c, cx, cy, cx + Math.cos(a) * r * 0.72, cy + Math.sin(a) * r * 0.72, Config.C_BLADE, 2.0);
+          const rotor = this._sprites?.get(MapSprite.ROTOR);
+          const tower = this._sprites?.get(K.WIND);
+          const wind = rotor && tower ? windSpriteLayout(this._style, tower, rotor, n.pos.x, n.pos.y, r) : null;
+          if (rotor && wind) {
+            c.save();
+            c.imageSmoothingEnabled = this._style === "swiss";
+            c.translate(wind.hubX, wind.hubY);
+            c.rotate(spin);
+            c.drawImage(rotor, wind.rotorX, wind.rotorY, wind.rotorWidth, wind.rotorHeight);
+            c.restore();
+          } else {
+            for (let i = 0; i < 3; i++) {
+              const a = spin + (i * TAU) / 3.0;
+              line(c, cx, cy, cx + Math.cos(a) * r * 0.72, cy + Math.sin(a) * r * 0.72, Config.C_BLADE, 2.0);
+            }
+            circle(c, cx, cy, 1.9, Config.C_BLADE);
           }
-          circle(c, cx, cy, 1.9, Config.C_BLADE);
           break;
         }
         case K.COAL: {
@@ -1223,7 +1402,22 @@ export class MapView implements LayoutState {
       polyline(c, this.paths.drawnPaths.get(fl)!, withAlpha(Config.C_AMBER, 0.2 + 0.25 * pulse2), w + 12.0);
     }
     this._drawUpcoming(c, sim);
-    drawIncidents(c, sim, this.paths.drawnPaths, this.time, (x, y, s, ok, leftOf) => this._drawTag(c, x, y, s, ok, leftOf)); // Roadmap r1
+    drawIncidents(c, sim, this.paths.drawnPaths, this.time,
+      (x, y, s, ok, leftOf) => this._drawTag(c, x, y, s, ok, leftOf),
+      (kind, x, y, size, angle) => {
+        const key = kind === "storm" ? MapSprite.LINE_BROKEN : kind === "outage" ? MapSprite.PLANT_BROKEN : MapSprite.DEMAND_WARNING;
+        const sprite = this._sprites?.get(key);
+        if (!sprite) return false;
+        const scale = size / Math.max(sprite.width, sprite.height);
+        const w = sprite.width * scale, h = sprite.height * scale;
+        c.save();
+        c.imageSmoothingEnabled = this._style === "swiss";
+        c.translate(x, y);
+        c.rotate(angle);
+        c.drawImage(sprite, -w / 2, -h / 2, w, h);
+        c.restore();
+        return true;
+      });
     this._drawPreviews(c, sim);
     this._drawPulses(c);
   }
@@ -1283,7 +1477,17 @@ export class MapView implements LayoutState {
         // A plain dashed ring was easy to miss on the dark map (Henrik,
         // 2026-12-18): a light disc with the house or factory that comes.
         circle(c, p.x, p.y, 14, Config.C_PLATE);
-        polygon(c, this._shape(soon.kind === K.INDUSTRY ? "factory" : "house", 7.5), Config.C_DANGER, p.x, p.y);
+        const sprite = this._sprites?.get(soon.kind);
+        if (sprite) {
+          const scale = Math.min(20 / sprite.width, 20 / sprite.height);
+          const w = sprite.width * scale, h = sprite.height * scale;
+          c.save();
+          c.imageSmoothingEnabled = this._style === "swiss";
+          c.drawImage(sprite, p.x - w / 2, p.y - h / 2, w, h);
+          c.restore();
+        } else {
+          polygon(c, this._shape(soon.kind === K.INDUSTRY ? "factory" : "house", 7.5), Config.C_DANGER, p.x, p.y);
+        }
       }
       const col = withAlpha(sim.classicRules ? Config.C_INK : Config.C_DANGER, 0.4 + 0.5 * pulse);
       for (let i = 0; i < 12; i++) {
@@ -1299,7 +1503,15 @@ export class MapView implements LayoutState {
       let path: Vec2[] = this.dragPreview.path ?? [from, this.dragPos];
       if (isPickTarget(this.dragPreview.reason ?? "")) path = Geo.route(from, this.dragPos).path;
       const ok = this.dragPreview.ok ?? false;
-      polyline(c, path, ok ? withAlpha(Config.C_STICK[1], 0.8) : withAlpha(Config.C_DANGER, 0.6), 6.0);
+      if (ok && this._style !== "original") {
+        c.save();
+        c.globalAlpha *= 0.8;
+        const drawn = drawStyledLine(c, path, this._style, 6.0, this.dragPreview.size ?? LineSize.SMALL);
+        c.restore();
+        if (!drawn) polyline(c, path, withAlpha(Config.C_STICK[1], 0.8), 6.0);
+      } else {
+        polyline(c, path, ok ? withAlpha(Config.C_STICK[1], 0.8) : withAlpha(Config.C_DANGER, 0.6), 6.0);
+      }
       this._drawTag(c, this.dragPos.x + 14, this.dragPos.y - 10, MapView.linePreviewText(this.dragPreview), ok);
     }
     const pv = this.placePreview;
@@ -1425,8 +1637,11 @@ export class MapView implements LayoutState {
 
   private _drawRow(c: Ctx, row: Row, x: number, y: number, w: number, h: number): void {
     const style = row.style;
-    const f = rowFont(style);
-    let textCol: ColorLike = Config.C_INK;
+    const f = this._mapFont(rowFont(style));
+    const palette = MAP_PALETTES[this._style];
+    const plate = palette ? { ...BOXES.plate, bg: palette.plate, borderColor: palette.plateEdge } : BOXES.plate;
+    const ghost = palette ? { ...BOXES.ghost, bg: palette.plate } : BOXES.ghost;
+    let textCol: ColorLike = palette?.ink ?? Config.C_INK;
     switch (style) {
       case "badge":
         styleBox(c, x, y + 2, w, h - 2, BOXES.badge_side);
@@ -1435,7 +1650,7 @@ export class MapView implements LayoutState {
         return;
       case "ghost":
       case "ghost_sub": {
-        styleBox(c, x, y, w, h, BOXES.ghost);
+        styleBox(c, x, y, w, h, ghost);
         const dash = Config.C_DANGER;
         const cs = [
           [x, y],
@@ -1448,7 +1663,7 @@ export class MapView implements LayoutState {
           const [bx, by] = cs[(i + 1) % 4];
           dashedLine(c, ax, ay, bx, by, dash, 1.0, 3.0);
         }
-        textCol = style === "ghost" ? Config.C_INK : Config.C_INK_SOFT;
+        textCol = style === "ghost" ? (palette?.ink ?? Config.C_INK) : (palette?.softInk ?? Config.C_INK_SOFT);
         break;
       }
       case "zone":
@@ -1456,15 +1671,15 @@ export class MapView implements LayoutState {
         text(c, f, x + 3, y + 11, row.text, Config.C_INK_SOFT);
         return;
       case "sub":
-        styleBox(c, x, y, w, h, BOXES.plate);
-        textCol = Config.C_INK_SOFT;
+        styleBox(c, x, y, w, h, plate);
+        textCol = palette?.softInk ?? Config.C_INK_SOFT;
         break;
       case "num":
-        styleBox(c, x, y, w, h, BOXES.plate);
-        textCol = row.col ?? Config.C_INK;
+        styleBox(c, x, y, w, h, plate);
+        textCol = row.col ?? palette?.ink ?? Config.C_INK;
         break;
       default:
-        styleBox(c, x, y, w, h, BOXES.plate);
+        styleBox(c, x, y, w, h, plate);
         if (row.lines !== undefined && row.lines.length > 1) {
           // Each line centred in the plate, first baseline where a one-line plate has it.
           for (let i = 0; i < row.lines.length; i++) {

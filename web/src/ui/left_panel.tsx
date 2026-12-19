@@ -14,6 +14,7 @@ import * as Geo from "../sim/geo";
 import * as Rules from "../sim/rules";
 import { incidentText, incidentTip } from "../sim/incidents";
 import { dateText } from "../game/daily";
+import { ToolIcon } from "./card_icon";
 
 /** Day/night dial (hud.gd Dial): the sky follows the light, the sun sinks and the moon rises. */
 export function Dial({ light, size = 46 }: { light: number; size?: number }) {
@@ -33,7 +34,9 @@ export function Dial({ light, size = 46 }: { light: number; size?: number }) {
     }
   }
   return (
-    <svg width={s} height={s} viewBox={`0 0 ${s} ${s}`} aria-hidden="true" style={{ overflow: "visible" }}>
+    <span class="dial" style={{ width: s, height: s }} aria-hidden="true">
+    <span class="dial-art" style={{ backgroundPosition: light >= 0.5 ? "66.6667% 100%" : "100% 100%" }} />
+    <svg class="dial-original" width={s} height={s} viewBox={`0 0 ${s} ${s}`} style={{ overflow: "visible" }}>
       <defs>
         <clipPath id="ew-dial-clip">
           <circle cx={c} cy={c} r={r} />
@@ -53,6 +56,7 @@ export function Dial({ light, size = 46 }: { light: number; size?: number }) {
         )}
       </g>
     </svg>
+    </span>
   );
 }
 
@@ -313,6 +317,7 @@ export function LeftPanel({ game }: { game: GameApi }) {
             <button key={t.id} class={`tool${on ? " on" : ""}${stock.empty ? " empty" : ""}${tooDear(sim, t.key) ? " dear" : ""}`} data-tip={L(`${help.title} (Taste ${t.shortcut})\n${help.text}`, `${help.title} (key ${t.shortcut})\n${help.text}`)}
               onClick={() => game.selectTool(t.id)}>
               <span class="keydot">{t.shortcut}</span>
+              <span class="desktop-tool-art"><ToolIcon tool={t.id} size={22} /></span>
               <span class="tool-name">{t.label}</span>
               {toolCt(sim, t.key) !== "" && <span class="tool-ct">{toolCt(sim, t.key)}</span>}
               <Chips count={stock.count} />

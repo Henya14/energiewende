@@ -18,6 +18,7 @@ import { Overlays } from "./overlays";
 import { InfoSheet, StatsSheet, StatusBlock, StatusStrip, ToolBar } from "./phone";
 import { ToolPrice } from "./price_chart";
 import { INFO_TEXT_W, InfoCard, MedalBanner, StatsPanel, Toasts, TopButtons } from "./right_column";
+import { useUiStyleArt } from "./style_art";
 
 export interface AppProps {
   game: GameApi;
@@ -35,12 +36,14 @@ const COLUMN_TEXT_W = 214;
 export function App({ game, refresh, fullscreen, helpOpen = false }: AppProps) {
   const [help, setHelp] = useState(helpOpen);
   const layout = useLayout();
+  const art = useUiStyleArt(game.settings.style);
   const desktop = layout === "desktop";
   const portrait = layout === "portrait";
   const landscape = layout === "landscape";
   const bar = <BalanceBar sim={game.sim} helpOpen={help} setHelpOpen={setHelp} compact={!desktop} details={game.settings.details} setDetails={(on) => game.setDetails(on)} onShow={() => game.showShortage()} />;
   return (
-    <div class={`ew-root ${layout}`}>
+    <div ref={art.root} class={`ew-root ${layout}`} data-style={game.settings.style}>
+      {art.failed && <div class="style-art-error" role="alert">{L("Stilgrafiken konnten nicht geladen werden.", "Style artwork could not be loaded.")}</div>}
       <aside class="ew-left">{desktop ? <LeftPanel game={game} /> : portrait ? <StatusStrip game={game} /> : <ToolBar game={game} rail />}</aside>
       <main class="ew-center">
         {!landscape && <KeyStats sim={game.sim} look={desktop ? "top" : "phone"} />}

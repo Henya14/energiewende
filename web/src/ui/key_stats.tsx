@@ -146,6 +146,17 @@ export function keyStats(sim: Sim): KeyStat[] {
   return [...(sim.classicRules ? [] : [priceStat(sim)]), greenStat(sim), co2Stat(sim), ...(showH2(sim) ? [h2Stat(sim)] : [])];
 }
 
+function StatIcon({ id }: { id: string }) {
+  return (
+    <svg class={`key-icon key-icon-${id}`} viewBox="0 0 24 24" aria-hidden="true">
+      {id === "price" && <path d="M13 2 5 13h6l-1 9 9-12h-6z" />}
+      {id === "green" && <><path d="M4 19C3 9 8 4 20 3c0 11-5 17-16 16Z" /><path d="M5 19 16 8" fill="none" /></>}
+      {id === "co2" && <><path d="M4 20V9l5 3V9l5 3V6h4v14Z" /><path d="M7 16h1m4 0h1m4 0h1" fill="none" /></>}
+      {id === "h2" && <path d="M12 2C9 7 5 11 5 15a7 7 0 0 0 14 0c0-4-4-8-7-13Z" />}
+    </svg>
+  );
+}
+
 /** `look`: "top" over the map, "phone" there without the notes unless red,
  * "evening" inside the evening card, low. */
 export function KeyStats({ sim, look }: { sim: Sim | null; look: "top" | "phone" | "evening" }) {
@@ -155,6 +166,7 @@ export function KeyStats({ sim, look }: { sim: Sim | null; look: "top" | "phone"
       {keyStats(sim).map((k) => (
         <div key={k.id} class={k.alert ? "key alert" : "key"} data-key={k.id} data-tip={k.tip}>
           <span class="key-name">
+            <StatIcon id={k.id} />
             {k.name}
             {k.when !== undefined && <span class="key-when"> {k.when}</span>}
           </span>
