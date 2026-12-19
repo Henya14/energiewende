@@ -103,7 +103,9 @@
 .badge-art { display: none; position: absolute; inset: 0; }
 .ew-root[data-art-ready="true"] .badge-art { display: block; }
 .ew-root[data-art-ready="true"] .badge-art + .badge-original { display: none; }
-.badge-art-icon { position: absolute; width: 35%; height: 35%; left: 32.5%; top: 49%; }
+.ew-root[data-art-ready="true"] .badge-art .art-sprite + .badge-art-icon { display: block; }
+/* On the medal's disc: style_art.ts MEDAL_DISC 0.84 wide, centre at 56 %. */
+.badge-art-icon { position: absolute; width: 46%; height: 46%; left: 27%; top: 33%; }
 .country-art { display: none; width: 45px; height: 45px; flex: none; }
 .ew-root[data-art-ready="true"] .country-art { display: inline-block; }
 .desktop-tool-art { display: none; }
@@ -158,4 +160,139 @@
 .ew-root[data-style="minimal"] .tb-tool { background: #f5eace; border: 1px solid #81918a; }
 .ew-root[data-style="swiss"] .tb-tool { border-radius: 3px; border: 1px solid #a6b6b7; background: #fbfaf6; }
 .ew-root[data-style="swiss"] .tb-badge { border-radius: 3px; box-shadow: none; }
+/* Tool tiles after the concept art: Cosy shows a big picture over the name,
+   Minimal and Swiss are one-line rows with the picture at the right. */
+/* The picture is centred on the whole tile; key and stock sit in the corners,
+   out of the layout, so they cannot push it off centre. */
+.desktop.ew-root[data-style="cosy"][data-art-ready="true"] .tool { grid-template-columns: minmax(0, 1fr); grid-template-rows: 34px 14px; justify-items: center; padding: 4px; }
+.desktop.ew-root[data-style="cosy"][data-art-ready="true"] .tool .keydot { position: absolute; left: 3px; top: 3px; }
+.desktop.ew-root[data-style="cosy"][data-art-ready="true"] .tool .desktop-tool-art { grid-column: 1; grid-row: 1; justify-self: center; }
+.desktop.ew-root[data-style="cosy"][data-art-ready="true"] .desktop-tool-art .style-icon { width: 34px; height: 34px; }
+.desktop.ew-root[data-style="cosy"][data-art-ready="true"] .tool .tool-name { grid-column: 1; grid-row: 2; text-align: center; }
+.desktop.ew-root[data-style="cosy"][data-art-ready="true"] .tool .chips { position: absolute; right: 3px; top: 3px; justify-content: flex-end; }
+.desktop.ew-root[data-style="cosy"][data-art-ready="true"] .tool .tool-ct { position: absolute; right: 4px; top: 20px; font-size: 9px; }
+.style-icon { position: relative; }
+/* Country cards: the painting is the card's picture, centred under the name. */
+.ew-root[data-art-ready="true"] .country-card .country-top { flex-direction: column; align-items: center; text-align: center; gap: 4px; }
+.ew-root[data-art-ready="true"] .country-card .country-art { width: 100%; max-width: 132px; height: auto; aspect-ratio: 1; margin: -4px 0; }
+.ew-root[data-art-ready="true"] .country-card .country-best { margin-left: 0; }
+.ew-root[data-art-ready="true"] .country-card .camp-badge { align-self: center; }
+.desktop.ew-root:is([data-style="minimal"], [data-style="swiss"])[data-art-ready="true"] .desktop-tool-art { order: 1; }
+.desktop.ew-root:is([data-style="minimal"], [data-style="swiss"])[data-art-ready="true"] .desktop-tool-art .style-icon { width: 25px; height: 25px; }
+.desktop.ew-root:is([data-style="minimal"], [data-style="swiss"])[data-art-ready="true"] .tool .tool-name { flex: 1; text-align: left; }
+.desktop.ew-root:is([data-style="minimal"], [data-style="swiss"])[data-art-ready="true"] .tool .chips { order: 2; }
+.desktop.ew-root[data-style="minimal"] .tool { background: var(--card-in); border: 1px solid #9aa89c; margin-bottom: 2px; }
+.ew-root[data-style="swiss"] .keys .key-name { letter-spacing: 0; font-size: 11px; white-space: nowrap; }
+/* Pictures from the generated icon sheets, centred on their text. */
+.sheet-icon { display: none; flex: none; width: 18px; height: 18px; background-size: 400% 300%; background-repeat: no-repeat; image-rendering: pixelated; }
+.ew-root[data-art-ready="true"] .sheet-icon { display: inline-block; vertical-align: middle; }
+.ew-root[data-art-ready="true"] .topbuttons .sheet-icon { width: 14px; height: 14px; margin: -2px 4px 0 0; }
+.ew-root[data-art-ready="true"] .topbuttons .btn { padding-left: 8px; padding-right: 8px; }
+.ew-root[data-art-ready="true"][data-style="swiss"] .sheet-icon { image-rendering: auto; }
+.ew-root[data-art-ready="true"] .sheet-icon + .key-icon { display: none; }
+.icon-price { background-image: var(--art-extras); background-position: 0 50%; }
+.icon-co2 { background-image: var(--art-extras); background-position: 33.333% 50%; }
+.icon-h2 { background-image: var(--art-extras); background-position: 66.667% 50%; }
+.icon-green { background-image: var(--art-symbols); background-position: 100% 50%; }
+.icon-stats { background-image: var(--art-symbols); background-position: 0 50%; }
+.icon-trophy { background-image: var(--art-symbols); background-position: 33.333% 50%; }
+.icon-menu { background-image: var(--art-symbols); background-position: 66.667% 50%; }
+.portrait.ew-root .keys.phone .sheet-icon { display: none; }
+/* Every tool row lines up: picture and stock sit in fixed columns. */
+.desktop.ew-root:is([data-style="minimal"], [data-style="swiss"])[data-art-ready="true"] .tool { align-items: center; }
+.desktop.ew-root:is([data-style="minimal"], [data-style="swiss"])[data-art-ready="true"] .tool .chips { width: 44px; min-width: 44px; justify-content: flex-end; }
+.desktop.ew-root[data-art-ready="true"] .desktop-tool-art, .desktop.ew-root[data-art-ready="true"] .desktop-tool-art .style-icon { align-items: center; justify-content: center; }
 .style-art-error { position: fixed; z-index: 99; left: 12px; bottom: 12px; padding: 8px 12px; background: #fff4ea; color: #861d1d; border: 2px solid #861d1d; }
+/* No frames around the tool list or the sun: the fill alone marks the choice. */
+.desktop.ew-root:is([data-style="minimal"], [data-style="swiss"]) .tool { border-color: transparent; }
+.desktop.ew-root[data-style="minimal"] .tool { background: transparent; }
+.desktop.ew-root[data-style]:not([data-style="original"]) .tool.on { border-color: transparent; box-shadow: none; background: var(--slot); }
+.ew-root[data-art-ready="true"][data-style]:not([data-style="original"]) .dial { border: 0; background: transparent; box-shadow: none; }
+
+/* --- Frames, buttons and menus, after each concept sheet ------------------- */
+.ew-root[data-style]:not([data-style="original"]) .keys .key-name { text-transform: uppercase; letter-spacing: 0.02em; font-weight: 800; color: var(--ink); }
+.ew-root:is([data-style="minimal"], [data-style="swiss"]) .keys :is(.key-icon, .key-name .sheet-icon) { display: none; }
+.ew-root[data-style]:not([data-style="original"]) .ov-card h1 { text-transform: uppercase; letter-spacing: 0.03em; }
+.ew-root[data-style]:not([data-style="original"]) :is(.topbuttons .btn, .ov-card .btn) { font-weight: 800; }
+
+/* Minimal: chunky cream tiles, dark slate outline, a hard step of shadow. */
+.ew-root[data-style="minimal"] :is(.card, .ov-card, .key, .bbar) { border: 2px solid #3f566b; border-radius: 7px; box-shadow: inset 0 0 0 2px #fdf6df, 0 3px 0 #3f566b59; }
+.ew-root[data-style="minimal"] :is(.btn, .pick, .country-card, .tabs button) { border: 2px solid #3f566b; border-radius: 6px; box-shadow: inset 0 -2px 0 #e3d3ab, 0 2px 0 #3f566b59; }
+.ew-root[data-style="minimal"] .btn.share-top { border-color: #245a52; box-shadow: inset 0 -2px 0 #00000030, 0 2px 0 #245a5259; }
+.ew-root[data-style="minimal"] .btn.on { box-shadow: inset 0 2px 0 #00000030; }
+
+/* Cosy: parchment with a double brown frame. */
+.ew-root[data-style="cosy"] :is(.card, .ov-card, .key, .bbar) { border: 2px solid #7a4f34; border-radius: 9px; box-shadow: inset 0 0 0 3px #fdf0d2, inset 0 0 0 4px #c99a68, 0 4px 0 #4a2c2259; }
+.ew-root[data-style="cosy"] :is(.btn, .pick, .country-card, .tabs button) { border: 2px solid #8a5a3a; border-radius: 7px; box-shadow: inset 0 0 0 2px #fdf0d2, 0 3px 0 #5a352559; }
+.ew-root[data-style="cosy"] .btn.share-top { box-shadow: inset 0 -2px 0 #00000030, 0 3px 0 #5a352559; }
+.ew-root[data-style="cosy"] .keys .key:nth-child(1) .key-value { color: #a93a26; }
+.ew-root[data-style="cosy"] .keys .key:nth-child(2) .key-value { color: #4f7a2c; }
+.ew-root[data-style="cosy"] .keys .key:nth-child(3) .key-value { color: #8a4a24; }
+.ew-root[data-style="cosy"] .keys .key:nth-child(4) .key-value { color: #2c6b78; }
+
+/* Swiss: white sheets, one fine navy rule, no shadows. */
+.ew-root[data-style="swiss"] :is(.card, .ov-card, .key, .bbar) { border: 1px solid #44617a; border-radius: 7px; box-shadow: none; }
+.ew-root[data-style="swiss"] :is(.btn, .pick, .country-card, .tabs button) { border: 1px solid #25425c; border-radius: 6px; box-shadow: none; }
+.ew-root[data-style="swiss"] .keys .key-name { font-weight: 700; color: var(--ink-soft); }
+.ew-root[data-style="swiss"] .btn.share-top:not(:hover) { background: var(--card-in); color: var(--ink); }
+
+.ew-root[data-style]:not([data-style="original"]) .keys .key.alert { border-color: var(--danger); }
+
+/* The generated frames of sheet 04: the picture paints face and rim, so the
+   CSS face, rim and shadow step aside. The layout border stays as it was. */
+.ew-root[data-art-ready="true"][data-style]:not([data-style="original"]) :is(.card, .ov-card, .key, .bbar) { background: transparent; box-shadow: none; border-color: transparent; border-image: var(--ui-card) 36 fill / 12px; }
+.ew-root[data-art-ready="true"][data-style]:not([data-style="original"]) .ov-card { border-image: var(--ui-panel) 44 fill / 18px; }
+.ew-root[data-art-ready="true"][data-style="cosy"]:not([data-style="original"]) :is(.card, .key, .bbar) { border-image: var(--ui-panel) 44 fill / 13px; }
+.ew-root[data-art-ready="true"][data-style]:not([data-style="original"]) :is(.btn, .tabs button) { background: transparent; box-shadow: none; border-color: transparent; border-image: var(--ui-btn-light) 22 fill / 8px; }
+.ew-root[data-art-ready="true"][data-style="cosy"]:not([data-style="original"]) :is(.btn, .tabs button) { border-image: var(--ui-slot) 24 fill / 8px; }
+.ew-root[data-art-ready="true"][data-style="swiss"]:not([data-style="original"]) :is(.btn, .tabs button) { border-image: var(--ui-btn-primary) 30 fill / 10px; }
+.ew-root[data-art-ready="true"][data-style]:not([data-style="original"]) :is(.btn.on, .tabs button.on) { color: #fff6e4; border-image: var(--ui-btn-dark) 22 fill / 8px; }
+.ew-root[data-art-ready="true"][data-style]:not([data-style="original"]) .btn.share-btn { color: #fff; border-image: var(--ui-btn-primary) 22 fill / 8px; }
+.ew-root[data-art-ready="true"][data-style="minimal"]:not([data-style="original"]) .btn.share-btn { border-image: var(--ui-btn-dark) 22 fill / 8px; }
+.ew-root[data-art-ready="true"][data-style="swiss"]:not([data-style="original"]) .btn.share-btn { color: var(--ink); border-image: var(--ui-btn-primary) 30 fill / 10px; }
+.ew-root[data-art-ready="true"][data-style]:not([data-style="original"]) .pick { background: transparent; box-shadow: none; border-color: transparent; border-image: var(--ui-btn-light) 24 fill / 10px; }
+.ew-root[data-art-ready="true"][data-style]:not([data-style="original"]) .country-card { background: transparent; box-shadow: none; border-color: transparent; border-image: var(--ui-card) 36 fill / 12px; }
+.ew-root[data-art-ready="true"][data-style]:not([data-style="original"]) :is(.pick.on, .country-card.last) { border-image: var(--ui-plate) 30 fill / 12px; }
+.ew-root[data-art-ready="true"][data-style]:not([data-style="original"]) :is(.btn, .pick, .country-card):hover { filter: brightness(1.04); }
+.ew-root[data-art-ready="true"][data-style]:not([data-style="original"]) .keys .key.alert { border-image: var(--ui-slot-alert) 24 fill / 10px; }
+.ew-root[data-style="swiss"] .ov .keys .key-name { white-space: normal; }
+.desktop.ew-root[data-style="cosy"][data-art-ready="true"] .tool { grid-template-rows: 29px 13px; padding: 3px 4px; }
+.desktop.ew-root[data-style="cosy"][data-art-ready="true"] .desktop-tool-art .style-icon { width: 29px; height: 29px; }
+/* Small controls take a thinner frame, so it never covers their text. */
+.ew-root[data-art-ready="true"][data-style]:not([data-style="original"]) .btn.trade { border-image-width: 4px; }
+.portrait.ew-root[data-art-ready="true"][data-style]:not([data-style="original"]) .keys .key { border-image-width: 6px; }
+.ew-root:is([data-style="minimal"], [data-style="swiss"]) .desktop-tool-art + * { flex: none; }
+.ew-root:is([data-style="minimal"], [data-style="swiss"]) .left-panel .tool .chips { gap: 2px; }
+.ew-root:is([data-style="minimal"], [data-style="swiss"]) .left-panel .tool { gap: 3px; padding-right: 2px; }
+.ew-root[data-art-ready="true"][data-style]:not([data-style="original"]) .ov .pick { padding: 14px 18px; }
+.ew-root[data-art-ready="true"][data-style]:not([data-style="original"]) :is(.pick.on, .country-card.last) { border-image-width: 8px; }
+/* The white turbine gets a fine outline on light tiles. */
+.ew-root[data-art-ready="true"]:is([data-style="minimal"], [data-style="swiss"]) .wind-art .art-sprite { filter: drop-shadow(0 0 0.6px #172d48) drop-shadow(0 0 0.6px #172d48); }
+.desktop.ew-root:is([data-style="minimal"], [data-style="swiss"]) .left-panel .tool .tool-ct { width: 30px; text-align: right; }
+.desktop.ew-root:is([data-style="minimal"], [data-style="swiss"]) .left-panel .tool .chips { width: 34px; min-width: 34px; justify-content: flex-end; }
+
+/* Evening card on a computer: the stat strip sits beside the title, so the
+   title stays in mixed case and leaves the strip its room, and the small keys
+   take a thin frame and one line of name that never runs under the frame. */
+.desktop.ew-root[data-style]:not([data-style="original"]) .ov-card:has(.keys.evening) h1 { text-transform: none; letter-spacing: 0; font-size: 22px; max-width: calc(100% - 472px); }
+.desktop.ew-root[data-style]:not([data-style="original"]) .keys.evening { width: 460px; gap: 5px; }
+.desktop.ew-root[data-style]:not([data-style="original"]) .keys.evening .key { min-width: 0; padding: 4px 6px 5px; }
+.desktop.ew-root[data-art-ready="true"][data-style]:not([data-style="original"]) .keys.evening .key { border-image-width: 7px; }
+.desktop.ew-root[data-style]:not([data-style="original"]) .keys.evening .key-name { text-transform: none; letter-spacing: 0; font-size: 10.5px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.desktop.ew-root[data-style]:not([data-style="original"]) .keys.evening .key-value { white-space: nowrap; }
+.desktop.ew-root[data-style]:not([data-style="original"]) .keys.evening :is(.key-icon, .key-name .sheet-icon) { display: none; }
+/* Minimal and Swiss tool rows: the name gives way, so the pictures and the
+   stock stand in one column whatever the tool is called. */
+.desktop.ew-root:is([data-style="minimal"], [data-style="swiss"])[data-art-ready="true"] .left-panel .tool { gap: 2px; }
+.desktop.ew-root:is([data-style="minimal"], [data-style="swiss"])[data-art-ready="true"] .left-panel .tool .tool-name { flex: 1 1 0; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 11.5px; }
+.desktop.ew-root:is([data-style="minimal"], [data-style="swiss"])[data-art-ready="true"] .left-panel .tool .tool-ct { flex: none; width: 27px; }
+/* Phone evening: the picture stands right of the text, so the text keeps
+   clear of it; the stat keys show their whole name. */
+.portrait.ew-root[data-art-ready="true"][data-style]:not([data-style="original"]) .ov .pick { padding-right: 62px; }
+.portrait.ew-root[data-style]:not([data-style="original"]) .keys.evening :is(.key-icon, .key-name .sheet-icon) { display: none; }
+.portrait.ew-root[data-style]:not([data-style="original"]) .keys.evening .key { min-width: 0; padding-left: 6px; padding-right: 6px; }
+.portrait.ew-root[data-style]:not([data-style="original"]) .keys.evening .key-name { text-transform: none; letter-spacing: 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.portrait.ew-root[data-style]:not([data-style="original"]) .keys.evening .key-value { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+/* The headings are capitals: keep the longest one inside its card. */
+.desktop.ew-root[data-style]:not([data-style="original"]) .keys .key-name { font-size: 11px; letter-spacing: 0; white-space: nowrap; }
+.desktop.ew-root[data-style]:not([data-style="original"]) .keys .key { padding-left: 10px; padding-right: 6px; }

@@ -172,7 +172,7 @@ try {
       await page.locator(`.ew-root[data-style="${style}"][data-art-ready="true"]`).waitFor();
       if (style === "cosy") {
         await page.waitForFunction(() => performance.getEntriesByType("resource")
-          .some((entry) => entry.name.endsWith("/styles/cosy/terrain.jpg") && entry.responseEnd > 0));
+          .some((entry) => entry.name.endsWith("/styles/cosy/relief.jpg") && entry.responseEnd > 0));
       }
       assert.equal(await page.evaluate(() => window.__map.sim.country), country);
       if (country === "de" && style === "swiss") {
@@ -242,7 +242,8 @@ try {
     const toolCount = await localized.locator(".tools .tool").count();
     assert.ok(toolCount > 10, "all build tools remain available");
     await localized.locator(".tools .tool").nth(4).click();
-    assert.equal(await localized.locator(".tools .tool").nth(4).evaluate((el) => el.classList.contains("on")), true);
+    // The mark arrives with the next redraw, not with the click itself.
+    await localized.locator(".tools .tool.on").and(localized.locator(".tools .tool").nth(4)).waitFor();
     await localized.close();
   }
   const viewports = [{ width: 1440, height: 900 }, { width: 390, height: 844 }, { width: 844, height: 390 }];
@@ -267,7 +268,11 @@ try {
       assert.equal(alertColor, "rgb(192, 57, 43)", `${style}: warning border stays visible`);
       const selectedTool = hud.locator(viewport.width === 1440 ? ".tools .tool.on" : ".tb-tool.on").first();
       assert.ok(await selectedTool.count(), `${style}: selected tool is marked`);
-      assert.notEqual(await selectedTool.evaluate((el) => getComputedStyle(el).boxShadow), "none");
+      // Desktop rows mark the choice by their fill alone, the phone bar by a ring.
+      assert.ok(await selectedTool.evaluate((el) => {
+        const look = getComputedStyle(el);
+        return look.boxShadow !== "none" || look.backgroundColor !== "rgba(0, 0, 0, 0)";
+      }), `${style}: the selected tool stands out`);
       const fold = hud.locator(".bb-fold").first();
       const initiallyExpanded = await fold.getAttribute("aria-expanded");
       assert.ok(["true", "false"].includes(initiallyExpanded));

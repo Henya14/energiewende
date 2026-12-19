@@ -166,6 +166,7 @@ export function KeyStats({ sim, look }: { sim: Sim | null; look: "top" | "phone"
       {keyStats(sim).map((k) => (
         <div key={k.id} class={k.alert ? "key alert" : "key"} data-key={k.id} data-tip={k.tip}>
           <span class="key-name">
+            <span class={`sheet-icon icon-${k.id}`} aria-hidden="true" />
             <StatIcon id={k.id} />
             {k.name}
             {k.when !== undefined && <span class="key-when"> {k.when}</span>}

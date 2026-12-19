@@ -7,7 +7,8 @@ import type { ComponentChildren } from "preact";
 import { useEffect, useMemo, useState } from "preact/hooks";
 import type { GameApi, Info, Medal, Toast } from "../game/api";
 import * as Config from "../sim/config";
-import { L } from "../i18n";
+import { L, lang } from "../i18n";
+import { PICKABLE_STYLES, getStyleName } from "../scenery/styles";
 import { BadgeIcon } from "./card_icon";
 import { fitFontSize } from "../game/hud_text";
 import { ACHIEVEMENTS_ROW_TIP, BUTTON_TIP, EMPTY_TEXT, ROW_TIP, type StatsRow, TABS, tabRows } from "../game/stats";
@@ -23,6 +24,16 @@ export function TopButtons({ game, fullscreen }: { game: GameApi; fullscreen: bo
   const inGame = game.sim !== null;
   return (
     <div class="topbuttons">
+      <span class="style-pick">
+      <select class="btn style-select" aria-label={L("Spielstil", "Visual style")} value={game.settings.style}
+        onChange={(e) => {
+          game.setStyle(e.currentTarget.value);
+          // Leave the field, or the number keys would pick styles instead of tools.
+          e.currentTarget.blur();
+        }}>
+        {PICKABLE_STYLES.map((s) => <option key={s.id} value={s.id}>{getStyleName(s, lang())}</option>)}
+      </select>
+      </span>
       {inGame && <ShareButton game={game} look="top" />}
       {fullscreen && (
         <button class="btn" data-tip={TOP_TIPS.fullscreen} onClick={toggleFullscreen}>
@@ -36,18 +47,18 @@ export function TopButtons({ game, fullscreen }: { game: GameApi; fullscreen: bo
         Credits
       </button>
       <button class="btn" data-tip={TOP_TIPS.menu} disabled={!inGame} onClick={() => game.openMenu()}>
-        {L("Menü", "Menu")}
+        <span class="sheet-icon icon-menu" aria-hidden="true" />{L("Menü", "Menu")}
       </button>
       {/* Play-test 4: "put the achievements at the top right, not in the menu". */}
       {inGame && (
         <button class="btn" data-tip={TOP_TIPS.achievements} onClick={() => game.showOverlay({ kind: "achievements", back: "game" })}>
-          {L("Erfolge", "Achievements")}
+          <span class="sheet-icon icon-trophy" aria-hidden="true" />{L("Erfolge", "Achievements")}
           <UnseenDot n={game.unseenAchievements()} />
         </button>
       )}
       {inGame && (
         <button class={game.statsOpen ? "btn on" : "btn"} data-tip={BUTTON_TIP} onClick={() => game.setStatsOpen(!game.statsOpen)}>
-          {L("Statistik", "Stats")}
+          <span class="sheet-icon icon-stats" aria-hidden="true" />{L("Statistik", "Stats")}
         </button>
       )}
     </div>

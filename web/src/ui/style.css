@@ -2669,10 +2669,15 @@ h4 {
 .portrait .pick-foot {
   padding-top: 2px;
 }
-.portrait .pick-foot svg {
+.portrait .pick-foot svg,
+.portrait .pick-foot .style-icon {
   position: absolute;
   right: 14px;
   bottom: 12px;
+}
+/* A style's picture is the positioned one; its fallback drawing stays inside. */
+.portrait .pick-foot .style-icon svg {
+  position: static;
 }
 
 /* The campaign's jury ceremony (finale.tsx). Over the whole screen, panels too. */
@@ -3027,3 +3032,10 @@ h4 {
 .left-panel:has(.lull):has(.incident) .tool {
   min-height: 21px;
 }
+.topbuttons .style-select { font: inherit; font-size: 12px; font-weight: 700; cursor: pointer; }
+.menu-style { display: contents; }
+.desktop.ew-root .menu-style { display: none; }
+.pick .style-preview { display: block; align-self: stretch; width: 100%; height: auto; aspect-ratio: 16 / 10; object-fit: cover; border-radius: 6px; margin-bottom: 4px; }
+.topbuttons .style-select { appearance: none; text-align: center; text-align-last: center; padding-left: 22px; padding-right: 22px; }
+.style-pick { position: relative; display: inline-flex; }
+.style-pick::after { content: "▾"; position: absolute; right: 9px; top: 50%; transform: translateY(-50%); font-size: 11px; color: var(--ink); pointer-events: none; }

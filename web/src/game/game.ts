@@ -597,6 +597,10 @@ export class Game implements GameApi {
   escape(): void {
     const o = this.overlay;
     switch (o.kind) {
+      case "styles":
+        // The first pick has its own button; Esc must not skip past it.
+        if (o.first !== true) this.showOverlay({ kind: "menu" });
+        return;
       case "feedback":
       case "credits":
       case "privacy":
@@ -1154,8 +1158,34 @@ export class Game implements GameApi {
       this.toast(L("Unbekannter Spielstil", "Unknown visual style"), true);
       return;
     }
-    this.settings = { ...this.settings, style: styleId };
+    // On the first-visit chooser a click only tries the style on: the choice
+    // counts when the button is pressed, so a reload before that asks again.
+    const trying = this.overlay.kind === "styles" && this.overlay.first === true;
+    this.settings = { ...this.settings, style: styleId, styleChosen: this.settings.styleChosen || !trying };
     if (!saveSettings(this.deps.storage, this.settings)) this.toast(SAVE_FAILED_MESSAGE, true);
+    this._changed();
+  }
+
+  /** The card the first-visit style chooser stands in front of. */
+  private _afterStyle: Overlay | null = null;
+
+  /** Once, for everyone who never picked a style: choose before anything else.
+   * main.ts calls this for real visits only, not for ?scenario=... states. */
+  askStyleOnFirstVisit(): void {
+    if (this.settings.styleChosen || (this.overlay.kind !== "start" && this.overlay.kind !== "news")) return;
+    this._afterStyle = this.overlay;
+    this.overlay = { kind: "styles", back: "menu", first: true };
+    this._changed();
+  }
+
+  /** The chooser's button: keeps the style shown and goes on. */
+  finishStylePick(): void {
+    if (this.overlay.kind !== "styles" || this.overlay.first !== true) return;
+    this.settings = { ...this.settings, styleChosen: true };
+    if (!saveSettings(this.deps.storage, this.settings)) this.toast(SAVE_FAILED_MESSAGE, true);
+    if (this._afterStyle !== null) this.overlay = this._afterStyle;
+    else this._openStart();
+    this._afterStyle = null;
     this._changed();
   }
 

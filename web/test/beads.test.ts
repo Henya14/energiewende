@@ -2,7 +2,7 @@
 // (Godot's) moved every bead whenever a flow solve changed the line load; the
 // tracks in src/map/beads.ts only move beads forward, a little per frame.
 import { describe, expect, it } from "vitest";
-import { BEAD_SPEED, newTrack, stepBeads } from "../src/map/beads";
+import { pickColor, BEAD_SPEED, newTrack, stepBeads } from "../src/map/beads";
 import { fmod, fposmod, lerpf } from "../src/sim/gdmath";
 
 const FPS = 60;
@@ -106,5 +106,16 @@ describe("flow beads at 2x", () => {
     const track = newTrack(1);
     for (let i = 0; i < FPS * 600; i++) stepBeads(track, DT, 0.5, 1, TOTAL, [1, 1, 1]);
     expect(track.beads.length).toBeLessThan(TOTAL / 16 + 2);
+  });
+});
+
+// Henrik: a green bead ran on a line fed by coal alone.
+describe("a source that delivers nothing gets no bead", () => {
+  it("colours no bead for an absent source, the first one included", () => {
+    for (let id = 0; id < 200; id++) {
+      expect(pickColor(id, [0, 0, 5])).toBe(2);
+      expect(pickColor(id, [0, 3, 2])).not.toBe(0);
+      expect(pickColor(id, [4, 0, 1])).not.toBe(1);
+    }
   });
 });

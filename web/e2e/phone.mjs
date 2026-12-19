@@ -84,6 +84,8 @@ function finger(cdp) {
 const browser = await chromium.launch({ channel: "chrome", headless: process.env.HEADED !== "1" });
 const ctx = await browser.newContext({ viewport: { width: 390, height: 844 }, deviceScaleFactor: 2, isMobile: true, hasTouch: true, locale: "de-DE" });
 const page = await ctx.newPage();
+// Past the first-visit style chooser, which has its own test.
+await page.addInitScript(() => new MutationObserver(() => document.querySelector("[data-first-style]")?.click()).observe(document, { childList: true, subtree: true }));
 const cdp = await ctx.newCDPSession(page);
 const touch = finger(cdp);
 const errors = [];

@@ -36,6 +36,8 @@ async function nodePos(page, name) {
 const browser = await chromium.launch({ channel: "chrome", headless: process.env.HEADED !== "1" });
 // German browser: these checks read the German texts (English is checked in e2e/english.mjs).
 const page = await browser.newPage({ viewport: { width: 1280, height: 720 }, locale: "de-DE" });
+// Past the first-visit style chooser, which has its own test.
+await page.addInitScript(() => new MutationObserver(() => document.querySelector("[data-first-style]")?.click()).observe(document, { childList: true, subtree: true }));
 const errors = [];
 page.on("console", (m) => m.type() === "error" && errors.push(m.text()));
 page.on("pageerror", (e) => errors.push(String(e)));

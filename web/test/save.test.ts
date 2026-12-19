@@ -228,7 +228,7 @@ describe("meta_tests.gd: save and load", () => {
     // settings
     const storage = new FakeStorage();
     check(loadSettings(storage).sound === true, "sound on by default");
-    check(saveSettings(storage, { sound: false, details: true, country: "de", style: "pixel" }), "settings written");
+    check(saveSettings(storage, { sound: false, details: true, country: "de", style: "pixel", styleChosen: true }), "settings written");
     check(loadSettings(storage).sound === false, "sound off remembered");
     storage.setItem(SETTINGS_KEY, '{"sound": "kaputt"');
     check(loadSettings(storage).sound === true, "broken settings fall back to defaults");

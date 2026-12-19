@@ -49,20 +49,39 @@ export function sceneryHour(time: number, phaseOffset: number, sim: Sim | null):
   return sim ? fposmod(sim.hourOfDay(), 24) : fposmod(12 + (time / BG_CYCLE_SECONDS + phaseOffset) * 24, 24);
 }
 
-export type MinimalSkyPalette = "day" | "warm" | "night";
+export type SkyColors = readonly [string, string, string];
 
-/** A new palette advances from the bottom to the top of the sky. */
-export function minimalSkyState(hour: number): { upper: MinimalSkyPalette; lower: MinimalSkyPalette; boundary: number } {
+/** Top, middle and horizon colour of the pixel skies at chosen hours. */
+const SKIES: Readonly<Record<"cosy" | "minimal", readonly (readonly [number, SkyColors])[]>> = {
+  cosy: [
+    [0, ["#171733", "#2b2451", "#483566"]], [4.5, ["#171733", "#2b2451", "#483566"]],
+    [6, ["#3a3767", "#8a527c", "#f08f6c"]], [8, ["#6f8fc0", "#d8a9ac", "#ffd29a"]],
+    [11, ["#7fa9d2", "#b4cddc", "#f7dfb8"]], [15, ["#7fa9d2", "#b4cddc", "#f7dfb8"]],
+    [18, ["#5d5b92", "#bd6f8a", "#f7a067"]], [20, ["#2d2857", "#59396d", "#a9586c"]],
+    [22, ["#171733", "#2b2451", "#483566"]],
+  ],
+  minimal: [
+    [0, ["#142035", "#24364f", "#36475e"]], [4.5, ["#142035", "#24364f", "#36475e"]],
+    [6, ["#3d5378", "#c9756a", "#f6b56f"]], [8, ["#78a0c4", "#e9b285", "#f9cf8b"]],
+    [11, ["#7ea3c0", "#a9c4cf", "#f7c77f"]], [15, ["#7ea3c0", "#a9c4cf", "#f7c77f"]],
+    [18, ["#56709c", "#eca46e", "#f7bd76"]], [20, ["#263657", "#63506f", "#ab6a60"]],
+    [22, ["#142035", "#24364f", "#36475e"]],
+  ],
+};
+
+/** The sky at any hour, blended between the two neighbouring keyframes. */
+export function skyColors(style: "cosy" | "minimal", hour: number): SkyColors {
+  const keys = SKIES[style];
   const h = fposmod(hour, 24);
-  const transition = (upper: MinimalSkyPalette, lower: MinimalSkyPalette, start: number, end: number) => ({
-    upper, lower, boundary: Math.round((H + 48 - ((h - start) / (end - start)) * (H + 96)) / 4) * 4,
-  });
-  if (h >= 3 && h < 5.5) return transition("night", "warm", 3, 5.5);
-  if (h >= 5.5 && h < 8) return transition("warm", "day", 5.5, 8);
-  if (h >= 8 && h < 15.5) return { upper: "day", lower: "day", boundary: 0 };
-  if (h >= 15.5 && h < 18.5) return transition("day", "warm", 15.5, 18.5);
-  if (h >= 18.5 && h < 21) return transition("warm", "night", 18.5, 21);
-  return { upper: "night", lower: "night", boundary: 0 };
+  const next = keys.findIndex(([at]) => at > h);
+  const [fromAt, from] = keys[next === -1 ? keys.length - 1 : next - 1];
+  const [toAt, to] = next === -1 ? [24, keys[0][1]] as const : keys[next];
+  const t = (h - fromAt) / (toAt - fromAt);
+  const blend = (a: string, b: string) => "#" + [1, 3, 5].map((i) => {
+    const x = parseInt(a.slice(i, i + 2), 16), y = parseInt(b.slice(i, i + 2), 16);
+    return Math.round(x + (y - x) * t).toString(16).padStart(2, "0");
+  }).join("");
+  return [blend(from[0], to[0]), blend(from[1], to[1]), blend(from[2], to[2])];
 }
 
 export function minimalIsSun(hour: number): boolean {

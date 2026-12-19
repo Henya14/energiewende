@@ -32,6 +32,8 @@ for (const [tag, opts] of [
 ]) {
   const ctx = await browser.newContext({ ...opts, locale: "en-US" });
   const page = await ctx.newPage();
+  // Past the first-visit style chooser, which has its own test.
+  await page.addInitScript(() => new MutationObserver(() => document.querySelector("[data-first-style]")?.click()).observe(document, { childList: true, subtree: true }));
   page.on("pageerror", (e) => errors.push(String(e)));
   await page.goto(URL);
   await page.evaluate(() => { localStorage.clear(); localStorage.setItem("energiewende.stats.v1", "no"); });
@@ -74,6 +76,8 @@ for (const [tag, opts] of [
 {
   const ctx = await browser.newContext({ viewport: { width: 1280, height: 720 }, locale: "en-US" });
   const page = await ctx.newPage();
+  // Past the first-visit style chooser, which has its own test.
+  await page.addInitScript(() => new MutationObserver(() => document.querySelector("[data-first-style]")?.click()).observe(document, { childList: true, subtree: true }));
   page.on("pageerror", (e) => errors.push(String(e)));
   await page.goto(URL);
   await page.evaluate(() => { localStorage.clear(); localStorage.setItem("energiewende.stats.v1", "no"); });

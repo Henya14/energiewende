@@ -7,6 +7,12 @@ const PALETTES: Readonly<Record<string, readonly [string, string, string, string
   swiss: ["#1d334b", "#eaf1ee", "#d0e0df", "#50b6a4"],
 };
 
+/** How far to move the drawing down so that the whole battery, terminals
+ * included, is centred on the node: it is drawn 2 up and its terminals add to the top. */
+export function batteryDrop(radius: number): number {
+  return 2 + radius * 1.12 * 0.08;
+}
+
 /** One replaceable meter, rather than a static meter plus a second live bar. */
 export function drawStyledBattery(ctx: Ctx, x: number, y: number, radius: number, level: number, style: string): boolean {
   const colors = PALETTES[style];

@@ -15,8 +15,9 @@
 // screens; a narrow phone shows the right part with most turbines).
 import type { Sim } from "../sim/sim";
 import { TAU } from "../sim/gdmath";
+import { fposmod } from "../sim/gdmath";
 import { type Rgba, css, darkened, hex, lerpColor, withAlpha } from "./colors";
-import { H, LAYERS, MOON_POS, SUN_POS, SceneryModel, type Turbine, type MinimalSkyPalette, W, hill, minimalCelestialPosition, minimalIsSun, minimalSkyState, sceneryHour } from "./model";
+import { H, LAYERS, MOON_POS, SUN_POS, SceneryModel, type Turbine, W, hill, skyColors, minimalCelestialPosition, minimalIsSun, sceneryHour } from "./model";
 import { type Style, getStyle } from "./styles";
 
 /** Upper bounds for the scenery canvas: it is a soft background, so less
@@ -79,9 +80,10 @@ export class Scenery {
   private boxes: (Box | null)[] = [];
   private celestialHour = 12;
   private celestialBox: Box | null = null;
-  private minimalSkyKey = "";
+  private skyKey = "";
+  private cloudDrift = 0;
+  private sinceCompose = 0;
   private style: Style;
-  private readonly backgrounds = new Map<string, HTMLImageElement>();
 
   constructor(canvas: HTMLCanvasElement, styleId: string = "original") {
     this.canvas = canvas;
@@ -124,12 +126,6 @@ export class Scenery {
     if (this.style.id === styleId) return;
     this.style = getStyle(styleId);
     this.dirty = true;
-    if (styleId === "original" || styleId === "minimal" || this.backgrounds.has(styleId)) return;
-    const image = new Image();
-    image.onload = () => { if (this.style.id === styleId) this.dirty = true; };
-    image.onerror = () => console.error(`Could not load background for style ${styleId}`);
-    this.backgrounds.set(styleId, image);
-    image.src = `${import.meta.env.BASE_URL}styles/${styleId}/background.png`;
   }
 
   /** One frame: advance light, wind and rotors, then draw what changed.
@@ -137,14 +133,14 @@ export class Scenery {
   frame(delta: number, sim: Sim | null): boolean {
     const changed = this.model.update(delta, sim);
     this.celestialHour = sceneryHour(this.model.time, this.model.phaseOffset, sim);
-    const sky = minimalSkyState(this.celestialHour);
-    const skyKey = `${sky.upper}:${sky.lower}:${sky.boundary}`;
-    if (changed || this.dirty || (this.style.id === "minimal" && skyKey !== this.minimalSkyKey)) {
+    // The pixel skies and Swiss paper repaint every twelfth of an hour, so
+    // their colours, sun and moon move smoothly.
+    const skyKey = this.style.id === "original" ? "" : `${Math.floor(this.celestialHour * 12)}`;
+    if (changed || this.dirty || skyKey !== this.skyKey) {
       this.dirty = false;
-      this.minimalSkyKey = skyKey;
-      const background = this.style.id === "minimal" ? undefined : this.backgrounds.get(this.style.id);
-      if (background?.complete && background.naturalWidth > 0) {
-        this.drawBackground(background, this.model.drawnDaylight());
+      this.skyKey = skyKey;
+      if (this.style.id === "swiss") {
+        this.drawSwiss(this.celestialHour, this.model.drawnDaylight());
         return true;
       }
       this.drawStatic(this.model.drawnDaylight());
@@ -152,89 +148,81 @@ export class Scenery {
       this.celestialBox = this.minimalCelestialBox();
       return true;
     }
-    if (this.style.id === "minimal") {
-      const next = this.minimalCelestialBox();
-      if (JSON.stringify(next) !== JSON.stringify(this.celestialBox)) {
-        if (this.celestialBox) this.patchBox(this.celestialBox);
-        if (next) this.patchBox(next);
-        this.celestialBox = next;
-      }
+    if (this.style.id === "swiss") return false;
+    if (!this.pixelSky()) {
+      this.patchRotors();
+      return false;
     }
-    if (this.style.id === "minimal" || !this.backgrounds.get(this.style.id)?.naturalWidth) this.patchRotors();
+    // Clouds drift with the wind, so the pixel skies are put together again
+    // about twenty times a second; the hills stay cached.
+    this.cloudDrift += delta * (6 + 18 * this.model.wind());
+    this.sinceCompose += delta;
+    if (this.sinceCompose >= 0.05) {
+      this.sinceCompose = 0;
+      this.composeAll();
+    } else this.patchRotors();
     return false;
   }
 
-  private drawBackground(image: HTMLImageElement, day: number): void {
+  private pixelSky(): boolean {
+    return this.style.id === "minimal" || this.style.id === "cosy";
+  }
+
+  /** Drafting paper that turns into a navy blueprint at night. The sun and
+   * moon run along a timetable arc with one tick per two hours. */
+  private drawSwiss(hour: number, day: number): void {
+    const ctx = this.ctx;
     const w = this.canvas.width;
     const h = this.canvas.height;
-    const scale = Math.max(w / image.naturalWidth, h / image.naturalHeight);
-    const iw = image.naturalWidth * scale;
-    const ih = image.naturalHeight * scale;
-    this.ctx.setTransform(1, 0, 0, 1, 0, 0);
-    this.ctx.imageSmoothingEnabled = this.style.id === "swiss";
-    this.ctx.drawImage(image, (w - iw) / 2, (h - ih) / 2, iw, ih);
-    const dusk = (1 - Math.abs(day * 2 - 1)) * 0.18;
-    if (this.style.id !== "swiss") {
-      this.ctx.fillStyle = `rgba(226, 121, 56, ${dusk})`;
-      this.ctx.fillRect(0, 0, w, h);
+    ctx.setTransform(1, 0, 0, 1, 0, 0);
+    // Warm through dawn and dusk, so the half-light is not a flat grey.
+    const dusk = 1 - Math.abs(day * 2 - 1);
+    const paper = css(lerpColor(lerpColor(hex("#1b2c47"), hex("#f7f5ee"), day), hex("#ffd9ae"), dusk * 0.45));
+    ctx.fillStyle = paper;
+    ctx.fillRect(0, 0, w, h);
+    const line = css(withAlpha(lerpColor(hex("#9fc4dc"), hex("#55788a"), day), 0.18));
+    const cell = Math.max(16, Math.round(h / 18));
+    ctx.fillStyle = line;
+    for (let x = w % cell; x < w; x += cell) ctx.fillRect(x, 0, 1, h);
+    for (let y = 0; y < h; y += cell) ctx.fillRect(0, y, w, 1);
+
+    const ink = css(lerpColor(hex("#cfe2ee"), hex("#294a63"), day));
+    const sun = minimalIsSun(hour);
+    const cx = w * 0.88, cy = h * 0.4;
+    const reach = Math.min(w * 0.07, h * 0.13);
+    const at = (progress: number) => ({ x: cx - Math.cos(Math.PI * progress) * reach, y: cy - Math.sin(Math.PI * progress) * reach });
+    ctx.save();
+    ctx.strokeStyle = ink;
+    ctx.fillStyle = ink;
+    ctx.lineWidth = Math.max(1.5, h / 450);
+    ctx.globalAlpha = 0.45;
+    ctx.beginPath();
+    ctx.arc(cx, cy, reach, Math.PI, TAU);
+    ctx.moveTo(cx - reach * 1.25, cy);
+    ctx.lineTo(cx + reach * 1.25, cy);
+    ctx.stroke();
+    for (let i = 0; i <= 6; i++) {
+      const tick = at(i / 6);
+      ctx.beginPath();
+      ctx.arc(tick.x, tick.y, ctx.lineWidth * 1.4, 0, TAU);
+      ctx.fill();
     }
-    this.ctx.fillStyle = this.style.id === "swiss"
-      ? `rgba(71, 102, 122, ${(1 - day) * 0.3})`
-      : `rgba(13, 22, 49, ${(1 - day) * 0.7})`;
-    this.ctx.fillRect(0, 0, w, h);
-    if (this.style.id === "swiss") {
-      const ctx = this.ctx;
-      const cx = w * 0.88, cy = h * 0.15, radius = Math.max(6, h * 0.018);
-      const sun = Math.max(0, day * 2 - 1), moon = Math.max(0, 1 - day * 2);
-      ctx.save();
-      ctx.strokeStyle = "#405f71";
-      ctx.lineWidth = Math.max(1, h / 700);
-      ctx.globalAlpha = Math.max(sun, moon) * 0.65;
-      if (sun > 0) {
-        ctx.beginPath();
-        ctx.arc(cx, cy, radius, 0, TAU);
-        for (let i = 0; i < 8; i++) {
-          const angle = i * TAU / 8;
-          ctx.moveTo(cx + Math.cos(angle) * radius * 1.3, cy + Math.sin(angle) * radius * 1.3);
-          ctx.lineTo(cx + Math.cos(angle) * radius * 1.6, cy + Math.sin(angle) * radius * 1.6);
-        }
-        ctx.stroke();
-      } else if (moon > 0) {
-        ctx.beginPath();
-        ctx.arc(cx, cy, radius, -Math.PI / 2, Math.PI / 2);
-        ctx.quadraticCurveTo(cx - radius * 0.8, cy, cx, cy - radius);
-        ctx.stroke();
-      }
-      ctx.restore();
-    } else {
-      const ctx = this.ctx;
-      const unit = Math.max(2, Math.round(h / 240));
-      const cx = Math.round(w * 0.88 / unit) * unit, cy = Math.round(h * 0.15 / unit) * unit;
-      ctx.save();
-      ctx.globalAlpha = Math.max(0, (day - 0.5) * 2);
-      ctx.fillStyle = "#ffeba6";
-      for (let row = -4; row <= 4; row++) {
-        const half = Math.floor(Math.sqrt(25 - row * row));
-        ctx.fillRect(cx - half * unit, cy + row * unit, (2 * half + 1) * unit, unit);
-      }
-      ctx.globalAlpha = 1 - day;
-      ctx.fillStyle = "#e7ebd8";
-      for (const star of this.model.stars) {
-        if (star.y > 300) continue;
-        const x = Math.round(star.x / W * w / unit) * unit;
-        const y = Math.round(star.y / H * h / unit) * unit;
-        ctx.fillRect(x, y, unit, unit);
-      }
-      ctx.globalAlpha = Math.max(0, 1 - day * 2);
-      for (let row = -4; row <= 4; row++) {
-        for (let col = -4; col <= 4; col++) {
-          if (col * col + row * row <= 16 && (col - 2) ** 2 + (row + 2) ** 2 > 12) {
-            ctx.fillRect(cx + col * unit, cy + row * unit, unit, unit);
-          }
-        }
-      }
-      ctx.restore();
+    const progress = sun ? (fposmod(hour, 24) - 5.5) / 13 : fposmod(hour - 18.5, 24) / 11;
+    const body = at(Math.max(0, Math.min(1, progress)));
+    const radius = Math.max(8, h * 0.022);
+    ctx.globalAlpha = 1;
+    ctx.beginPath();
+    ctx.arc(body.x, body.y, radius, 0, TAU);
+    ctx.fillStyle = sun ? "#f0a93c" : "#e8eef2";
+    ctx.fill();
+    ctx.stroke();
+    if (!sun) {
+      ctx.beginPath();
+      ctx.arc(body.x + radius * 0.45, body.y - radius * 0.3, radius * 0.75, 0, TAU);
+      ctx.fillStyle = paper;
+      ctx.fill();
     }
+    ctx.restore();
   }
 
   // --- Cached layers (only when the light changes) ------------------------
@@ -274,16 +262,36 @@ export class Scenery {
       const pts = this.hillPoints(li);
       slab.ctx.moveTo(pts[0], H);
       for (let i = 0; i < pts.length; i += 2) {
-        if (this.style.id === "minimal" && i > 0) slab.ctx.lineTo(pts[i], pts[i - 1]);
+        if (this.pixelSky() && i > 0) slab.ctx.lineTo(pts[i], pts[i - 1]);
         slab.ctx.lineTo(pts[i], pts[i + 1]);
       }
       slab.ctx.lineTo(W, H);
       slab.ctx.closePath();
       slab.ctx.fill();
+      if (this.style.id === "cosy") this.drawRidgeDetail(slab.ctx, li, hillCols[li], day);
       if (li + 1 < LAYERS.length) this.drawTowers(slab.ctx, li + 1, hillCols[li + 1], day);
     }
     for (let li = 0; li < LAYERS.length; li++) this.drawRotorSprite(li, this.turbineColor(li, hillCols[li], day));
     this.boxes = this.model.turbines.map((t) => this.rotorBox(t));
+  }
+
+  /** Stepped fir trees along a Cosy ridge, and warm windows after dark. */
+  private drawRidgeDetail(ctx: CanvasRenderingContext2D, li: number, hillCol: Rgba, day: number): void {
+    const L = LAYERS[li];
+    const size = 1 + li * 0.45;
+    ctx.fillStyle = css(darkened(hillCol, 0.22));
+    for (let x = Math.floor(this.xLeft / 26) * 26, i = 0; x <= W; x += 26, i++) {
+      const n = Math.abs(Math.sin(x * 12.9898 + li * 78.233) * 43758.5453) % 1;
+      if (n > 0.55) continue;
+      const y = Math.round(hill(L, x) / 4) * 4 + 6;
+      for (const [w, up] of [[14, 0], [10, 6], [6, 12], [2, 18]]) ctx.fillRect(x - w * size / 2, y - (up + 6) * size, w * size, 6 * size);
+    }
+    if (day > 0.45 || li === 0) return;
+    ctx.fillStyle = css([1, 0.84, 0.45, (0.45 - day) * 2]);
+    for (let x = Math.floor(this.xLeft / 97) * 97 + li * 31; x <= W; x += 97) {
+      ctx.fillRect(x, hill(L, x) + 26, 4, 4);
+      ctx.fillRect(x + 11, hill(L, x + 11) + 30, 4, 4);
+    }
   }
 
   /** Design units -> device pixels of a slab whose first row is y0. */
@@ -296,11 +304,11 @@ export class Scenery {
   private hillPoints(li: number): number[] {
     const L = LAYERS[li];
     const out: number[] = [];
-    const step = this.style.id === "minimal" ? 4 : 10;
+    const step = this.pixelSky() ? 4 : 10;
     let x = Math.floor(this.xLeft / step) * step;
     while (x <= W) {
       const y = hill(L, x);
-      out.push(x, this.style.id === "minimal" ? Math.round(y / step) * step : y);
+      out.push(x, this.pixelSky() ? Math.round(y / step) * step : y);
       x += step;
     }
     return out;
@@ -319,8 +327,8 @@ export class Scenery {
     const mid = lerpColor(lerpColor(this.style.sky.midNight, this.style.sky.midDay, day), this.style.sky.dusk, dusk * 0.55);
     const low = lerpColor(this.style.sky.lowNight, this.style.sky.lowDay, day);
     const x0 = this.xLeft - 1;
-    if (this.style.id === "minimal") {
-      this.drawMinimalSky(ctx);
+    if (this.pixelSky()) {
+      this.drawPixelSky(ctx);
     } else {
       const g = ctx.createLinearGradient(0, 0, 0, H);
       g.addColorStop(0, css(top));
@@ -330,7 +338,7 @@ export class Scenery {
       ctx.fillRect(x0, 0, W - x0 + 1, H);
     }
 
-    const starDay = this.style.id === "minimal"
+    const starDay = this.pixelSky()
       ? Math.min(1, Math.max(0, (this.celestialHour - 4.5) / 2), Math.max(0, (19.5 - this.celestialHour) / 2))
       : day;
     if (starDay < 0.98) {
@@ -348,7 +356,7 @@ export class Scenery {
     // Fade each body to zero before the other appears.
     const sun = Math.max(0, day * 2 - 1);
     const moon = Math.max(0, 1 - day * 2);
-    if (this.style.id === "minimal") return;
+    if (this.pixelSky()) return;
     if (sun > 0) {
       const sx = SUN_POS.x + 40 * (1.0 - day);
       const sy = SUN_POS.y + 90 * (1.0 - day);
@@ -364,53 +372,49 @@ export class Scenery {
     }
   }
 
-  private drawMinimalSky(ctx: CanvasRenderingContext2D): void {
-    const palettes: Record<MinimalSkyPalette, readonly [Rgba, Rgba, Rgba]> = {
-      day: [hex("#7ea3c0"), hex("#eca46e"), hex("#f7c77f")],
-      warm: [hex("#e99a65"), hex("#f2ad70"), hex("#fbd08a")],
-      night: [hex("#18283f"), hex("#35435a"), hex("#425064")],
+  /** Flat colour steps joined by dithered seams, after the concept skies. */
+  private drawPixelSky(ctx: CanvasRenderingContext2D): void {
+    const stops = skyColors(this.style.id as "cosy" | "minimal", this.celestialHour).map((c) => hex(c));
+    const bands = 7;
+    const colour = (i: number) => {
+      const t = i / (bands - 1) * 2;
+      return css(t <= 1 ? lerpColor(stops[0], stops[1], t) : lerpColor(stops[1], stops[2], t - 1));
     };
     const x0 = Math.floor(this.xLeft / 6) * 6;
     const bayer = [0, 8, 2, 10, 12, 4, 14, 6, 3, 11, 1, 9, 15, 7, 13, 5];
-    const band = (start: number, upper: Rgba, lower: Rgba) => {
-      for (let row = 0; row < 12; row++) {
-        const below = row >= 6;
-        const threshold = below ? (12 - row) / 12 * 16 : (row + 1) / 12 * 16;
-        ctx.fillStyle = css(below ? upper : lower);
+    const top = (i: number) => i === 0 ? 0 : 70 + (i - 1) * 90;
+    for (let i = 0; i < bands; i++) {
+      ctx.fillStyle = colour(i);
+      ctx.fillRect(x0, top(i), W - x0, H - top(i));
+    }
+    for (let i = 1; i < bands; i++) {
+      for (let row = 0; row < 8; row++) {
+        const below = row >= 4;
+        const threshold = below ? (8 - row) / 8 * 16 : (row + 1) / 8 * 16;
+        ctx.fillStyle = colour(below ? i - 1 : i);
         for (let x = x0; x < W; x += 6) {
           const col = ((Math.round(x / 6) % 4) + 4) % 4;
-          if (bayer[(row % 4) * 4 + col] < threshold) ctx.fillRect(x, start + row * 4, 2, 2);
+          if (bayer[(row % 4) * 4 + col] < threshold) ctx.fillRect(x, top(i) - 16 + row * 4, 3, 3);
         }
       }
-    };
-    const palette = (colors: readonly [Rgba, Rgba, Rgba], clipTop = 0) => {
-      ctx.fillStyle = css(colors[0]);
-      ctx.fillRect(x0, 0, W - x0, H);
-      ctx.fillStyle = css(colors[1]);
-      ctx.fillRect(x0, 220, W - x0, H - 220);
-      ctx.fillStyle = css(colors[2]);
-      ctx.fillRect(x0, 414, W - x0, H - 414);
-      if (clipTop < 244) band(196, colors[0], colors[1]);
-      if (clipTop < 438) band(390, colors[1], colors[2]);
-    };
-    const state = minimalSkyState(this.celestialHour);
-    palette(palettes[state.upper]);
-    if (state.upper !== state.lower && state.boundary < H) {
-      ctx.save();
-      ctx.beginPath();
-      ctx.rect(x0, Math.max(0, state.boundary), W - x0, H);
-      ctx.clip();
-      palette(palettes[state.lower], state.boundary);
-      ctx.restore();
-      if (state.boundary > -24) {
-        const index = state.boundary < 220 ? 0 : state.boundary < 414 ? 1 : 2;
-        band(state.boundary - 24, palettes[state.upper][index], palettes[state.lower][index]);
+    }
+  }
+
+  /** Stepped clouds, lit by the horizon colour. */
+  private drawClouds(ctx: CanvasRenderingContext2D): void {
+    const [, mid, low] = skyColors(this.style.id as "cosy" | "minimal", this.celestialHour);
+    const span = W - this.xLeft + 300;
+    ctx.fillStyle = css(withAlpha(lerpColor(hex(low), hex(mid), 0.25), 0.75));
+    for (const [at, y, size] of [[80, 120, 1.3], [430, 215, 0.8], [700, 80, 1], [980, 250, 1.1], [1190, 165, 0.7]]) {
+      const x = Math.round((this.xLeft - 150 + fposmod(at + this.cloudDrift, span)) / 4) * 4;
+      for (const [dx, dy, w] of [[36, -16, 56], [16, -8, 112], [0, 0, 168], [24, 8, 104]]) {
+        ctx.fillRect(x + dx * size, y + dy * size, w * size, 8 * size);
       }
     }
   }
 
   private minimalCelestialBox(): Box | null {
-    if (this.style.id !== "minimal") return null;
+    if (!this.pixelSky()) return null;
     const pos = minimalCelestialPosition(this.celestialHour, minimalIsSun(this.celestialHour));
     const x = Math.max(0, Math.floor((pos.x - 56 - this.xLeft) * this.scale));
     const y = Math.max(0, Math.floor((pos.y - 56) * this.scale));
@@ -463,7 +467,7 @@ export class Scenery {
       if (t.layer !== li) continue;
       const s = t.s;
       ctx.beginPath();
-      const base = t.base + (this.style.id === "minimal" ? 5 : 0);
+      const base = t.base + (this.pixelSky() ? 5 : 0);
       ctx.moveTo(t.x - 3 * s, base);
       ctx.lineTo(t.x - 1.2 * s, t.y);
       ctx.lineTo(t.x + 1.2 * s, t.y);
@@ -532,6 +536,10 @@ export class Scenery {
       this.design(ctx, 0);
       this.drawMinimalCelestial(ctx);
     }
+    if (this.pixelSky()) {
+      this.design(ctx, 0);
+      this.drawClouds(ctx);
+    }
     for (let li = 0; li < LAYERS.length; li++) {
       this.drawRotors(li, null);
       ctx.setTransform(1, 0, 0, 1, 0, 0);
@@ -561,6 +569,10 @@ export class Scenery {
         box.y < body.y + body.h && box.y + box.h > body.y) {
       this.design(ctx, 0);
       this.drawMinimalCelestial(ctx);
+    }
+    if (this.pixelSky()) {
+      this.design(ctx, 0);
+      this.drawClouds(ctx);
     }
     for (let li = 0; li < LAYERS.length; li++) {
       this.drawRotors(li, box);

@@ -353,7 +353,8 @@ function MenuSheet({ game, phone, fullscreen }: { game: GameApi; phone: boolean;
       )}
       <Pick title={L("Bestenliste", "Leaderboard")} text={L("Deine besten Spiele mit Punkten", "Your best games with points")} onClick={() => game.showOverlay({ kind: "highscores", back: "menu" })} minHeight={62} />
       <Pick title={L("Neues Spiel", "New game")} text={L("Land wählen und neu anfangen", "Pick a country and start over")} onClick={() => game.showOverlay({ kind: "start", canContinue: false, saveText: "" })} minHeight={62} />
-      <Pick title={L("Spielstil", "Visual style")} text={L("Aussehen von Karte und Oberfläche ändern", "Change the map and interface appearance")} onClick={() => game.showOverlay({ kind: "styles", back: "menu" })} minHeight={62} />
+      {/* Desktop has the selector at the top right; phones only have the menu. */}
+      <span class="menu-style"><Pick title={L("Spielstil", "Visual style")} text={L("Aussehen von Karte und Oberfläche ändern", "Change the map and interface appearance")} onClick={() => game.showOverlay({ kind: "styles", back: "menu" })} minHeight={62} /></span>
       <Pick title={L("Was ist neu", "What's new")} text={L(`Das letzte Update: ${NEWS[0].date}`, `Latest update: ${NEWS[0].date}`)} onClick={() => game.showOverlay({ kind: "news", back: "menu", entries: NEWS.slice(0, 1) })} minHeight={62} />
       <Pick title="Credits" text={L("Schriften, Klänge, Bibliotheken", "Fonts, sounds, libraries")} onClick={() => game.showOverlay({ kind: "credits", back: "menu" })} minHeight={62} />
       <Pick title={Stats.PRIVACY_TITLE} text={L("Was das Spiel speichert und schickt", "What the game stores and sends")} onClick={() => game.showOverlay({ kind: "privacy", back: "menu" })} minHeight={62} />

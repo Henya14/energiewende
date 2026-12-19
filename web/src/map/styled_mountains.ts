@@ -54,6 +54,13 @@ export function drawStyledMountains(
         else swissPeak(ctx, x, y, step);
       }
     }
+    // Areas narrower than the lattice still show as mountains.
+    if (maxX - minX < step * 2 || maxY - minY < step * 2) {
+      const cx = (minX + maxX) / 2, cy = (minY + maxY) / 2;
+      if (style === "cosy") cosyPeak(ctx, cx, cy, step, 0.5);
+      else if (style === "minimal") pixelPeak(ctx, cx, cy, step);
+      else swissPeak(ctx, cx, cy, step);
+    }
     ctx.restore();
   }
   return true;
@@ -87,8 +94,8 @@ function cosyPeak(ctx: Ctx, x: number, y: number, step: number, n: number): void
 }
 
 function pixelPeak(ctx: Ctx, x: number, y: number, step: number): void {
-  const pixel = step / 14;
-  ctx.fillStyle = "rgba(113,139,126,0.45)";
+  const pixel = step / 11;
+  ctx.fillStyle = "rgba(104,128,120,0.9)";
   // Two stepped peaks, rather than anti-aliased diagonal strokes.
   for (let i = 0; i < 4; i++) {
     ctx.fillRect(x - (4 - i) * pixel, y - i * pixel, pixel, pixel);
@@ -96,7 +103,7 @@ function pixelPeak(ctx: Ctx, x: number, y: number, step: number): void {
     ctx.fillRect(x + (3 + i) * pixel, y - (i + 1) * pixel, pixel, pixel);
     ctx.fillRect(x + (7 + i) * pixel, y - (4 - i) * pixel, pixel, pixel);
   }
-  ctx.fillStyle = "rgba(245,245,222,0.62)";
+  ctx.fillStyle = "rgba(250,250,232,0.95)";
   ctx.fillRect(x, y - 3 * pixel, pixel, pixel);
   ctx.fillRect(x + 7 * pixel, y - 4 * pixel, pixel, pixel);
 }
@@ -105,5 +112,5 @@ function swissPeak(ctx: Ctx, x: number, y: number, step: number): void {
   const s = step / 38;
   polyline(ctx, [{ x: x - 9 * s, y }, { x: x - 5 * s, y: y - 6 * s },
     { x: x - 1 * s, y }, { x: x + 3 * s, y: y - 6 * s },
-    { x: x + 7 * s, y }], withAlpha("#667f8b", 0.48), 0.8);
+    { x: x + 7 * s, y }], withAlpha("#4f6b78", 0.95), 0.8);
 }

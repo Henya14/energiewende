@@ -50,8 +50,9 @@ export function pickColor(id: number, mix: readonly number[]): number {
   const total = mix[0] + mix[1] + mix[2];
   if (total <= 0.0) return 0;
   const pick = fposmod(id * 0.618034, 1.0) * total;
-  if (pick <= mix[0]) return 0;
-  if (pick <= mix[0] + mix[1]) return 1;
+  // The first pick is exactly 0: a source that delivers nothing must not take it.
+  if (mix[0] > 0 && pick <= mix[0]) return 0;
+  if (mix[1] > 0 && pick <= mix[0] + mix[1]) return 1;
   return 2;
 }
 

@@ -340,7 +340,14 @@ export const PICKABLE_STYLES: readonly Style[] = [
     tower: { day: hex("#eef1f2"), moon: hex("#e9e4cf") },
   },
   { ...STYLES[3], id: "cosy", nameDE: "Gemütliches Abendrot", nameEN: "Cosy sunset",
-    descriptionDE: "Warme 16-Bit-Landschaft", descriptionEN: "Warm 16-bit landscape" },
+    descriptionDE: "Warme 16-Bit-Landschaft", descriptionEN: "Warm 16-bit landscape",
+    layers: [
+      [hex("#3b3159"), hex("#8f86a8")],
+      [hex("#2a2547"), hex("#6c7471"), ],
+      [hex("#1c1b35"), hex("#4f6450")],
+    ],
+    tower: { day: hex("#f6ead2"), moon: hex("#efe6cc") },
+  },
   { ...STYLES[0], id: "minimal", nameDE: "Minimales Pixelnetz", nameEN: "Minimal pixel grid",
     descriptionDE: "Klare Retro-Pixelgrafik", descriptionEN: "Clean retro pixel art",
     layers: [

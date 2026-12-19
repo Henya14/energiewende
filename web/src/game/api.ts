@@ -78,7 +78,7 @@ export type Overlay =
   | { kind: "highscores"; back: "start" | "menu" }
   | { kind: "credits"; back: "start" | "menu" | "game" }
   | { kind: "privacy"; back: "start" | "menu" }
-  | { kind: "styles"; back: "menu" }
+  | { kind: "styles"; back: "menu"; first?: boolean }
   /** "Was ist neu" after an update (news.ts). */
   | { kind: "news"; back: "start" | "menu"; entries: readonly NewsEntry[] }
   | { kind: "feedback"; back: "start" | "menu" | "game" | "end" }
@@ -109,6 +109,8 @@ export interface Settings {
   country: string;
   /** Visual style ID (scenery/styles.ts STYLES). */
   style: string;
+  /** False until the player has picked a style once (first-visit chooser). */
+  styleChosen: boolean;
 }
 
 /** Result of writing the save (localStorage can be full or blocked). */
@@ -118,6 +120,8 @@ export interface GameApi {
   readonly sim: Sim | null;
   readonly view: MapView;
   readonly tool: Tool;
+  /** Closes the first-visit style chooser. */
+  finishStylePick(): void;
   /** Speed index into Config.SPEEDS; 0 = paused. */
   readonly speed: number;
   readonly toasts: readonly Toast[];

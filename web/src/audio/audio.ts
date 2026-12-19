@@ -24,7 +24,8 @@ export class GameAudio {
   // another tab; a new pick is heard at the next effect).
   readonly output = new WebAudioOutput(() => loadChoice(storage()));
   readonly director = new SoundDirector(this.output);
-  private readonly onGesture = (): void => this.gesture();
+  private readonly onGesture = (e: Event): void => this.gesture(e.type as (typeof GESTURES)[number]);
+  private starting: ReturnType<typeof setTimeout> | null = null;
   private readonly onVisibility = (): void => this.visibility();
 
   /** soundOn reads the sound setting (game.settings.sound), live. */
@@ -37,11 +38,22 @@ export class GameAudio {
     document.addEventListener("visibilitychange", this.onVisibility);
   }
 
-  private gesture(): void {
-    // Godot's `unlocked`: the first press. The context is made here, in the
-    // gesture, and resumed on later gestures if a browser suspended it.
+  private gesture(type: (typeof GESTURES)[number]): void {
     this.director.setEnabled(this.soundOn());
-    this.director.unlock();
+    if (this.director.unlocked) return this.resumeIfPlaying();
+    // The first press starts the browser's audio system, which blocks for
+    // about 200 ms. Wait until the click is over and drawn, or it feels stuck.
+    // pointerdown is skipped so the rest of this click is not held up. A
+    // browser that wants resume() inside a gesture gets it on the next one.
+    if (type === "pointerdown" || this.starting !== null) return;
+    this.starting = setTimeout(() => {
+      this.starting = null;
+      this.director.unlock();
+      this.resumeIfPlaying();
+    }, 60);
+  }
+
+  private resumeIfPlaying(): void {
     if (this.director.playing() && document.visibilityState !== "hidden") this.output.resume();
   }
 
@@ -58,6 +70,7 @@ export class GameAudio {
   }
 
   dispose(): void {
+    if (this.starting !== null) clearTimeout(this.starting);
     for (const type of GESTURES) window.removeEventListener(type, this.onGesture);
     document.removeEventListener("visibilitychange", this.onVisibility);
     this.output.suspend();

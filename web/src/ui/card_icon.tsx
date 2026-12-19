@@ -213,6 +213,8 @@ const ICON_ART: Readonly<Record<string, ArtCell>> = {
   gas: ["map", 3], h2: ["map", 7], coin: ["states", 7], eco: ["symbols", 7], clock: ["symbols", 8],
 };
 
+const LINE_SHAPES: ReadonlySet<string> = new Set(["line", "mid_line", "big_line"]);
+
 function ArtSprite({ cell }: { cell: ArtCell }) {
   const [sheet, index] = cell;
   return <span class="art-sprite" aria-hidden="true" style={{
@@ -231,8 +233,10 @@ export function CountryArt({ country }: { country: string }) {
 /** A tool's picture (or "undo") for the phone tool bar, `size` CSS px. */
 export function ToolIcon({ tool, size = 26 }: { tool: Tool | "undo"; size?: number }) {
   return (
-    <span class="style-icon" style={{ width: size, height: size }} aria-hidden="true">
-      <ArtSprite cell={TOOL_ART[tool]} />
+    <span class={tool === "wind" ? "style-icon wind-art" : "style-icon"} style={{ width: size, height: size }} aria-hidden="true">
+      {/* The sheets' cables are hair-thin at icon size: lines keep the drawn shape.
+        * The wind cell holds the whole turbine, rotor on its hub (style_art.ts). */}
+      {!tool.startsWith("line_") && <ArtSprite cell={TOOL_ART[tool]} />}
       <svg width={size} height={size} viewBox="0 0 32 32" style={{ overflow: "visible" }}>
         <Shape kind={tool === "undo" ? "undo" : TOOL_SHAPES[tool]} />
       </svg>
@@ -243,9 +247,10 @@ export function ToolIcon({ tool, size = 26 }: { tool: Tool | "undo"; size?: numb
 export function CardIcon({ icon, cardId }: { icon: string; cardId?: string }) {
   const plus = icon.endsWith("+");
   const kind = plus ? icon.slice(0, -1) : icon;
-  const art = (cardId ? CARD_ART[cardId] : undefined) ?? ICON_ART[icon];
+  // Lines keep the drawn shape: the sheets' cables are a hairline at this size.
+  const art = (cardId ? CARD_ART[cardId] : undefined) ?? (LINE_SHAPES.has(icon) ? undefined : ICON_ART[icon]);
   return (
-    <span class="style-icon card-art" aria-hidden="true">
+    <span class={icon === "wind" ? "style-icon card-art wind-art" : "style-icon card-art"} aria-hidden="true">
       {art && <ArtSprite cell={art} />}
       <svg width={32} height={32} viewBox="0 0 32 32" style={{ overflow: "visible" }}>
         <circle cx={C} cy={C} r={15} fill={Config.C_CARD_EDGE} fill-opacity={0.35} />

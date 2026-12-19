@@ -38,6 +38,20 @@ export interface NewsEntry {
 /** Newest first. Add a new entry on top for the next update. */
 export const NEWS: readonly NewsEntry[] = [
   {
+    // Henrik, 2026-12-19: three new looks, picked once on the first visit.
+    id: "2026-12-19b",
+    date: L("19. Dezember 2026", "December 19, 2026"),
+    headline: L("Such dir deinen Stil aus", "Pick your style"),
+    items: [
+      { title: L("Drei neue Stile", "Three new styles"), text: L("Gemütliches Abendrot, Minimales Pixelnetz und Schweizer Netzplan. Original bleibt.", "Cosy sunset, Minimal pixel grid and Swiss transit plan. Original stays.") },
+      { title: L("Ausprobieren und wählen", "Try and choose"), text: L("Beim ersten Start klickst du dich durch und nimmst, was dir gefällt.", "On your first start you click through them and keep the one you like.") },
+      { title: L("Jederzeit wechseln", "Switch at any time"), text: L("Am Computer oben rechts, am Handy im Menü.", "At the top right on a computer, in the menu on a phone.") },
+      { title: L("Tag und Nacht", "Day and night"), text: L("Sonne, Mond, Wolken und Windräder bewegen sich im Hintergrund.", "Sun, moon, clouds and turbines move in the background.") },
+      { title: L("Fehler behoben", "Bug fixed"), text: L("Auf einer Trasse mit nur Kohlestrom lief manchmal eine grüne Kugel.", "A green ball sometimes ran along a line that carried only coal power.") },
+      { title: L("Weniger Ruckeln", "Less stutter"), text: L("Der erste Klick und der Stilwechsel reagieren schneller.", "The first click and switching styles respond faster.") },
+    ],
+  },
+  {
     // Henrik and Sven, 2026-12-19: the price was hidden on the left, new areas came as a surprise.
     id: "2026-12-19a",
     date: L("19. Dezember 2026", "December 19, 2026"),

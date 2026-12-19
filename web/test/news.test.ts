@@ -85,7 +85,7 @@ describe("the big release of 2026-12-16", () => {
     st.setItem(HIGHSCORE_KEY, "[]");
     st.setItem(NEWS_KEY, "2026-12-15");
     // The big release of 2026-12-17 comes on top of it; the covered ones never show.
-    expect(unseenNews(st).map((e) => e.id)).toEqual(["2026-12-19a", "2026-12-18d", "2026-12-18c", "2026-12-18b", "2026-12-18a", "2026-12-17i", "2026-12-17h", "2026-12-17g", "2026-12-17f", "2026-12-17e", "2026-12-16c"]);
+    expect(unseenNews(st).map((e) => e.id)).toEqual(["2026-12-19b", "2026-12-19a", "2026-12-18d", "2026-12-18c", "2026-12-18b", "2026-12-18a", "2026-12-17i", "2026-12-17h", "2026-12-17g", "2026-12-17f", "2026-12-17e", "2026-12-16c"]);
     // Every item of the covered entries is in the big one (the drag hint only once).
     const big = NEWS.find((e) => e.id === "2026-12-16c")!;
     expect(big.headline).toBeTruthy();
@@ -103,7 +103,7 @@ describe("the big release of 2026-12-16", () => {
     const st = new FakeStorage();
     st.setItem(HIGHSCORE_KEY, "[]");
     st.setItem(NEWS_KEY, "2026-12-16b");
-    expect(unseenNews(st).map((e) => e.id)).toEqual(["2026-12-19a", "2026-12-18d", "2026-12-18c", "2026-12-18b", "2026-12-18a", "2026-12-17i", "2026-12-17h", "2026-12-17g", "2026-12-17f", "2026-12-17e", "2026-12-16c"]);
+    expect(unseenNews(st).map((e) => e.id)).toEqual(["2026-12-19b", "2026-12-19a", "2026-12-18d", "2026-12-18c", "2026-12-18b", "2026-12-18a", "2026-12-17i", "2026-12-17h", "2026-12-17g", "2026-12-17f", "2026-12-17e", "2026-12-16c"]);
   });
 
   it("every line exists in English too", async () => {
@@ -135,7 +135,7 @@ describe("the big release of 2026-12-17", () => {
       const st = new FakeStorage();
       st.setItem(HIGHSCORE_KEY, "[]");
       st.setItem(NEWS_KEY, seen);
-      expect(unseenNews(st).map((e) => e.id), seen).toEqual(["2026-12-19a", "2026-12-18d", "2026-12-18c", "2026-12-18b", "2026-12-18a", "2026-12-17i", "2026-12-17h", "2026-12-17g", "2026-12-17f", "2026-12-17e"]);
+      expect(unseenNews(st).map((e) => e.id), seen).toEqual(["2026-12-19b", "2026-12-19a", "2026-12-18d", "2026-12-18c", "2026-12-18b", "2026-12-18a", "2026-12-17i", "2026-12-17h", "2026-12-17g", "2026-12-17f", "2026-12-17e"]);
     }
   });
 
@@ -179,7 +179,7 @@ describe("the balance release of 2026-12-17 (less luck, more skill)", () => {
     const st = new FakeStorage();
     st.setItem(HIGHSCORE_KEY, "[]");
     st.setItem(NEWS_KEY, "2026-12-17e");
-    expect(unseenNews(st).map((e) => e.id)).toEqual(["2026-12-19a", "2026-12-18d", "2026-12-18c", "2026-12-18b", "2026-12-18a", "2026-12-17i", "2026-12-17h", "2026-12-17g", "2026-12-17f"]);
+    expect(unseenNews(st).map((e) => e.id)).toEqual(["2026-12-19b", "2026-12-19a", "2026-12-18d", "2026-12-18c", "2026-12-18b", "2026-12-18a", "2026-12-17i", "2026-12-17h", "2026-12-17g", "2026-12-17f"]);
     const text = JSON.stringify(NEWS.find((e) => e.id === "2026-12-17f"));
     for (const fact of ["Dunkelflaute", "2 Stunden früher", "einzige Trasse", "★★★ ab 92", "★★★ ab 75", "jedes dritte", "HGÜ"]) expect(text, fact).toContain(fact);
   });
@@ -209,7 +209,7 @@ describe("the achievements release of 2026-12-17", () => {
     const st = new FakeStorage();
     st.setItem(HIGHSCORE_KEY, "[]");
     st.setItem(NEWS_KEY, "2026-12-17f");
-    expect(unseenNews(st).map((e) => e.id)).toEqual(["2026-12-19a", "2026-12-18d", "2026-12-18c", "2026-12-18b", "2026-12-18a", "2026-12-17i", "2026-12-17h", "2026-12-17g"]);
+    expect(unseenNews(st).map((e) => e.id)).toEqual(["2026-12-19b", "2026-12-19a", "2026-12-18d", "2026-12-18c", "2026-12-18b", "2026-12-18a", "2026-12-17i", "2026-12-17h", "2026-12-17g"]);
     const text = JSON.stringify(NEWS.find((e) => e.id === "2026-12-17g"));
     for (const fact of ["6 Windparks, 2 davon auf See", "am Netz", "Ende Tag 4", "Polen: Tag 5", "18 statt 21", "HGÜ"]) expect(text, fact).toContain(fact);
   });
@@ -239,7 +239,7 @@ describe("Sven's release of 2026-12-17", () => {
     const st = new FakeStorage();
     st.setItem(HIGHSCORE_KEY, "[]");
     st.setItem(NEWS_KEY, "2026-12-17g");
-    expect(unseenNews(st).map((e) => e.id)).toEqual(["2026-12-19a", "2026-12-18d", "2026-12-18c", "2026-12-18b", "2026-12-18a", "2026-12-17i", "2026-12-17h"]);
+    expect(unseenNews(st).map((e) => e.id)).toEqual(["2026-12-19b", "2026-12-19a", "2026-12-18d", "2026-12-18c", "2026-12-18b", "2026-12-18a", "2026-12-17i", "2026-12-17h"]);
     const de = JSON.stringify(NEWS.find((e) => e.id === "2026-12-17h"));
     for (const fact of ["sofort", "Einschalten", "Bereitschaft", "Import", "1 HGÜ → 2 mittlere", "+2 Speicher oder +1 Gaskraftwerk", "Atomausstieg", "Weiter immer weiter", "Sturm"]) expect(de, fact).toContain(fact);
     const { vi } = await import("vitest");
@@ -263,7 +263,7 @@ describe("the share release of 2026-12-17 (Netz teilen)", () => {
     expect(NEWS.find((e) => e.id === "2026-12-17i")!.id).toBe("2026-12-17i");
     const st = new FakeStorage();
     st.setItem(NEWS_KEY, "2026-12-17h");
-    expect(unseenNews(st).map((e) => e.id)).toEqual(["2026-12-19a", "2026-12-18d", "2026-12-18c", "2026-12-18b", "2026-12-18a", "2026-12-17i"]);
+    expect(unseenNews(st).map((e) => e.id)).toEqual(["2026-12-19b", "2026-12-19a", "2026-12-18d", "2026-12-18c", "2026-12-18b", "2026-12-18a", "2026-12-17i"]);
   });
 
   it("every line exists in English too", async () => {
@@ -300,9 +300,8 @@ describe("the balance release of 2026-12-18 (dark lull)", () => {
 });
 
 describe("the release of 2026-12-19 (key numbers on top)", () => {
-  it("is the newest and names the numbers of this build", () => {
-    const e = NEWS[0];
-    expect(e.id).toBe("2026-12-19a");
+  it("names the numbers of this build", () => {
+    const e = NEWS.find((entry) => entry.id === "2026-12-19a")!;
     const text = JSON.stringify(e);
     for (const [name, id] of [["Deutschland", "de"], ["Österreich", "at"], ["Dänemark", "dk"], ["Frankreich", "fr"], ["Italien", "it"], ["Großbritannien", "gb"]]) {
       expect(text).toContain(`${name} ${thresholdsFor(id)[2]}`);
@@ -312,5 +311,15 @@ describe("the release of 2026-12-19 (key numbers on top)", () => {
     expect(text).toContain(`Windpark kostet ${Config.PRICE_CT.wind} ct`);
     expect(text).toContain(`Limit von ${Config.PRICE_MAX} ct/kWh`);
     expect(text).not.toMatch(/schabi/i);
+  });
+});
+
+describe("the style release of 2026-12-19", () => {
+  it("is the newest and never names the surprise", () => {
+    expect(NEWS[0].id).toBe("2026-12-19b");
+    const st = new FakeStorage();
+    st.setItem(NEWS_KEY, "2026-12-19a");
+    expect(unseenNews(st).map((e) => e.id)).toEqual(["2026-12-19b"]);
+    expect(JSON.stringify(NEWS[0])).not.toMatch(/schabi/i);
   });
 });

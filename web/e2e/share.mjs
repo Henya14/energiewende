@@ -56,6 +56,8 @@ const browser = await chromium.launch({ channel: "chrome", headless: process.env
     Object.defineProperty(navigator, "canShare", { value: () => false, configurable: true });
   });
   const page = await ctx.newPage();
+  // Past the first-visit style chooser, which has its own test.
+  await page.addInitScript(() => new MutationObserver(() => document.querySelector("[data-first-style]")?.click()).observe(document, { childList: true, subtree: true }));
   const errors = [];
   watchErrors(page, errors);
   check((await endOfWeek(page)) === "end", "laptop: end card after the bot's week");
@@ -73,6 +75,8 @@ const browser = await chromium.launch({ channel: "chrome", headless: process.env
 
   // The link in a fresh tab: read-only, own save untouched.
   const view = await ctx.newPage();
+  // Past the first-visit style chooser, which has its own test.
+  await view.addInitScript(() => new MutationObserver(() => document.querySelector("[data-first-style]")?.click()).observe(document, { childList: true, subtree: true }));
   watchErrors(view, errors);
   await view.goto(URL);
   await view.waitForFunction(() => window.__map !== undefined);
@@ -118,6 +122,8 @@ const browser = await chromium.launch({ channel: "chrome", headless: process.env
     });
   });
   const page = await ctx.newPage();
+  // Past the first-visit style chooser, which has its own test.
+  await page.addInitScript(() => new MutationObserver(() => document.querySelector("[data-first-style]")?.click()).observe(document, { childList: true, subtree: true }));
   const errors = [];
   watchErrors(page, errors);
   check((await endOfWeek(page)) === "end", "phone: end card after the bot's week");
@@ -147,6 +153,8 @@ const browser = await chromium.launch({ channel: "chrome", headless: process.env
 {
   const ctx = await browser.newContext({ viewport: { width: 1280, height: 800 }, locale: "de-DE" });
   const page = await ctx.newPage();
+  // Past the first-visit style chooser, which has its own test.
+  await page.addInitScript(() => new MutationObserver(() => document.querySelector("[data-first-style]")?.click()).observe(document, { childList: true, subtree: true }));
   await page.goto(`${URL}#netz=kaputt`);
   await page.getByText("Der geteilte Link ist kaputt").waitFor();
   check((await page.evaluate(() => window.__map.game.overlay.kind)) === "start", "broken link: the start screen and a hint");
