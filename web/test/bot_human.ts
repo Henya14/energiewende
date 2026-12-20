@@ -31,6 +31,15 @@
 //     anew, thicker,
 //   - gas and coal plants stay where they were built (Sim.staysPut): a slip
 //     there is not put right, as for a player.
+//
+// Sven's own games (stats of 2026-12-19, newest version; Henrik: "maybe it's
+// the playing style that he's doing that is different"):
+//   - gas plants start switched off and are switched on by hand: he had 2 of
+//     5 off when Munich went dark in the lull. Each gas plant is forgotten
+//     with a chance and then stays off,
+//   - some games are rebuild games: 13, 36, 90, 72 tear-downs, moves and
+//     undos a day, the power price stuck at 52-60 ct, above the limit for
+//     wind and sun. In such a game every look also rearranges a few things.
 import * as Config from "../src/sim/config";
 import * as Geo from "../src/sim/geo";
 import type { PowerLine } from "../src/sim/power_line";
@@ -76,11 +85,16 @@ interface Habits {
   slip: number;
   /** Hours between two looks back at mistakes; 0: never. */
   rethink: number;
+  /** Chance that a gas plant is never switched on. */
+  gasForget: number;
+  /** Chance that a game is a rebuild game, and things rearranged per look in it. */
+  tinkerGame: number;
+  tinker: number;
 }
 export const HABITS: Readonly<Record<Persona, Habits>> = {
-  sven: { every: 2, acts: 6, hubs: true, blur: 3, coal: "early", lullDay: 4, knows: ["trades", "upgrade", "shed"], windFirst: 0.85, h2Early: true, coalInLull: true, slip: 0.15, rethink: 12 },
-  careful: { every: 3, acts: 5, hubs: true, blur: 3, coal: "late", lullDay: 3, knows: KNOWS_ALL, windFirst: 0.6, h2Early: false, coalInLull: false, slip: 0.1, rethink: 24 },
-  beginner: { every: 5, acts: 3, hubs: false, blur: 8, coal: "never", lullDay: 9, knows: [], windFirst: 0.6, h2Early: false, coalInLull: false, slip: 0.35, rethink: 8 },
+  sven: { every: 2, acts: 6, hubs: true, blur: 3, coal: "early", lullDay: 4, knows: ["trades", "upgrade", "shed"], windFirst: 0.85, h2Early: true, coalInLull: true, slip: 0.15, rethink: 12, gasForget: 0.4, tinkerGame: 0.35, tinker: 3 },
+  careful: { every: 3, acts: 5, hubs: true, blur: 3, coal: "late", lullDay: 3, knows: KNOWS_ALL, windFirst: 0.6, h2Early: false, coalInLull: false, slip: 0.1, rethink: 24, gasForget: 0.1, tinkerGame: 0.0, tinker: 0 },
+  beginner: { every: 5, acts: 3, hubs: false, blur: 8, coal: "never", lullDay: 9, knows: [], windFirst: 0.6, h2Early: false, coalInLull: false, slip: 0.35, rethink: 8, gasForget: 0.5, tinkerGame: 0.2, tinker: 2 },
 };
 
 // --- The screen ---------------------------------------------------------------------
@@ -131,16 +145,22 @@ export class HumanPlayer {
   private left = 0;
   private nextLook = 0;
   private nextRethink = 24;
+  /** Gas plants this player never thinks of switching on (decided once each). */
+  private readonly forgot = new Map<number, boolean>();
+  private readonly rebuildGame: boolean;
   /** How much a line has carried lately, as its colour shows it (about a day). */
   private readonly carried = new Map<number, number>();
   /** How much each own park has made lately, as share of its size (about a day),
    * and since when it is watched. */
   private readonly made = new Map<number, { share: number; since: number }>();
 
+  /** `seed` only drives this player's own choices (slips, taste, rebuild
+   * games): the same game can be played in many styles. */
   constructor(sim: Sim, persona: Persona, seed: number) {
     this.s = screen(sim);
     this.h = HABITS[persona];
     this.x = (seed * 7919 + 17) % 2147483647;
+    this.rebuildGame = this.rnd() < this.h.tinkerGame;
   }
 
   private rnd(): number {
@@ -208,6 +228,7 @@ export class HumanPlayer {
     this.coalAway();
     this.buildStock();
     this.moreLines();
+    if (this.rebuildGame && !alarm) this.tinkerAround();
   }
 
   /** A line from a to b: the size that fits, what is in stock, else a trade. */
@@ -275,7 +296,7 @@ export class HumanPlayer {
       // Another part of the grid may have power left.
       const apart = this.near(n.pos, this.all(...MAKES).filter((m) => !part.has(m.id) && m.available - m.produced > 0.5));
       if (apart.length > 0 && this.did(this.line(n.id, apart[0].id, n.demand - n.delivered))) continue;
-      const gas = this.all(K.GAS).find((g) => !g.gasOn);
+      const gas = this.all(K.GAS).find((g) => !g.gasOn && !this.forgets(g));
       if (gas !== undefined && this.did(s.toggleGas(gas.id).ok)) continue;
       if (this.did(this.plant(K.GAS, n)) || this.did(this.storage(n)) || ((!this.h.coalInLull || s.inLull(s.hourTotal) || n.pressure > LAST_RESORT) && this.did(this.plant(K.COAL, n)))) continue;
       const border = this.near(n.pos, this.all(K.IMPORT).filter((b) => this.linesAt(b.id).length === 0));
@@ -468,7 +489,48 @@ export class HumanPlayer {
   private gasSwitch(): void {
     const s = this.s;
     const want = s.inLull(s.hourTotal) || s.inLull(s.hourTotal + 3.0);
-    for (const g of this.all(K.GAS)) if (g.gasOn !== want && (want || !this.towns().some((t) => this.short(t)))) s.toggleGas(g.id);
+    for (const g of this.all(K.GAS)) {
+      if (want && this.forgets(g)) continue;
+      if (g.gasOn !== want && (want || !this.towns().some((t) => this.short(t)))) s.toggleGas(g.id);
+    }
+  }
+  private forgets(g: PowerNode): boolean {
+    if (!this.forgot.has(g.id)) this.forgot.set(g.id, this.rnd() < this.h.gasForget);
+    return this.forgot.get(g.id)!;
+  }
+
+  /** A rebuild game: a laid line goes to another end, or a park or storage to
+   * another spot nearby, without a red town asking for it. Each costs price
+   * (a tear-down gives back only half), so the price climbs. */
+  private tinkerAround(): void {
+    const s = this.s;
+    for (let i = 0; i < this.h.tinker; i++) {
+      if (this.rnd() < 0.5) {
+        // Never a town's only line: that town would go dark at once.
+        const onlyLine = (id: number): boolean => s.nodes.get(id)!.isConsumer() && this.linesAt(id).length === 1;
+        const own = [...s.lines.values()].filter((l) => !l.auto && !l.prebuilt && !onlyLine(l.a) && !onlyLine(l.b));
+        if (own.length === 0) continue;
+        const l = own[Math.floor(this.rnd() * own.length)];
+        const from = this.rnd() < 0.5 ? l.a : l.b;
+        const keep = s.nodes.get(from)!;
+        const { size } = l;
+        s.removeLine(l.id);
+        if (s.lines.has(l.id)) continue;
+        // The same size straight away (its piece is back in stock), so a
+        // failed try is one undo: the removal itself.
+        const to = this.near(keep.pos, [...s.nodes.values()].filter((n) => n.id !== from && n.id !== l.other(from) && n.kind !== K.IMPORT && this.powered(n.id))).slice(0, 4);
+        if (!to.some((n) => s.buildLine(from, n.id, size).ok)) s.undo();
+      } else {
+        const own = this.all(K.WIND, K.SOLAR, K.BATTERY).filter((n) => s.canMoveNode(n.id));
+        if (own.length === 0) continue;
+        const n = own[Math.floor(this.rnd() * own.length)];
+        for (const p of this.ring(n.pos, 40)) {
+          if (!s.movePreview(n.id, p).ok) continue;
+          if (s.moveNode(n.id, p).ok && !this.feedsTown(n.id)) s.undo();
+          break;
+        }
+      }
+    }
   }
 
   /** The old coal: when, is a matter of character; only while the rest of the
@@ -646,12 +708,14 @@ export class HumanPlayer {
   }
 }
 
-/** One game of `persona`; returns the sim at its end. */
-export function playHuman(country: string, seed: number, persona: Persona, onHour?: (s: Sim) => void, setup?: (s: Sim) => void): Sim {
+/** One game of `persona`; returns the sim at its end. `style` gives the same
+ * game (map, weather, towns of `seed`) to another way of playing; by default
+ * the player's choices follow the game's seed. */
+export function playHuman(country: string, seed: number, persona: Persona, onHour?: (s: Sim) => void, setup?: (s: Sim) => void, style: number = seed): Sim {
   const s = new Sim();
   s.start(Config.Mode.TOKENS, seed, country);
   setup?.(s);
-  const player = new HumanPlayer(s, persona, seed);
+  const player = new HumanPlayer(s, persona, style);
   let hour = -1;
   while (s.state === "running" || s.state === "upgrade") {
     if (s.state === "upgrade") {

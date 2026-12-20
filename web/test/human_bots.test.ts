@@ -108,3 +108,56 @@ describe("second thoughts", () => {
     }
   });
 });
+
+// Sven's own games of 2026-12-19: gas plants left off in the lull, and games
+// with dozens of tear-downs a day.
+describe("Sven's habits", () => {
+  it("sven leaves more gas plants on standby in the dark lull than careful", () => {
+    /** Share of all gas plants that are on standby six hours into the lull. */
+    const offInLull = (persona: Persona, seeds: number[]): number => {
+      let off = 0;
+      let all = 0;
+      for (const seed of seeds) {
+        let seen = false;
+        playHuman("de", seed, persona, (s) => {
+          if (seen || !s.inLull(s.hourTotal) || s.hourTotal < s.lullFrom + 6) return;
+          seen = true;
+          const gas = [...s.nodes.values()].filter((n) => n.kind === Config.Kind.GAS);
+          all += gas.length;
+          off += gas.filter((n) => !n.gasOn).length;
+        });
+      }
+      return all === 0 ? 0 : off / all;
+    };
+    // careful forgets one now and then (10 %), sven often (40 %).
+    const seeds = [1, 2, 3, 4, 5, 6];
+    expect(offInLull("sven", seeds)).toBeGreaterThan(offInLull("careful", seeds));
+  });
+
+  it("a rebuild game tears down a lot on day 1, a normal one hardly", () => {
+    const day1 = (seed: number): number => {
+      let real: Sim | null = null;
+      let n = 0;
+      const { removeLine, moveNode } = Sim.prototype;
+      Sim.prototype.removeLine = function (this: Sim, id: number) {
+        if (this === real) n++;
+        removeLine.call(this, id);
+      };
+      Sim.prototype.moveNode = function (this: Sim, ...a: Parameters<Sim["moveNode"]>) {
+        const r = moveNode.apply(this, a);
+        if (this === real && r.ok) n++;
+        return r;
+      };
+      try {
+        playHuman("de", seed, "sven", (s) => {
+          if (s.day() > 1) real = null;
+        }, (s) => (real = s));
+      } finally {
+        Object.assign(Sim.prototype, { removeLine, moveNode });
+      }
+      return n;
+    };
+    expect(day1(1)).toBeGreaterThan(10); // seed 1 is a rebuild game
+    expect(day1(2)).toBeLessThan(3);
+  });
+});
