@@ -53,7 +53,7 @@ describe("Lastabwurf in the rating (r4 meets the score)", () => {
     s.totalDelivered = 990.0;
     s.totalUnserved = 10.0;
     const part = score(s).parts.find((p) => p.title === "Versorgung")!;
-    expect(part.hint).toBe("1,0 % fehlte · null Punkte ab 5 %");
+    expect(part.hint).toBe("1,0 % fehlte · voll bis 0,5 %, null ab 5 %");
   });
 
   it("the end screen numbers list the switched-off power", () => {

@@ -6,6 +6,7 @@ import * as Config from "../src/sim/config";
 import { Game } from "../src/game/game";
 import { HIGHSCORE_KEY } from "../src/game/highscores";
 import { thresholdsFor } from "../src/game/campaign";
+import { EXPORT_FULL_DAY_GWH, UNSERVED_FULL } from "../src/game/score";
 import { NEWS, NEWS_KEY, markNewsSeen, unseenNews } from "../src/game/news";
 import { SETTINGS_KEY } from "../src/game/storage";
 import { MapView } from "../src/map/map_view";
@@ -85,7 +86,7 @@ describe("the big release of 2026-12-16", () => {
     st.setItem(HIGHSCORE_KEY, "[]");
     st.setItem(NEWS_KEY, "2026-12-15");
     // The big release of 2026-12-17 comes on top of it; the covered ones never show.
-    expect(unseenNews(st).map((e) => e.id)).toEqual(["2026-12-19b", "2026-12-19a", "2026-12-18d", "2026-12-18c", "2026-12-18b", "2026-12-18a", "2026-12-17i", "2026-12-17h", "2026-12-17g", "2026-12-17f", "2026-12-17e", "2026-12-16c"]);
+    expect(unseenNews(st).map((e) => e.id)).toEqual(["2026-12-21a", "2026-12-19b", "2026-12-19a", "2026-12-18d", "2026-12-18c", "2026-12-18b", "2026-12-18a", "2026-12-17i", "2026-12-17h", "2026-12-17g", "2026-12-17f", "2026-12-17e", "2026-12-16c"]);
     // Every item of the covered entries is in the big one (the drag hint only once).
     const big = NEWS.find((e) => e.id === "2026-12-16c")!;
     expect(big.headline).toBeTruthy();
@@ -103,7 +104,7 @@ describe("the big release of 2026-12-16", () => {
     const st = new FakeStorage();
     st.setItem(HIGHSCORE_KEY, "[]");
     st.setItem(NEWS_KEY, "2026-12-16b");
-    expect(unseenNews(st).map((e) => e.id)).toEqual(["2026-12-19b", "2026-12-19a", "2026-12-18d", "2026-12-18c", "2026-12-18b", "2026-12-18a", "2026-12-17i", "2026-12-17h", "2026-12-17g", "2026-12-17f", "2026-12-17e", "2026-12-16c"]);
+    expect(unseenNews(st).map((e) => e.id)).toEqual(["2026-12-21a", "2026-12-19b", "2026-12-19a", "2026-12-18d", "2026-12-18c", "2026-12-18b", "2026-12-18a", "2026-12-17i", "2026-12-17h", "2026-12-17g", "2026-12-17f", "2026-12-17e", "2026-12-16c"]);
   });
 
   it("every line exists in English too", async () => {
@@ -135,7 +136,7 @@ describe("the big release of 2026-12-17", () => {
       const st = new FakeStorage();
       st.setItem(HIGHSCORE_KEY, "[]");
       st.setItem(NEWS_KEY, seen);
-      expect(unseenNews(st).map((e) => e.id), seen).toEqual(["2026-12-19b", "2026-12-19a", "2026-12-18d", "2026-12-18c", "2026-12-18b", "2026-12-18a", "2026-12-17i", "2026-12-17h", "2026-12-17g", "2026-12-17f", "2026-12-17e"]);
+      expect(unseenNews(st).map((e) => e.id), seen).toEqual(["2026-12-21a", "2026-12-19b", "2026-12-19a", "2026-12-18d", "2026-12-18c", "2026-12-18b", "2026-12-18a", "2026-12-17i", "2026-12-17h", "2026-12-17g", "2026-12-17f", "2026-12-17e"]);
     }
   });
 
@@ -179,7 +180,7 @@ describe("the balance release of 2026-12-17 (less luck, more skill)", () => {
     const st = new FakeStorage();
     st.setItem(HIGHSCORE_KEY, "[]");
     st.setItem(NEWS_KEY, "2026-12-17e");
-    expect(unseenNews(st).map((e) => e.id)).toEqual(["2026-12-19b", "2026-12-19a", "2026-12-18d", "2026-12-18c", "2026-12-18b", "2026-12-18a", "2026-12-17i", "2026-12-17h", "2026-12-17g", "2026-12-17f"]);
+    expect(unseenNews(st).map((e) => e.id)).toEqual(["2026-12-21a", "2026-12-19b", "2026-12-19a", "2026-12-18d", "2026-12-18c", "2026-12-18b", "2026-12-18a", "2026-12-17i", "2026-12-17h", "2026-12-17g", "2026-12-17f"]);
     const text = JSON.stringify(NEWS.find((e) => e.id === "2026-12-17f"));
     for (const fact of ["Dunkelflaute", "2 Stunden früher", "einzige Trasse", "★★★ ab 92", "★★★ ab 75", "jedes dritte", "HGÜ"]) expect(text, fact).toContain(fact);
   });
@@ -209,7 +210,7 @@ describe("the achievements release of 2026-12-17", () => {
     const st = new FakeStorage();
     st.setItem(HIGHSCORE_KEY, "[]");
     st.setItem(NEWS_KEY, "2026-12-17f");
-    expect(unseenNews(st).map((e) => e.id)).toEqual(["2026-12-19b", "2026-12-19a", "2026-12-18d", "2026-12-18c", "2026-12-18b", "2026-12-18a", "2026-12-17i", "2026-12-17h", "2026-12-17g"]);
+    expect(unseenNews(st).map((e) => e.id)).toEqual(["2026-12-21a", "2026-12-19b", "2026-12-19a", "2026-12-18d", "2026-12-18c", "2026-12-18b", "2026-12-18a", "2026-12-17i", "2026-12-17h", "2026-12-17g"]);
     const text = JSON.stringify(NEWS.find((e) => e.id === "2026-12-17g"));
     for (const fact of ["6 Windparks, 2 davon auf See", "am Netz", "Ende Tag 4", "Polen: Tag 5", "18 statt 21", "HGÜ"]) expect(text, fact).toContain(fact);
   });
@@ -239,7 +240,7 @@ describe("Sven's release of 2026-12-17", () => {
     const st = new FakeStorage();
     st.setItem(HIGHSCORE_KEY, "[]");
     st.setItem(NEWS_KEY, "2026-12-17g");
-    expect(unseenNews(st).map((e) => e.id)).toEqual(["2026-12-19b", "2026-12-19a", "2026-12-18d", "2026-12-18c", "2026-12-18b", "2026-12-18a", "2026-12-17i", "2026-12-17h"]);
+    expect(unseenNews(st).map((e) => e.id)).toEqual(["2026-12-21a", "2026-12-19b", "2026-12-19a", "2026-12-18d", "2026-12-18c", "2026-12-18b", "2026-12-18a", "2026-12-17i", "2026-12-17h"]);
     const de = JSON.stringify(NEWS.find((e) => e.id === "2026-12-17h"));
     for (const fact of ["sofort", "Einschalten", "Bereitschaft", "Import", "1 HGÜ → 2 mittlere", "+2 Speicher oder +1 Gaskraftwerk", "Atomausstieg", "Weiter immer weiter", "Sturm"]) expect(de, fact).toContain(fact);
     const { vi } = await import("vitest");
@@ -263,7 +264,7 @@ describe("the share release of 2026-12-17 (Netz teilen)", () => {
     expect(NEWS.find((e) => e.id === "2026-12-17i")!.id).toBe("2026-12-17i");
     const st = new FakeStorage();
     st.setItem(NEWS_KEY, "2026-12-17h");
-    expect(unseenNews(st).map((e) => e.id)).toEqual(["2026-12-19b", "2026-12-19a", "2026-12-18d", "2026-12-18c", "2026-12-18b", "2026-12-18a", "2026-12-17i"]);
+    expect(unseenNews(st).map((e) => e.id)).toEqual(["2026-12-21a", "2026-12-19b", "2026-12-19a", "2026-12-18d", "2026-12-18c", "2026-12-18b", "2026-12-18a", "2026-12-17i"]);
   });
 
   it("every line exists in English too", async () => {
@@ -295,7 +296,26 @@ describe("the share release of 2026-12-17 (Netz teilen)", () => {
 
 describe("the balance release of 2026-12-18 (dark lull)", () => {
   it("names the number of this build", () => {
-    expect(JSON.stringify(NEWS.find((e) => e.id === "2026-12-18b"))).toContain(`${Math.round((countryById("de")!.balance!.lullCold! - 1) * 100)} %`);
+    // The number of that build; Germany's lull got milder again on 2026-12-20.
+    expect(JSON.stringify(NEWS.find((e) => e.id === "2026-12-18b"))).toContain("20 % mehr Strom statt 30 %");
+  });
+});
+
+describe("the release of 2026-12-21 (an easier Germany, 100 points possible)", () => {
+  it("names the numbers of this build", () => {
+    const text = JSON.stringify(NEWS.find((e) => e.id === "2026-12-21a"));
+    expect(text).toContain(`${Math.round((countryById("de")!.balance!.lullCold! - 1) * 100)} % mehr Strom statt 20 %`);
+    expect(countryById("de")!.balance!.newRulesInventory).toBeUndefined();
+    expect(countryById("at")!.balance!.newRulesInventory).toBeUndefined();
+    expect(text).toContain(`Österreich ${thresholdsFor("at")[2]} statt 88`);
+    expect(text).toContain(`Deutschland ${thresholdsFor("de")[2]} statt 87`);
+    expect(text).toContain(`Großbritannien ${thresholdsFor("gb")[2]} statt 90`);
+    expect(text).toContain(`höchstens ${String(UNSERVED_FULL * 100).replace(".", ",")} %`);
+    expect(text).toContain(`ab ${EXPORT_FULL_DAY_GWH} GWh am Tag`);
+  });
+  it("is the newest and never names the surprise", () => {
+    expect(NEWS[0].id).toBe("2026-12-21a");
+    expect(JSON.stringify(NEWS[0])).not.toMatch(/schabi/i);
   });
 });
 
@@ -304,7 +324,10 @@ describe("the release of 2026-12-19 (key numbers on top)", () => {
     const e = NEWS.find((entry) => entry.id === "2026-12-19a")!;
     const text = JSON.stringify(e);
     for (const [name, id] of [["Deutschland", "de"], ["Österreich", "at"], ["Dänemark", "dk"], ["Frankreich", "fr"], ["Italien", "it"], ["Großbritannien", "gb"]]) {
-      expect(text).toContain(`${name} ${thresholdsFor(id)[2]}`);
+      // Austria's mark of that build; it went up by one on 2026-12-20.
+      // The marks of that build; Austria, Germany and Britain went up on 2026-12-21.
+      const then: Record<string, number> = { at: 88, de: 87, gb: 90 };
+      expect(text).toContain(`${name} ${then[id] ?? thresholdsFor(id)[2]}`);
     }
     expect(text).toContain(`Polen bleibt bei ${thresholdsFor("pl")[2]}`);
     expect(text).toContain(`startet bei ${Config.PRICE_BASE} statt 25`);
@@ -315,11 +338,11 @@ describe("the release of 2026-12-19 (key numbers on top)", () => {
 });
 
 describe("the style release of 2026-12-19", () => {
-  it("is the newest and never names the surprise", () => {
-    expect(NEWS[0].id).toBe("2026-12-19b");
+  it("comes right before the easier Germany and never names the surprise", () => {
+    expect(NEWS[1].id).toBe("2026-12-19b");
     const st = new FakeStorage();
     st.setItem(NEWS_KEY, "2026-12-19a");
-    expect(unseenNews(st).map((e) => e.id)).toEqual(["2026-12-19b"]);
-    expect(JSON.stringify(NEWS[0])).not.toMatch(/schabi/i);
+    expect(unseenNews(st).map((e) => e.id)).toEqual(["2026-12-21a", "2026-12-19b"]);
+    expect(JSON.stringify(NEWS[1])).not.toMatch(/schabi/i);
   });
 });

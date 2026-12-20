@@ -21,6 +21,13 @@ import { L } from "../i18n";
 export const WEIGHTS = { green: 35, co2: 20, supply: 20, coal: 10, export: 5, week: 10 } as const;
 /** Unserved share at which the supply part is zero: 5 % of the power missing. */
 export const UNSERVED_FOR_ZERO = 0.05;
+/** Henrik, 2026-12-21: 100 points must be reachable. A player hunting for them
+ * still lost about 3 supply points to a few short moments in a won week, so
+ * up to this share missing the supply part stays full. */
+export const UNSERVED_FULL = 0.005;
+/** Export GWh a day for the full export part (2026-12-21: was one border
+ * point's whole daily limit, Config.EXPORT_DAY_GWH, which hardly anyone met). */
+export const EXPORT_FULL_DAY_GWH = 10.0;
 /** Green share of the week: no points up to GREEN_ZERO, full from GREEN_FULL. */
 export const GREEN_ZERO = 0.3;
 export const GREEN_FULL = 0.9;
@@ -52,13 +59,13 @@ export function weekLasted(sim: Sim): number {
   return clampf((sim.hourTotal - Config.START_HOUR) / span, 0.0, 1.0);
 }
 
-/** 0..1: 1 when every GWh was delivered, 0 at UNSERVED_FOR_ZERO missing. */
+/** 0..1: 1 with at most UNSERVED_FULL missing, 0 at UNSERVED_FOR_ZERO missing. */
 export function supplyShare(sim: Sim): number {
   // Roadmap r4: power switched off by Lastabwurf counts as not delivered.
   const missing = sim.totalUnserved + sim.totalShed;
   const asked = sim.totalDelivered + missing;
   if (asked <= 0.01) return 1.0;
-  return clampf(1.0 - missing / asked / UNSERVED_FOR_ZERO, 0.0, 1.0);
+  return 1.0 - ramp(missing / asked, UNSERVED_FULL, UNSERVED_FOR_ZERO);
 }
 
 /** 0..1: share of the old coal plants shut down (1 when the map had none). */
@@ -67,10 +74,10 @@ export function coalExitShare(sim: Sim): number {
   return total === 0 ? 1.0 : sim.coalShutdowns / total;
 }
 
-/** 0..1: export against one border point's full daily limit per day played. */
+/** 0..1: export against EXPORT_FULL_DAY_GWH per day played. */
 export function exportShare(sim: Sim): number {
   const days = maxf(0.5, (sim.hourTotal - Config.START_HOUR) / 24.0);
-  return clampf(sim.totalExport / (Config.EXPORT_DAY_GWH * days), 0.0, 1.0);
+  return clampf(sim.totalExport / (EXPORT_FULL_DAY_GWH * days), 0.0, 1.0);
 }
 
 export function scoreLabel(total: number): string {
@@ -118,7 +125,7 @@ export function score(sim: Sim): Score {
       title: L("Versorgung", "Supply"),
       points: WEIGHTS.supply * supplyShare(sim),
       max: WEIGHTS.supply,
-      hint: L(`${missingText} % fehlte${shedText} · null Punkte ab ${pct(UNSERVED_FOR_ZERO)}`, `${missingText} % missing${shedText} · zero points from ${pct(UNSERVED_FOR_ZERO)}`),
+      hint: L(`${missingText} % fehlte${shedText} · voll bis ${pct1(UNSERVED_FULL)} %, null ab ${pct(UNSERVED_FOR_ZERO)}`, `${missingText} % missing${shedText} · full up to ${pct1(UNSERVED_FULL)} %, zero from ${pct(UNSERVED_FOR_ZERO)}`),
     },
     {
       title: L("Kohleausstieg", "Coal phase-out"),
@@ -130,7 +137,7 @@ export function score(sim: Sim): Score {
       title: L("Export", "Export"),
       points: WEIGHTS.export * exportShare(sim),
       max: WEIGHTS.export,
-      hint: L(`${Math.round(sim.totalExport)} GWh · voll ab ${Math.round(Config.EXPORT_DAY_GWH)} GWh am Tag`, `${Math.round(sim.totalExport)} GWh · full from ${Math.round(Config.EXPORT_DAY_GWH)} GWh a day`),
+      hint: L(`${Math.round(sim.totalExport)} GWh · voll ab ${Math.round(EXPORT_FULL_DAY_GWH)} GWh am Tag`, `${Math.round(sim.totalExport)} GWh · full from ${Math.round(EXPORT_FULL_DAY_GWH)} GWh a day`),
     },
     {
       title: L("Woche durchgehalten", "Lasted the week"),
