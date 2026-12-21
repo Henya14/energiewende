@@ -38,6 +38,20 @@ export interface NewsEntry {
 /** Newest first. Add a new entry on top for the next update. */
 export const NEWS: readonly NewsEntry[] = [
   {
+    // Henrik, 2026-12-20/21: Germany is the first level and was the hardest for
+    // newcomers; 100 points must be reachable; playing it safe is no third star.
+    id: "2026-12-21a",
+    date: L("21. Dezember 2026", "December 21, 2026"),
+    headline: L("100 Punkte sind drin", "100 points are possible"),
+    items: [
+      { title: L("Deutschland ist leichter", "Germany is easier"), text: L("In der Dunkelflaute brauchen Wohngebiete in Deutschland nur noch 5 % mehr Strom statt 20 %, und du startest mit einem Speicher und einer kleinen Trasse mehr.", "In the dark lull, residential areas in Germany need only 5 % more power instead of 20 %, and you start with one more storage and one more small line.") },
+      { title: L("Österreich: ein Speicher mehr", "Austria: one more storage"), text: L("Auch in Österreich startest du mit einem Speicher mehr.", "In Austria, too, you start with one more storage.") },
+      { title: L("Versorgung: kleine Lücken kosten nichts", "Supply: small gaps cost nothing"), text: L("Die Punkte für die Versorgung bleiben voll, solange höchstens 0,5 % des Stroms gefehlt hat. Ein kurzer roter Moment kostet die 100 nicht mehr.", "The supply points stay full as long as at most 0.5 % of the power was missing. A short red moment no longer costs you the 100.") },
+      { title: L("Export: voll ab 10 GWh am Tag", "Export: full from 10 GWh a day"), text: L("Für die vollen Export-Punkte reichen jetzt 10 GWh am Tag statt 15.", "Full export points now need 10 GWh a day instead of 15.") },
+      { title: L("Der dritte Stern braucht mehr", "The third star needs more"), text: L("Weil volle Punkte leichter sind, braucht der dritte Stern mehr: Deutschland 91 statt 87, Großbritannien 92 statt 90, Österreich 89 statt 88. Wer die alten Kohlekraftwerke bis nach der Dunkelflaute laufen lässt, gewinnt sicher, aber ohne dritten Stern. Das gilt auch für alte Bestwerte.", "Because full points are easier now, the third star needs more: Germany 91 instead of 87, Great Britain 92 instead of 90, Austria 89 instead of 88. Keeping the old coal plants until after the dark lull wins safely, but without the third star. That also counts for old best scores.") },
+    ],
+  },
+  {
     // Henrik, 2026-12-19: three new looks, picked once on the first visit.
     id: "2026-12-19b",
     date: L("19. Dezember 2026", "December 19, 2026"),

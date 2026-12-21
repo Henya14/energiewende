@@ -6,7 +6,7 @@ import * as Geo from "../src/sim/geo";
 import { Sim } from "../src/sim/sim";
 import { Game } from "../src/game/game";
 import { HIGHSCORE_KEY, MAX_ENTRIES, entryFor, loadHighscores, recordHighscore, type HighscoreEntry } from "../src/game/highscores";
-import { coalExitShare, exportShare, score, scoreLabel, supplyShare, weekLasted } from "../src/game/score";
+import { coalExitShare, EXPORT_FULL_DAY_GWH, exportShare, score, scoreLabel, supplyShare, weekLasted } from "../src/game/score";
 import { MapView } from "../src/map/map_view";
 import { badgeFamilies } from "../src/game/achievements";
 import { FakeStorage, seeded } from "./fakes";
@@ -129,21 +129,24 @@ describe("rating", () => {
     expect(g.shutdownCoal(coal.id)).toBe(true);
     expect(coalExitShare(g)).toBe(0.5);
     g.hourTotal = Config.START_HOUR + 48;
-    g.totalExport = Config.EXPORT_DAY_GWH; // one border's day limit in two days
+    g.totalExport = EXPORT_FULL_DAY_GWH; // the full day's export in two days
     expect(exportShare(g)).toBeCloseTo(0.5, 6);
     const parts = Object.fromEntries(score(g).parts.map((p) => [p.title, p.max]));
     expect(parts["Kohleausstieg"]).toBe(10);
     expect(parts["Export"]).toBe(5);
   });
 
-  it("supply hits zero at 5 % of the power missing (play-test 4: harder rating)", () => {
+  it("supply hits zero at 5 % of the power missing (play-test 4: harder rating), and is full up to 0.5 % (2026-12-21)", () => {
     const s = emptySim();
     s.totalDelivered = 95;
     s.totalUnserved = 5;
     expect(supplyShare(s)).toBe(0);
-    s.totalUnserved = 2.5;
-    s.totalDelivered = 97.5;
+    s.totalUnserved = 2.75; // half way from 0.5 % to 5 %
+    s.totalDelivered = 97.25;
     expect(supplyShare(s)).toBeCloseTo(0.5, 9);
+    s.totalUnserved = 0.5;
+    s.totalDelivered = 99.5;
+    expect(supplyShare(s)).toBe(1);
     s.totalUnserved = 0;
     expect(supplyShare(s)).toBe(1);
   });
@@ -162,7 +165,7 @@ describe("rating", () => {
     const pts = Object.fromEntries(r.parts.map((p) => [p.title, p.points]));
     expect(pts["Ökostrom-Anteil"]).toBe(Math.round(35 * 0.6)); // 60 % of the way from 30 % to 90 %
     expect(pts["CO₂-Budget übrig"]).toBe(Math.round(20 * 0.5)); // 50 % left: half way from 20 % to 80 %
-    expect(pts["Versorgung"]).toBe(Math.round(20 * 0.8));
+    expect(pts["Versorgung"]).toBe(Math.round(20 * (1 - 0.5 / 4.5))); // 1 % missing: 0.5 of the 4.5 points from full to zero
     expect(r.label).not.toBe("Energiewende-Profi");
     expect(r.total).toBeLessThan(80);
     expect(r.parts.find((p) => p.title === "Ökostrom-Anteil")!.hint).toBe("66 % · Punkte ab 30 %, voll ab 90 %");

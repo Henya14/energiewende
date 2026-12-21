@@ -27,13 +27,13 @@ export const STAR_THRESHOLDS: Readonly<Record<string, readonly [number, number, 
   // 2026-12-19: three stars are for a strong week, at most 5 points below the
   // smart bot's typical score (test/roadmap_r9.test.ts). Since the easier dark
   // lull of 2026-12-18 it scores 90 in Germany. One and two stars unchanged.
-  de: [40, 60, 87],
-  at: [45, 65, 88],
+  de: [40, 60, 91], // 2026-12-21: safe play (coal kept through the lull) scored up to 90, the point hunter 94-100
+  at: [45, 65, 89], // 2026-12-20: one more storage at the start, the bot scores 93.5
   dk: [35, 55, 88],
   fr: [60, 78, 97],
   it: [35, 55, 85],
   pl: [35, 55, 75],
-  gb: [35, 55, 90],
+  gb: [35, 55, 92], // 2026-12-21: safe play reached 91 with the looser supply and export points
 };
 const DEFAULT_THRESHOLDS: readonly [number, number, number] = [40, 60, 80];
 
