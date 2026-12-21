@@ -7,9 +7,13 @@
     "dev": "vite",
     "build": "tsc --noEmit && vite build",
     "test": "vitest run",
+    "test:fast": "vitest run --testTimeout=60000 --exclude test/roadmap_r9.test.ts",
+    "balance": "node balance/gate.mjs",
+    "check": "npm run build && npm run test:fast && npm run balance && npm run e2e:all",
     "typecheck": "tsc --noEmit",
     "e2e": "node e2e/play_day.mjs",
-    "e2e:phone": "node e2e/phone.mjs"
+    "e2e:phone": "node e2e/phone.mjs",
+    "e2e:all": "node e2e/run.mjs"
   },
   "devDependencies": {
     "playwright-core": "^1.66.0",

@@ -1,0 +1,15 @@
+name: Bug
+description: Something is broken or looks wrong
+labels: [bug]
+body:
+  - type: textarea
+    id: what
+    attributes: { label: "What happens?", description: "And what should happen instead? Pictures can be dropped in here." }
+    validations: { required: true }
+  - type: textarea
+    id: steps
+    attributes: { label: "How do I get there?", placeholder: "Germany, day 3, evening: tap a gas plant, then ..." }
+    validations: { required: true }
+  - type: input
+    id: where
+    attributes: { label: Device and browser, placeholder: "iPhone, Safari" }
