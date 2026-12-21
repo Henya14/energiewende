@@ -11,7 +11,7 @@ import { L } from "../i18n";
 import * as Config from "../sim/config";
 import * as Rules from "../sim/rules";
 import { HIGHSCORE_KEY } from "./highscores";
-import { SAVE_KEY, SETTINGS_KEY, readText, writeText, type StorageLike } from "./storage";
+import { SAVE_KEY, SETTINGS_KEY, playedOldVersion, readText, writeText, type StorageLike } from "./storage";
 
 export const NEWS_KEY = "energiewende.news.v1";
 
@@ -42,19 +42,22 @@ export const NEWS: readonly NewsEntry[] = [
     // newcomers; 100 points must be reachable; playing it safe is no third star.
     id: "2026-12-21a",
     date: L("21. Dezember 2026", "December 21, 2026"),
-    headline: L("100 Punkte sind drin", "100 points are possible"),
+    headline: L("Die neue Kampagne", "The new campaign"),
+    picture: "balance",
     items: [
+      { title: L("Alle fangen neu an", "Everyone starts afresh"), text: L("Alle Länder sind neu ausbalanciert, alte Spielstände passen nicht mehr dazu. Laufende Spiele, Bestwerte und Sterne beginnen deshalb bei null. Deine Einstellungen bleiben.", "Every country has a new balance, and old games no longer fit it. Running games, best scores and stars therefore start from zero. Your settings stay.") },
+      { title: L("Neu: Spanien, das Finale", "New: Spain, the finale"), text: L("Träge Atomkraft, Hitzewelle, Pumpspeicher, Dunkelflaute, spätes Abendessen und zwei Inseln, die ein Seekabel brauchen: alles in einer Woche. Spanien öffnet sich, sobald jedes andere Land mindestens einen Stern hat. Einen Stern gibt es nur für ein gewonnenes Spiel mit genug Punkten. In der Herausforderung des Tages kommt Spanien nicht vor.", "Sluggish nuclear power, a heat wave, pumped storage, a dark lull, late dinner and two islands that need a subsea cable: all in one week. Spain opens as soon as every other country has at least one star. A star only comes from a won game with enough points. Spain is never the daily challenge.") },
       { title: L("Deutschland ist leichter", "Germany is easier"), text: L("In der Dunkelflaute brauchen Wohngebiete in Deutschland nur noch 5 % mehr Strom statt 20 %, und du startest mit einem Speicher und einer kleinen Trasse mehr.", "In the dark lull, residential areas in Germany need only 5 % more power instead of 20 %, and you start with one more storage and one more small line.") },
       { title: L("Österreich: ein Speicher mehr", "Austria: one more storage"), text: L("Auch in Österreich startest du mit einem Speicher mehr.", "In Austria, too, you start with one more storage.") },
       { title: L("Eine Karte zu jedem Land", "A card for every country"), text: L("Vor dem Spiel steht kurz da, was in diesem Land anders ist und worauf du achten solltest. Du kannst sie für jedes Land abschalten und mit „?“ neben dem Ländernamen wieder öffnen.", "Before the game, a card says briefly what is different in this country and what to watch out for. You can switch it off for each country and open it again with the “?” next to the country's name.") },
       { title: L("Ein Rundgang für den Anfang", "A tour for the start"), text: L("Das allererste Spiel in Deutschland beginnt mit sieben kurzen Schritten: Bauteile, Strompreis, Wetter und mehr. Über „?“ und „Rundgang zeigen“ kannst du ihn jederzeit ansehen.", "The very first game in Germany begins with seven short steps: parts, power price, weather and more. You can see it any time with “?” and “Show the tour”.") },
       { title: L("Hinweise im richtigen Moment", "Hints at the right moment"), text: L("Am ersten Tag erklärt eine Karte die Dunkelflaute, am zweiten kommt eine Erinnerung. In der Dunkelflaute schaltest du wartende Gaskraftwerke mit einem Knopf ein, und nach viel Umbauen steht da, wann der Strompreis wieder einen Windpark zulässt.", "On day one a card explains the dark lull, on day two comes a reminder. In the dark lull one button switches on waiting gas plants, and after a lot of rebuilding a note says when the power price allows a wind farm again.") },
-      { title: L("Neue Reihenfolge der Kampagne", "New campaign order"), text: L("Von leicht nach schwer: Deutschland, Polen, Frankreich, Italien, Österreich, Großbritannien, Dänemark. Auf dem Startbildschirm stehen sie jetzt so nummeriert. Deine Bestwerte bleiben, und jedes Land ist weiter frei wählbar.", "From easy to hard: Germany, Poland, France, Italy, Austria, Great Britain, Denmark. The start screen now numbers them that way. Your scores stay, and every country can still be played at any time.") },
+      { title: L("Neue Reihenfolge der Kampagne", "New campaign order"), text: L("Von leicht nach schwer: Deutschland, Polen, Frankreich, Italien, Österreich, Großbritannien, Dänemark, Spanien. Auf dem Startbildschirm stehen sie jetzt so nummeriert. Bis auf das Finale ist jedes Land frei wählbar.", "From easy to hard: Germany, Poland, France, Italy, Austria, Great Britain, Denmark, Spain. The start screen now numbers them that way. Every country except the finale can be played at any time.") },
       { title: L("Neue Orte sind immer erreichbar", "New towns can always be reached"), text: L("Hast du keine Trasse mehr im Vorrat, bringt ein neuer Ort eine kleine Trasse mit. Neue Orte kommen näher an ihrem echten Platz und nicht mehr hinter einem Berg, etwa Villach, Nizza und Grenoble. Dafür liegt das Solarfeld in Oberkärnten jetzt etwas weiter westlich.", "If you have no line left in stock, a new town brings a small line. New towns come up closer to their real place and no longer behind a mountain, such as Villach, Nice and Grenoble. For that, the solar field in Upper Carinthia moved a little to the west.") },
       { title: L("Dänemark, Polen, Großbritannien", "Denmark, Poland, Great Britain"), text: L("Dänemark startet mit zwei HGÜ mehr und einem Gaskraftwerk weniger, und der Strompreis fällt schneller. Polen hat ein größeres CO₂-Budget. In Großbritannien brauchen Wohngebiete in der Dunkelflaute 20 % mehr Strom statt 5 %.", "Denmark starts with two more HVDC lines and one gas plant less, and its power price falls faster. Poland has a bigger CO₂ budget. In Great Britain, residential areas need 20 % more power in the dark lull instead of 5 %.") },
       { title: L("Volle Ökostrom-Punkte je Land", "Full green points per country"), text: L("Polen schon ab 70 % Ökostrom, Dänemark ab 85 %, Italien und Großbritannien ab 93 %, Frankreich ab 96 %. Sonst bleibt es bei 90 %.", "Poland from 70 % green power, Denmark from 85 %, Italy and Great Britain from 93 %, France from 96 %. Elsewhere it stays at 90 %.") },
       { title: L("Kleine Lücken kosten nichts", "Small gaps cost nothing"), text: L("Die Punkte für die Versorgung bleiben voll, solange höchstens 0,5 % des Stroms gefehlt hat. Für die vollen Export-Punkte reichen jetzt 10 GWh am Tag statt 15.", "The supply points stay full as long as at most 0.5 % of the power was missing. Full export points now need 10 GWh a day instead of 15.") },
-      { title: L("Der dritte Stern braucht mehr", "The third star needs more"), text: L("Weil volle Punkte leichter sind: Deutschland 92 statt 87, Polen 90 statt 75, Italien 88 statt 85, Österreich 90 statt 88, Dänemark 97 statt 88. Wer die alten Kohlekraftwerke bis nach der Dunkelflaute laufen lässt, gewinnt sicher, aber ohne dritten Stern. Das gilt auch für alte Bestwerte.", "Because full points are easier now: Germany 92 instead of 87, Poland 90 instead of 75, Italy 88 instead of 85, Austria 90 instead of 88, Denmark 97 instead of 88. Keeping the old coal plants until after the dark lull wins safely, but without the third star. That also counts for old best scores.") },
+      { title: L("Der dritte Stern braucht mehr", "The third star needs more"), text: L("Weil volle Punkte leichter sind: Deutschland 92 statt 87, Polen 90 statt 75, Italien 88 statt 85, Österreich 90 statt 88, Dänemark 97 statt 88. Wer die alten Kohlekraftwerke bis nach der Dunkelflaute laufen lässt, gewinnt sicher, aber ohne dritten Stern.", "Because full points are easier now: Germany 92 instead of 87, Poland 90 instead of 75, Italy 88 instead of 85, Austria 90 instead of 88, Denmark 97 instead of 88. Keeping the old coal plants until after the dark lull wins safely, but without the third star.") },
     ],
   },
   {
@@ -350,7 +353,7 @@ export function unseenNews(storage: StorageLike | null): NewsEntry[] {
   if (storage === null) return [];
   const seen = readText(storage, NEWS_KEY);
   if (seen === null) {
-    const played = [SAVE_KEY, SETTINGS_KEY, HIGHSCORE_KEY].some((k) => readText(storage, k) !== null);
+    const played = playedOldVersion(storage) || [SAVE_KEY, SETTINGS_KEY, HIGHSCORE_KEY].some((k) => readText(storage, k) !== null);
     if (!played) return [];
     return NEWS.slice(0, 1);
   }

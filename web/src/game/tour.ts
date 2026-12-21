@@ -5,7 +5,7 @@
 import { L } from "../i18n";
 import * as Config from "../sim/config";
 import { HIGHSCORE_KEY } from "./highscores";
-import { SAVE_KEY, readText, writeText, type StorageLike } from "./storage";
+import { SAVE_KEY, playedOldVersion, readText, writeText, type StorageLike } from "./storage";
 
 export interface TourStep {
   id: string;
@@ -83,7 +83,7 @@ export function tourDue(storage: StorageLike | null, country: string): boolean {
   if (country !== "de") return false;
   const state = readText(storage, TOUR_KEY);
   if (state !== null) return state === "open";
-  return [SAVE_KEY, HIGHSCORE_KEY].every((k) => readText(storage, k) === null);
+  return !playedOldVersion(storage) && [SAVE_KEY, HIGHSCORE_KEY].every((k) => readText(storage, k) === null);
 }
 
 /** Closed in the middle of the tour: the saved game picks it up again. */

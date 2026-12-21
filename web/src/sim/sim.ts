@@ -436,6 +436,7 @@ export class Sim {
     }
 
     this.nextSpawnAt = this.hourTotal + Config.SPAWN_INTERVAL_START;
+    if (!this.classicRules) this._fixedPlaces();
     this._announced = "";
     this._startRules();
     this.solve(0.0);
@@ -451,9 +452,14 @@ export class Sim {
     this.co2Budget = (c?.balance?.co2Budget ?? Config.CO2_BUDGET_GWH) * Rules.co2BudgetFactor(this);
     this.ruleDays = Rules.pickRuleDays(this, (lo, hi) => this.rng.randiRange(lo, hi));
     const offDays: number[] = [];
+    const fixedOff = c?.offDays;
     for (const n of this.nodes.values()) {
       if (n.kind !== K.NUCLEAR) continue;
       n.level = Rules.NUCLEAR_START_LEVEL;
+      if (fixedOff !== undefined) {
+        n.offDay = fixedOff[n.name] ?? 0;
+        continue;
+      }
       // One revision day per AKW, never two on the same day, never day 1.
       let d = this.rng.randiRange(2, Config.DAYS_TO_WIN);
       for (let i = 0; i < 10 && offDays.includes(d); i++) d = this.rng.randiRange(2, Config.DAYS_TO_WIN);
@@ -570,6 +576,20 @@ export class Sim {
       }
     }
     return out;
+  }
+
+  /** Puts a place with a fixed day (types.ts fromDay) where the first new place
+   * of that day stands. The hours do not depend on the player, so it is exact. */
+  private _fixedPlaces(): void {
+    for (const place of this.spawnPool.filter((p) => p.fromDay !== undefined)) {
+      const rest = this.spawnPool.filter((p) => p !== place);
+      const from = (place.fromDay! - 1) * 24.0;
+      let t = this.nextSpawnAt;
+      let i = 0;
+      for (; i < rest.length && t < from; i++) t = this._spawnAfter(Math.ceil(t / Config.TICK_HOURS) * Config.TICK_HOURS, i + 1);
+      rest.splice(i, 0, place);
+      this.spawnPool = rest;
+    }
   }
 
   _shuffle<T>(arr: T[]): void {

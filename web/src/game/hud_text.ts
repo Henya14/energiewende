@@ -5,7 +5,7 @@ import * as Config from "../sim/config";
 import { formatFixed, roundi } from "../sim/gdmath";
 import type { Tool } from "./api";
 import * as Geo from "../sim/geo";
-import { upgradeTitle } from "../sim/rules";
+import { mapHasRule, upgradeTitle } from "../sim/rules";
 import { L } from "../i18n";
 
 export interface ToolDef {
@@ -219,7 +219,7 @@ function _toolHelp(tool: string): ToolHelp {
       // Only what this country allows: offshore zones, or the Pumpspeicher rule (Österreich).
       let text = L("Lädt mit Ökostrom, der sonst abgeregelt würde, und hilft abends und nachts.", "Charges with green power that would otherwise be curtailed, and helps in the evening and at night.");
       if (hasSea()) text += L(" Geht auch auf See in den Offshore-Zonen, direkt neben den Windparks.", " Also works at sea in the offshore zones, right next to the wind farms.");
-      if (Geo.country().rule === "pumped") text += L(" Im Gebirge wird er zum Pumpspeicher und fasst doppelt so viel.", " In the mountains it becomes pumped storage and holds twice as much.");
+      if (mapHasRule("pumped")) text += L(" Im Gebirge wird er zum Pumpspeicher und fasst doppelt so viel.", " In the mountains it becomes pumped storage and holds twice as much.");
       return { title: L("Speicher", "Storage"), text };
     }
     case "hub":

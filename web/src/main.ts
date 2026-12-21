@@ -12,6 +12,7 @@ import { decodeSnap, hashOpener } from "./game/share";
 import "./fonts.css";
 import "./ui/style.css";
 import "./ui/style_themes.css";
+import "./ui/scrollbars.css";
 import { h, render } from "preact";
 import { GameAudio } from "./audio/audio";
 import { Game } from "./game/game";

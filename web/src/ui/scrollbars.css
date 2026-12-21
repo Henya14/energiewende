@@ -1,0 +1,24 @@
+/* A scrollbar painted for each style (Henrik, 2026-12-21; pictures made with
+   tools/generate-asset.mjs). Only with a mouse, and only where the browser lets
+   a page draw its own bar (Chrome, Edge, Safari). Phones and Firefox keep their
+   own bar in the style's colours (style.css). */
+@media (hover: hover) and (pointer: fine) {
+  @supports selector(::-webkit-scrollbar) {
+    /* The standard properties would switch the painted bar off. */
+    .ew-root, .ew-root *:not(.tb-scroll) { scrollbar-width: auto; scrollbar-color: auto; }
+
+    .ew-root { --sb-thumb: url("./scrollbars/original-thumb.png"); --sb-track: url("./scrollbars/original-track.png"); }
+    .ew-root[data-style="cosy"] { --sb-thumb: url("./scrollbars/cosy-thumb.png"); --sb-track: url("./scrollbars/cosy-track.png"); }
+    .ew-root[data-style="minimal"] { --sb-thumb: url("./scrollbars/minimal-thumb.png"); --sb-track: url("./scrollbars/minimal-track.png"); }
+    .ew-root[data-style="swiss"] { --sb-thumb: url("./scrollbars/swiss-thumb.png"); --sb-track: url("./scrollbars/swiss-track.png"); }
+
+    .ew-root ::-webkit-scrollbar { width: 14px; height: 14px; background: transparent; }
+    .ew-root .tb-scroll::-webkit-scrollbar { display: none; }
+    /* The ends keep their shape, only the plain middle stretches. */
+    .ew-root ::-webkit-scrollbar-track { border: 0 solid transparent; border-image: var(--sb-track) 34 14 fill / 12px 5px; }
+    .ew-root ::-webkit-scrollbar-thumb { min-height: 48px; border: 0 solid transparent; border-image: var(--sb-thumb) 34 14 fill / 12px 5px; }
+    /* The bar takes the place of the padding. */
+    .desktop .ov-scroll.scrolls { padding-right: 4px; }
+    .ew-root ::-webkit-scrollbar-corner { background: transparent; }
+  }
+}

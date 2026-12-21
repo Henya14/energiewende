@@ -10,7 +10,14 @@ import * as Config from "../sim/config";
 import { countryById } from "../sim/countries";
 import { isPickableStyle } from "../scenery/styles";
 
-export const SAVE_KEY = "energiewende.save.v2";
+/* The big release of 2026-12-21 starts everyone afresh (Henrik): other balance,
+ * other star marks, a new campaign. Saves (v2), scores and with them the stars
+ * (highscores.v1) and the ceremony (finale.v1) got new keys. The old ones are
+ * neither read nor deleted; a tab still open on the old version keeps writing
+ * them, which nobody sees. */
+export const SAVE_KEY = "energiewende.save.v3";
+/** Only asked whether someone played before the fresh start. */
+const OLD_KEYS = ["energiewende.save.v2", "energiewende.highscores.v1"] as const;
 export const SETTINGS_KEY = "energiewende.settings.v2";
 export const DEFAULT_SETTINGS: Readonly<Settings> = { sound: true, details: false, country: "de", style: "original", styleChosen: false };
 
@@ -35,6 +42,11 @@ export function writeText(storage: StorageLike | null, key: string, text: string
   } catch {
     return false;
   }
+}
+
+/** Played a version from before the fresh start: no newcomer (no tour, but the news). */
+export function playedOldVersion(storage: StorageLike | null): boolean {
+  return OLD_KEYS.some((k) => readText(storage, k) !== null);
 }
 
 export function saveGame(storage: StorageLike | null, sim: Sim): boolean {

@@ -38,6 +38,8 @@ const browser = await chromium.launch({ channel: "chrome", headless: process.env
 const page = await browser.newPage({ viewport: { width: 1280, height: 720 }, locale: "de-DE" });
 // Past the first-visit style chooser, which has its own test.
 await page.addInitScript(() => new MutationObserver(() => document.querySelector("[data-first-style]")?.click()).observe(document, { childList: true, subtree: true }));
+// No tour and no country cards in front of the map (they have their own tests).
+await page.addInitScript(() => { localStorage.setItem("energiewende.tour.v1", "done"); localStorage.setItem("energiewende.briefing.v1", JSON.stringify(["de", "pl", "fr", "it", "at", "gb", "dk", "es", "lull"])); });
 const errors = [];
 page.on("console", (m) => m.type() === "error" && errors.push(m.text()));
 page.on("pageerror", (e) => errors.push(String(e)));
@@ -46,7 +48,7 @@ page.on("response", (r) => r.status() >= 400 && errors.push(`${r.status()} ${r.u
 await page.goto(URL);
 await page.evaluate(() => { localStorage.clear(); localStorage.setItem("energiewende.stats.v1", "no"); });
 await page.reload();
-await page.locator(".country-card", { hasText: "Deutschland" }).click();
+await page.locator("button.country-card", { hasText: "Deutschland" }).click();
 await page.waitForFunction(() => window.__map.sim !== null);
 await shot(page, "1_start");
 
@@ -110,7 +112,7 @@ await shot(page, "4_evening");
 
 // Pick the first supply and the first upgrade, then "Weiter".
 // Two steps, each fits the window.
-const fits = () => page.evaluate(() => { const c = document.querySelector(".ov-center"); return c.scrollHeight <= c.clientHeight; });
+const fits = () => page.evaluate(() => { return [...document.querySelectorAll(".ov-center, .ov-scroll")].every((c) => c.scrollHeight <= c.clientHeight); });
 check(await fits(), "the evening's first step needs no scrolling");
 await page.getByRole("button", { name: "Weiter" }).click();
 check(await fits(), "the evening's second step needs no scrolling");
@@ -131,7 +133,7 @@ const next = await page.evaluate(() => ({ state: window.__map.sim.state, day: wi
 check(next.state === "running" && next.day === 2, `day 2 runs (state ${next.state}, day ${next.day})`);
 
 // The save is in localStorage and a reload offers "Weiterspielen".
-const saved = await page.evaluate(() => localStorage.getItem("energiewende.save.v2"));
+const saved = await page.evaluate(() => localStorage.getItem("energiewende.save.v3"));
 check(saved !== null && saved.length > 1000, "the game is saved in the browser");
 await page.reload();
 await page.waitForTimeout(500);

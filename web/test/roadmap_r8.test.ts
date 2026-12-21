@@ -85,7 +85,7 @@ describe("Kampagnen-Weg: welches Land als Nächstes", () => {
   it("ohne Spiele: Deutschland zuerst, nur das erste Land ist dran", () => {
     const camp = campaignFromBest({});
     expect(camp.next).toBe("de");
-    expect(camp.countries.map((c) => c.open)).toEqual([true, false, false, false, false, false, false]);
+    expect(camp.countries.map((c) => c.open)).toEqual([true, false, false, false, false, false, false, false]);
     expect(camp.total).toBe(0);
     expect(camp.bonus).toEqual({});
   });
@@ -110,7 +110,7 @@ describe("Kampagnen-Weg: welches Land als Nächstes", () => {
     const full = Object.fromEntries(CAMPAIGN_ORDER.map((id) => [id, 100]));
     expect(campaignFromBest({ ...full, fr: 60 }).next).toBe("fr");
     expect(campaignFromBest(full).next).toBeNull();
-    expect(campaignFromBest(full).total).toBe(21);
+    expect(campaignFromBest(full).total).toBe(24);
   });
 });
 

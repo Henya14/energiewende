@@ -36,6 +36,7 @@ export function countryBrief(id: string): CountryBrief {
     icon: "line_small",
     text: L("Halte 1 bis 2 Trassen zurück: Jeden Tag kommen neue Orte dazu.", "Keep 1 or 2 lines in reserve: new towns appear every day."),
   };
+  const islands = (c?.places ?? []).filter((p) => p.fromDay !== undefined);
   switch (id) {
     case "at":
       return {
@@ -96,6 +97,19 @@ export function countryBrief(id: string): CountryBrief {
           { icon: "solar", text: L("Um diese Zeit liefert die Sonne nur noch wenig.", "At that hour the sun delivers only little.") },
           spare,
         ],
+      };
+    case "es":
+      return {
+        different: [
+          { icon: "coal", text: L("Zwei träge AKW und zwei alte Kohlekraftwerke. In den Bergen fasst ein Speicher doppelt so viel.", "Two sluggish nuclear plants and two old coal plants. In the mountains, storage holds twice as much.") },
+          { icon: "battery", text: L(`Spätes Abendessen: Jeden Tag von ${Rules.DINNER_FROM} bis ${Rules.DINNER_TO} Uhr brauchen Wohngebiete ${pct(Rules.DINNER_FACTOR - 1)} % mehr.`, `Late dinner: every day from ${Rules.DINNER_FROM}:00 to ${Rules.DINNER_TO}:00 residential areas need ${pct(Rules.DINNER_FACTOR - 1)} % more.`) },
+        ],
+        watch: [
+          ...Object.entries(c?.offDays ?? {}).map(([name, day]) => ({ day, icon: "coal", text: L(`Tag ${day}: ${name} fällt für die Revision aus.`, `Day ${day}: ${name} is off for maintenance.`) })),
+          ...(c?.heatDays ?? []).map((day) => ({ day, icon: "solar", text: L(`Tag ${day}: Hitzewelle, von ${Rules.HEAT_FROM} bis ${Rules.HEAT_TO} Uhr ${pct(Rules.HEAT_FACTOR - 1)} % mehr Verbrauch in Wohngebieten.`, `Day ${day}: heat wave, residential areas need ${pct(Rules.HEAT_FACTOR - 1)} % more from ${Rules.HEAT_FROM}:00 to ${Rules.HEAT_TO}:00.`) })),
+          { day: Config.LULL_DAY, icon: "wind", text: L(`Tag ${Config.LULL_DAY}: Dunkelflaute.`, `Day ${Config.LULL_DAY}: dark lull.`) },
+          ...(islands.length > 0 ? [{ day: islands[0].fromDay!, icon: "line_big", text: L(`Tag ${islands.map((p) => p.fromDay).join(" und ")}: ${islands.map((p) => p.name).join(" und ")} brauchen Strom. Übers Meer geht nur HGÜ, halte eine bereit.`, `Day ${islands.map((p) => p.fromDay).join(" and ")}: ${islands.map((p) => p.name).join(" and ")} need power. Only HVDC crosses the sea, keep one ready.`) }] : []),
+        ].sort((a, b) => a.day - b.day).map(({ icon, text }) => ({ icon, text }) as BriefingPoint).concat(spare),
       };
     case "pl":
       return {

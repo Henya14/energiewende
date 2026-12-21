@@ -266,6 +266,8 @@
 .ew-root:is([data-style="minimal"], [data-style="swiss"]) .left-panel .tool { gap: 3px; padding-right: 2px; }
 .ew-root[data-art-ready="true"][data-style]:not([data-style="original"]) .ov .pick { padding: 14px 18px; }
 .ew-root[data-art-ready="true"][data-style]:not([data-style="original"]) :is(.pick.on, .country-card.last) { border-image-width: 8px; }
+/* Cosy's nameplate has curly ends: as high as a card they became thick bars over the text. */
+.ew-root[data-art-ready="true"][data-style="cosy"]:not([data-style="original"]) :is(.pick.on, .country-card.last) { border-image: var(--ui-slot) 24 fill / 9px; }
 /* The white turbine gets a fine outline on light tiles. */
 .ew-root[data-art-ready="true"]:is([data-style="minimal"], [data-style="swiss"]) .wind-art .art-sprite { filter: drop-shadow(0 0 0.6px #172d48) drop-shadow(0 0 0.6px #172d48); }
 .desktop.ew-root:is([data-style="minimal"], [data-style="swiss"]) .left-panel .tool .tool-ct { width: 30px; text-align: right; }

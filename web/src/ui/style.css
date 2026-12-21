@@ -1420,8 +1420,7 @@ h4 {
   position: absolute;
   top: 0;
   bottom: 0;
-  /* Over the whole window, so the scrollbar is at its edge and not beside the
-     card; the padding keeps the card between the two columns. */
+  /* The padding keeps the card between the two columns. */
   left: 0;
   right: 0;
   display: flex;
@@ -1436,9 +1435,80 @@ h4 {
     padding-inline: 12px;
   }
 }
+/* The part of a card that scrolls. The margin and padding around it leave room
+   for what sticks out of the content: the numbers on the country cards, frames. */
+.card-scroll {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  min-height: 0;
+  margin: -10px -20px -8px -14px;
+}
+.ov-card:has(.keys.evening) .card-scroll { position: static; } /* the key numbers sit beside the title */
+.ov-scroll {
+  display: flex;
+  flex-direction: column;
+  gap: inherit;
+  min-height: 0;
+  overflow-x: hidden;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  padding: 10px 20px 8px 14px;
+}
+.card-scroll { gap: inherit; }
+.ov-scroll > * { flex: none; }
+/* The content fades out where it goes on; the strip with the bar does not. */
+.ov-scroll.scrolls {
+  --top: 0px;
+  --bottom: 0px;
+  mask: linear-gradient(to bottom, transparent, #000 var(--top), #000 calc(100% - var(--bottom)), transparent) left / calc(100% - 15px) 100% no-repeat,
+    linear-gradient(#000, #000) right / 15px 100% no-repeat;
+}
+.ov-scroll.scrolls.above { --top: 18px; }
+.ov-scroll.scrolls.more { --bottom: 72px; }
+/* Room for the bar between the content and the card's frame. */
+.desktop .ov-card:has(.ov-scroll.scrolls) { padding-right: 38px; }
+.desktop .card-scroll:has(> .scrolls) { margin-right: -18px; }
+.ov-scroll:focus-visible { outline: 2px solid var(--card-edge); outline-offset: -2px; border-radius: 8px; }
+.ov-more {
+  position: absolute;
+  left: 0;
+  right: 18px; /* the scrollbar stays free */
+  bottom: 0;
+  height: 76px;
+  display: flex;
+  align-items: flex-end;
+  justify-content: center;
+  padding-bottom: 8px;
+  pointer-events: none;
+}
+.ov-more .news-more {
+  padding: 8px 20px;
+  background: var(--card-in);
+  border: 2px solid var(--ink);
+  border-radius: 999px;
+  color: var(--ink);
+  font-size: 14px;
+  font-weight: 800;
+  box-shadow: 0 2px 8px rgba(0, 0, 0, 0.35);
+  pointer-events: auto;
+}
+.portrait .card-scroll:not(.own), .landscape .card-scroll:not(.own),
+.portrait .card-scroll:not(.own) > .ov-scroll, .landscape .card-scroll:not(.own) > .ov-scroll { display: contents; }
+.portrait .card-scroll:not(.own) > .ov-more, .landscape .card-scroll:not(.own) > .ov-more {
+  position: fixed;
+  right: 0;
+  padding-bottom: calc(env(safe-area-inset-bottom) + 12px);
+  background: linear-gradient(to bottom, transparent, rgba(26, 28, 36, 0.55));
+}
+/* Scrollbars in the style's own colours (inherited by everything that scrolls). */
+.ew-root {
+  scrollbar-color: color-mix(in srgb, var(--ink) 50%, var(--card)) transparent;
+}
 .ov-card {
   margin: auto;
   max-width: calc(100vw - 24px);
+  max-height: 100%; /* never higher than the window: the inside scrolls */
   background: var(--card);
   border-bottom: 3px solid var(--card-edge);
   border-radius: 16px;
@@ -1656,6 +1726,29 @@ h4 {
 .country-blurb {
   font-size: 12px;
   color: var(--ink-soft);
+}
+.country-goal {
+  margin-top: auto;
+  font-size: 12px;
+  font-weight: 600;
+}
+/* The finale before every other country has a star: no button, says what is missing. */
+.country-card.locked,
+.country-card.locked:hover {
+  cursor: default;
+  background: transparent;
+  border: 1px dashed var(--ink-soft);
+}
+.country-missing {
+  font-size: 12px;
+  font-weight: 700;
+}
+.lock-icon {
+  flex: none;
+  vertical-align: -2px;
+}
+.camp-lock {
+  margin: 6px 0;
 }
 .hs-tabs {
   display: flex;
@@ -2433,6 +2526,7 @@ h4 {
 .landscape .ov-card {
   width: 100% !important;
   max-width: none;
+  max-height: none;
   min-height: 100%;
   margin: 0;
   flex: 1 0 auto;
@@ -2533,8 +2627,8 @@ h4 {
   min-height: 0 !important;
 }
 /* The closing button of a long sheet ("Weiter", "Zurück") stays in reach. */
-.portrait .ov-card > .btn.big:last-child,
-.landscape .ov-card > .btn.big:last-child {
+.portrait .ov-scroll > .btn.big:last-child,
+.landscape .ov-scroll > .btn.big:last-child {
   position: sticky;
   bottom: calc(env(safe-area-inset-bottom) + 10px);
   box-shadow: 0 4px 14px rgba(8, 8, 13, 0.3);
@@ -2779,23 +2873,6 @@ h4 {
   padding: 3px 10px;
   transform: translateY(-3px);
 }
-.news-list {
-  flex: 1 1 auto;
-  min-height: 0;
-  overflow-y: auto;
-  overscroll-behavior: contain;
-  margin: 0 -10px;
-  padding: 0 10px;
-  scrollbar-width: thin;
-}
-.news-list:focus-visible {
-  outline: 2px solid var(--card-edge);
-  border-radius: 8px;
-}
-.news-list.more {
-  mask-image: linear-gradient(to bottom, #000 calc(100% - 46px), transparent);
-  -webkit-mask-image: linear-gradient(to bottom, #000 calc(100% - 46px), transparent);
-}
 .news-picture {
   margin: 8px 0 14px;
 }
@@ -2817,17 +2894,6 @@ h4 {
   letter-spacing: 0.06em;
   text-transform: uppercase;
   color: var(--green, #3f9e5e);
-}
-.news-more {
-  align-self: center;
-  margin-top: -10px;
-  border: 0;
-  background: none;
-  color: var(--ink-soft);
-  font: inherit;
-  font-size: 12.5px;
-  font-weight: 800;
-  cursor: pointer;
 }
 .portrait .news-card,
 .landscape .news-card {
@@ -3242,6 +3308,23 @@ h4 {
 .menu-style { display: contents; }
 .desktop.ew-root .menu-style { display: none; }
 .pick .style-preview { display: block; align-self: stretch; width: 100%; height: auto; aspect-ratio: 16 / 10; object-fit: cover; border-radius: 6px; margin-bottom: 4px; }
+.style-card { cursor: default; }
+.style-zoom, .style-take { appearance: none; border: 0; padding: 0; background: none; color: inherit; font: inherit; text-align: left; cursor: pointer; }
+.style-zoom { position: relative; display: block; width: 100%; cursor: zoom-in; }
+.style-take { flex: 1; display: flex; flex-direction: column; gap: 4px; }
+.style-lens { position: absolute; right: 6px; bottom: 10px; border-radius: 8px; background: rgba(20, 28, 40, 0.78); fill: none; stroke: #fff; stroke-width: 2; stroke-linecap: round; }
+.style-zoom:hover .style-lens { background: #14202e; }
+/* One style's picture over everything, panels and picker included. */
+.ov.style-large { position: fixed; inset: 0; z-index: 60; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 12px; padding: 12px; background: rgba(14, 20, 30, 0.88); }
+.style-large picture { display: contents; }
+.style-large img { min-height: 0; flex: 0 1 auto; max-width: 100%; object-fit: contain; border-radius: 10px; cursor: zoom-out; }
+.style-large-bar { flex: none; display: flex; flex-wrap: wrap; align-items: center; justify-content: center; gap: 8px; color: #fff; }
+.style-large-bar span { display: flex; align-items: center; gap: 8px; }
+/* Any style's dark "chosen" button would vanish on the dark ground. */
+.ew-root .style-large-bar .btn.on { background: #2f8a4e; border-color: #fff; color: #fff; }
+.style-large-bar strong { min-width: 190px; text-align: center; font-size: 17px; }
 .topbuttons .style-select { appearance: none; text-align: center; text-align-last: center; padding-left: 22px; padding-right: 22px; }
 .style-pick { position: relative; display: inline-flex; }
 .style-pick::after { content: "▾"; position: absolute; right: 9px; top: 50%; transform: translateY(-50%); font-size: 11px; color: var(--ink); pointer-events: none; }
+/* The painted lock says it already. */
+.ew-root[data-art-ready="true"] .country-card.locked .lock-icon { display: none; }

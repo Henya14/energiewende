@@ -29,6 +29,8 @@ export interface CountryPlace {
   demand?: number;
   tier: number;
   label?: string;
+  /** Always the first new place of this day (Palma on day 6). */
+  fromDay?: number;
 }
 
 export interface BorderPoint {
@@ -41,7 +43,7 @@ export interface BorderPoint {
 }
 
 /** Special rules (sim/rules.ts). "none": the basic game. */
-export type RuleId = "none" | "pumped" | "seacable" | "nuclear" | "heatwave" | "teatime" | "coalexit";
+export type RuleId = "none" | "pumped" | "seacable" | "nuclear" | "heatwave" | "teatime" | "coalexit" | "latedinner" | "finale";
 
 export interface Country {
   id: string;
@@ -49,6 +51,12 @@ export interface Country {
   name: string;
   /** "in Deutschland" style phrase is built from name; adjective-free texts only. */
   rule: RuleId;
+  /** The finale: several rules at once (`rule` is then "finale"). */
+  rules?: readonly RuleId[];
+  /** Fixed days of the heat wave; default: two drawn days. */
+  heatDays?: readonly number[];
+  /** Fixed maintenance day per AKW name; default: drawn. */
+  offDays?: Readonly<Record<string, number>>;
   /** Title and one sentence for the start screen. */
   ruleTitle: string;
   blurb: string;

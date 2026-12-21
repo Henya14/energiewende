@@ -65,11 +65,12 @@ describe("r7 · date -> country and seed", () => {
   });
 
   it("every country comes once in each round of n days", () => {
-    const n = COUNTRIES.length;
+    const n = COUNTRIES.length - 1; // without Spain, the locked finale
     const start = dayNumber("2026-12-01")!;
     const first = n * Math.ceil(start / n) - start; // first day of a round
     const round = Array.from({ length: n }, (_, i) => dailyChallenge(date(first + i))!.country);
     expect(new Set(round).size).toBe(n);
+    expect(round).not.toContain("es");
   });
 
   it("a string that is no date starts nothing", () => {

@@ -40,7 +40,7 @@ describe("Italy: cities keep out of the zones", () => {
   // fix that too". The zones moved (at most ~36 px) or shrank a little, the
   // cities stayed. Germany keeps its map: it is the Godot original, and the
   // golden traces and ported tests pin its zones.
-  for (const c of ["at", "dk", "fr", "gb", "pl"]) {
+  for (const c of ["at", "dk", "fr", "gb", "pl", "es"]) {
     it(`${c}: every place is outside every zone disc too`, () => {
       expect(crowded(c)).toEqual([]);
     });
@@ -49,7 +49,7 @@ describe("Italy: cities keep out of the zones", () => {
   // Henrik, 2026-12-17: Austria's solar zone lay half on the mountains,
   // where no park can be built. Every land zone: centre off the mountains,
   // at most a fifth of its land under them.
-  for (const c of ["de", "at", "dk", "fr", "it", "gb", "pl"]) {
+  for (const c of ["de", "at", "dk", "fr", "it", "gb", "pl", "es"]) {
     it(`${c}: the land zones are buildable, not on the mountains`, () => {
       Geo.withCountry(c, () => {
         for (const z of Geo.zones()) {

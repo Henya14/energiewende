@@ -28,7 +28,7 @@ import { shortPlaces } from "../map/shortage";
 import { SAVE_KEY, loadContinuable, loadSettings, saveSettings, writeText } from "./storage";
 import { takeUnseenNews } from "./news";
 import { achievementsInPlay } from "./achievements";
-import { campaignComplete, campaignState, finaleSeen, markFinaleSeen, type CampaignState } from "./campaign";
+import { campaignComplete, campaignState, countryLocked, lockTexts, finaleSeen, markFinaleSeen, type CampaignState } from "./campaign";
 import { entryFor, loadHighscores, recordHighscore, type HighscoreEntry, type RecordResult } from "./highscores";
 import { BOOM, LENGTH as BLESSING_LENGTH, SPEED as BLESSING_SPEED, bless, blessingDue, blessingSeen, markBlessingSeen, storageShare, type Blessing } from "./blessing";
 import { countryName, dailyChallenge, dateText, isDailyDate, loadDaily, recordDaily, shareText, type DailyEntry } from "./daily";
@@ -368,6 +368,16 @@ export class Game implements GameApi {
 
   startGame(mode: number, seed?: number, country?: string): void {
     const c = country ?? this.settings.country;
+    // The finale's lock holds here, for every way into a new game (card, shared
+    // grid, play again). A saved Spain game goes on: it was open once.
+    const camp = campaignState(this.deps.storage);
+    if (countryLocked(camp, c)) {
+      const t = lockTexts(camp);
+      this.toast(`${countryById(c)?.name}: ${t.rule} ${t.missing}`);
+      if (this.sim === null) this._openStart();
+      this._changed();
+      return;
+    }
     if (country !== undefined && country !== this.settings.country && countryById(country) !== null) {
       // Remember the pick for the next visit; a refused write only loses that.
       this.settings = { ...this.settings, country };
@@ -378,7 +388,7 @@ export class Game implements GameApi {
     const s = new Sim();
     // Kampagne (roadmap r8): the stars so far, read fresh from the highscores
     // (no second stored value); the sim turns them into the start bonus.
-    s.campaignStars = campaignState(this.deps.storage).total;
+    s.campaignStars = camp.total;
     s.start(mode, seed ?? Math.floor(this.deps.random() * 2147483647), c);
     this._useSim(s, START_MESSAGE);
     this._statsStart(false);

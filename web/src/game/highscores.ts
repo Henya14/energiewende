@@ -18,7 +18,7 @@ import * as Config from "../sim/config";
 import type { Score } from "./score";
 import { readText, writeText, type StorageLike } from "./storage";
 
-export const HIGHSCORE_KEY = "energiewende.highscores.v1";
+export const HIGHSCORE_KEY = "energiewende.highscores.v2";
 export const MAX_ENTRIES = 10;
 
 export interface HighscoreEntry {
@@ -61,6 +61,17 @@ function sorted(list: HighscoreEntry[]): HighscoreEntry[] {
   return [...list].sort((a, b) => b.score - a.score || a.at - b.at);
 }
 
+/** The best MAX_ENTRIES, and always the best won game among them: it holds the
+ * country's star, and with it the finale's lock (campaign.ts). Without this,
+ * ten lost games with more points would take the star away. */
+function top(list: HighscoreEntry[]): HighscoreEntry[] {
+  const all = sorted(list);
+  const best = all.slice(0, MAX_ENTRIES);
+  if (best.some((e) => e.won)) return best;
+  const won = all.find((e) => e.won);
+  return won === undefined ? best : [...best.slice(0, MAX_ENTRIES - 1), won];
+}
+
 /** One list per country and mode; only token games are shown (mode B is gone,
  * its entries stay stored but hidden). */
 function sameList(e: HighscoreEntry, country: string, mode: number): boolean {
@@ -90,7 +101,7 @@ export function loadAllHighscores(storage: StorageLike | null): HighscoreEntry[]
 
 /** The best ten token games of a country, best first. */
 export function loadHighscores(storage: StorageLike | null, country = "de"): HighscoreEntry[] {
-  return sorted(loadAllHighscores(storage).filter((e) => sameList(e, country, Config.Mode.TOKENS))).slice(0, MAX_ENTRIES);
+  return top(loadAllHighscores(storage).filter((e) => sameList(e, country, Config.Mode.TOKENS)));
 }
 
 /** Adds the game to its country's list and writes all lists in one step.
@@ -99,7 +110,7 @@ export function recordHighscore(storage: StorageLike | null, entry: HighscoreEnt
   // Read right before the write, in the same synchronous step: a list another
   // tab wrote since this game started is kept.
   const all = loadAllHighscores(storage);
-  const mine = (l: HighscoreEntry[]): HighscoreEntry[] => sorted(l.filter((e) => sameList(e, entry.country, entry.mode))).slice(0, MAX_ENTRIES);
+  const mine = (l: HighscoreEntry[]): HighscoreEntry[] => top(l.filter((e) => sameList(e, entry.country, entry.mode)));
   const before = mine(all);
   const known = all.find((e) => e.id === entry.id);
   if (known !== undefined) {

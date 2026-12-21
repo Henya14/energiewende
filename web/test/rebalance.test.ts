@@ -97,7 +97,7 @@ it("full green points start at the country's own share, and the hint says it", (
 });
 
 it("safe play (old coal kept through the lull) wins, but never with three stars", () => {
-  for (const c of ["de", "pl", "it", "at", "gb", "dk"]) {
+  for (const c of ["de", "pl", "it", "at", "gb", "dk", "es"]) {
     let won = 0;
     for (let seed = 1; seed <= 6; seed++) {
       const s = playHuman(c, seed, "careful");
@@ -119,7 +119,7 @@ describe("the countries on the start screen", () => {
   it("stand in campaign order with their number, and none is missing", () => {
     const list = countriesInOrder();
     expect(list.map((x) => x.country.id)).toEqual([...CAMPAIGN_ORDER]);
-    expect(list.map((x) => x.no)).toEqual([1, 2, 3, 4, 5, 6, 7]);
+    expect(list.map((x) => x.no)).toEqual([1, 2, 3, 4, 5, 6, 7, 8]);
     expect(list.length).toBe(COUNTRIES.length);
   });
   it("sorting them leaves the daily challenge's own list alone", () => {
