@@ -213,7 +213,16 @@ const bb = await nodePos(page, "Berlin");
 let [hx, hy] = await screenOf(page, bb[0], bb[1]);
 await page.touchscreen.tap(hx, hy);
 await page.waitForTimeout(400);
-check(/Berlin/.test(await page.locator(".sheet").innerText().catch(() => "")), "tapping Berlin opens the info sheet with it");
+const berlinOpen = /Berlin/.test(await page.evaluate(() => document.querySelector(".sheet")?.innerText ?? ""));
+check(berlinOpen, "tapping Berlin opens the info sheet with it");
+if (!berlinOpen) {
+  // Without the sheet nothing below can work: say what is there instead, and stop.
+  console.log(JSON.stringify(await page.evaluate(([x, y]) => ({ tool: window.__map.game.tool, selection: window.__map.game.selection, state: window.__map.sim.state, under: document.elementFromPoint(x, y)?.outerHTML.slice(0, 120), tapped: [x, y] }), [hx, hy])));
+  console.log(`berlin now at ${await screenOf(page, bb[0], bb[1])}, errors: ${errors.join(" | ")}`);
+  await shot(page, "phone_FAIL_berlin");
+  await browser.close();
+  process.exit(1);
+}
 [hx, hy] = await screenOf(page, bb[0], bb[1]);
 const sheetBox = await page.locator(".sheet").boundingBox();
 check(sheetBox !== null && hy < sheetBox.y, "the sheet does not cover Berlin");

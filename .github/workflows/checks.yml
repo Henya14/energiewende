@@ -39,17 +39,32 @@ jobs:
         if: github.event_name == 'pull_request'
         with: { name: game, path: web/dist, retention-days: 7 }
 
-  balance:
-    name: Balance (bots, all countries)
+  strong:
+    name: Balance (strong bots)
     runs-on: ubuntu-latest
-    timeout-minutes: 20
+    timeout-minutes: 15
     steps:
       - uses: actions/checkout@v7
         with: { persist-credentials: false }
       - uses: actions/setup-node@v7
         with: { node-version: 22, cache: npm, cache-dependency-path: web/package-lock.json }
       - run: npm ci
-      - run: npm run balance
+      - run: node balance/gate.mjs strong
+
+  people:
+    name: Balance (people-like bots)
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v7
+        with: { persist-credentials: false }
+      - uses: actions/setup-node@v7
+        with: { node-version: 22, cache: npm, cache-dependency-path: web/package-lock.json }
+      - run: npm ci
+      - run: node balance/gate.mjs people --out after.json
+      - uses: actions/upload-artifact@v7
+        if: always() && github.event_name == 'pull_request' # the table matters most when a limit is broken
+        with: { name: balance-after, path: web/after.json, retention-days: 7, if-no-files-found: ignore }
 
   browser:
     name: Browser (day 1, desktop and phone)
@@ -62,28 +77,32 @@ jobs:
         with: { node-version: 22, cache: npm, cache-dependency-path: web/package-lock.json }
       - run: npm ci
       - run: npm run e2e:all
+        env: { SHOTS: "${{ runner.temp }}/shots" }
+      - uses: actions/upload-artifact@v7
+        if: failure()
+        with: { name: browser-pictures, path: "${{ runner.temp }}/shots", retention-days: 7, if-no-files-found: ignore }
 
   all:
     name: All checks
     if: always()
-    needs: [code, balance, browser]
+    needs: [code, strong, people, browser]
     runs-on: ubuntu-latest
     timeout-minutes: 5
     steps:
-      # A cancelled or skipped job counts as red: only three times "success" is green.
+      # A cancelled or skipped job counts as red: only four times "success" is green.
       - working-directory: .
         env:
-          RESULTS: ${{ needs.code.result }} ${{ needs.balance.result }} ${{ needs.browser.result }}
+          RESULTS: ${{ needs.code.result }} ${{ needs.strong.result }} ${{ needs.people.result }} ${{ needs.browser.result }}
         run: |
-          echo "code, balance, browser: $RESULTS"
-          test "$RESULTS" = "success success success"
+          echo "code, strong bots, people-like bots, browser: $RESULTS"
+          test "$RESULTS" = "success success success success"
 
   # From here on: help for the people looking at the pull request. Not required.
-  table:
-    name: Balance table
+  before:
+    name: Balance of main
     if: github.event_name == 'pull_request'
     runs-on: ubuntu-latest
-    timeout-minutes: 20
+    timeout-minutes: 15
     steps:
       # The checkout is the pull request merged into main; its first parent is main.
       - uses: actions/checkout@v7
@@ -94,7 +113,20 @@ jobs:
       - run: git worktree add --detach "$RUNNER_TEMP/before" HEAD^1
       - run: node balance/measure.mjs --root "$RUNNER_TEMP/before/web" --out before.json
         continue-on-error: true # then the table says there is no comparison
-      - run: node balance/measure.mjs --out after.json
+      - uses: actions/upload-artifact@v7
+        with: { name: balance-before, path: web/before.json, retention-days: 7, if-no-files-found: ignore }
+
+  table:
+    name: Balance table
+    if: always() && github.event_name == 'pull_request' && needs.people.result != 'cancelled'
+    needs: [people, before]
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v7
+        with: { persist-credentials: false, fetch-depth: 2 }
+      - uses: actions/download-artifact@v8
+        with: { pattern: balance-*, path: web, merge-multiple: true }
       - run: |
           node balance/compare.mjs before.json after.json > balance.md
           if ! git diff --quiet HEAD^1 HEAD -- test/bot_human.ts; then
@@ -102,7 +134,7 @@ jobs:
           fi
           cat balance.md >> "$GITHUB_STEP_SUMMARY"
       - uses: actions/upload-artifact@v7
-        with: { name: balance-table, path: web/balance.md, retention-days: 7 }
+        with: { name: table, path: web/balance.md, retention-days: 7 }
 
   # Puts the built game on its own address, so everybody can play the change
   # before the merge. Its own address also keeps its saves apart from the real
@@ -157,7 +189,7 @@ jobs:
     steps:
       - uses: actions/download-artifact@v8
         if: needs.table.result == 'success'
-        with: { name: balance-table }
+        with: { name: table }
       - env:
           GH_TOKEN: ${{ github.token }}
           REPO: ${{ github.repository }}

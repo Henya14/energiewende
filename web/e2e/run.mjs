@@ -5,6 +5,7 @@
 // The scripts import source files (src/, test/) in the page, so they need the
 // dev server, not the built game.
 import { spawn } from "node:child_process";
+import { mkdirSync } from "node:fs";
 import { fileURLToPath } from "node:url";
 import { createServer } from "vite";
 
@@ -12,6 +13,9 @@ const DEFAULT = ["play_day", "phone"];
 const TIMEOUT_MS = 5 * 60 * 1000;
 const root = fileURLToPath(new URL("..", import.meta.url));
 const names = process.argv.slice(2).length > 0 ? process.argv.slice(2) : DEFAULT;
+
+// SHOTS=/some/folder: the scripts put their screenshots there.
+if (process.env.SHOTS) mkdirSync(process.env.SHOTS, { recursive: true });
 
 // A free port of its own: never the game someone already has open on 5173.
 const server = await createServer({ root, server: { host: "127.0.0.1", port: 5310, strictPort: false }, logLevel: "warn" });
