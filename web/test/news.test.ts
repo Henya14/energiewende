@@ -310,6 +310,7 @@ describe("the release of 2026-12-21 (an easier Germany, 100 points possible)", (
     expect(text).toContain(`Österreich ${thresholdsFor("at")[2]} statt 88`);
     expect(text).toContain(`Deutschland ${thresholdsFor("de")[2]} statt 87`);
     for (const [name, id, before] of [["Polen", "pl", 75], ["Italien", "it", 85], ["Dänemark", "dk", 88], ["Großbritannien", "gb", 90]] as const) expect(text).toContain(`${name} ${thresholdsFor(id)[2]} statt ${before}`);
+    for (const id of ["dk", "pl"]) expect(text).toContain(`ersten Stern jetzt ab ${thresholdsFor(id)[0]} statt 35 Punkten und den zweiten ab ${thresholdsFor(id)[1]} statt 55`);
     // Bigger lines (0.8), added to the same note the same day.
     const gw = (n: number): string => String(n).replace(".", ",");
     const { SMALL, MEDIUM, BIG } = Config.LineSize;
@@ -320,7 +321,7 @@ describe("the release of 2026-12-21 (an easier Germany, 100 points possible)", (
     expect(thresholdsFor("fr")[2]).toBe(97);
     expect(text).toContain(`${CAMPAIGN_ORDER.map((id) => countryById(id)!.name).join(", ")}.`);
     const full = (id: string): number => Math.round(greenFull({ country: id }) * 100);
-    expect(text).toContain(`Polen schon ab ${full("pl")} % Ökostrom, Dänemark und Österreich ab ${full("dk")} %, Spanien ab ${full("es")} %, Italien, Großbritannien und Frankreich ab ${full("it")} %. In Deutschland bleibt es bei ${full("de")} %`);
+    expect(text).toContain(`Bisher überall ab 90 % Ökostrom. Jetzt in Polen schon ab ${full("pl")} %, Dänemark und Österreich ab ${full("dk")} %, Spanien ab ${full("es")} %, Italien, Großbritannien und Frankreich ab ${full("it")} %. In Deutschland bleibt es bei ${full("de")} %`);
     expect([full("gb"), full("fr"), full("at")]).toEqual([full("it"), full("it"), full("dk")]);
     expect(text).toContain(`brauchen Wohngebiete ${Math.round((countryById("at")!.balance!.lullCold! - 1) * 100)} % mehr Strom statt 30 %`);
     expect(countryById("fr")!.balance!.newRulesInventory!.wind).toBe(-1);

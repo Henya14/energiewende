@@ -8,7 +8,7 @@ export interface CreditsSection {
 }
 
 export const CREDITS: readonly CreditsSection[] = [
-  { heading: L("Spiel", "Game"), lines: [L("Sven Schäfer: Idee, Balance und Testspielen", "Sven Schäfer: idea, balance and play-testing"), L("Henrik Élő: Spieldesign und Programmierung, mit Claude (Anthropic)", "Henrik Élő: game design and programming, with Claude (Anthropic)")] },
+  { heading: L("Spiel", "Game"), lines: [L("Sven Schäfer: Idee, Spieldesign, Balance und Testspielen", "Sven Schäfer: idea, game design, balance and play-testing"), L("Henrik Élő: Spieldesign und Programmierung, mit Claude (Anthropic)", "Henrik Élő: game design and programming, with Claude (Anthropic)")] },
   {
     heading: L("Schriften", "Fonts"),
     lines: [

@@ -5,7 +5,7 @@ Text in `scripts/ui/menu.gd`, ein Test hält beides gleich).
 
 ## Spiel
 
-- **Sven Schäfer** – Idee, Balance und Testspielen
+- **Sven Schäfer** – Idee, Spieldesign, Balance und Testspielen
 - **Henrik Élő** – Spieldesign und Programmierung, mit Claude (Anthropic)
 
 ## Bilder (nur Web)
