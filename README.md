@@ -63,4 +63,4 @@ Sven Schäfer: idea, game design, balance and play-testing. Henrik Élő: game d
 
 ## License
 
-[MIT](LICENSE), copyright 2026 the Energiewende contributors. The fonts Fraunces and Nunito keep their own licence, the SIL Open Font License 1.1.
+[MIT](LICENSE), copyright 2026 the Energiewende contributors. This also covers every earlier version in this repository's history, from before the license file was added. The fonts Fraunces and Nunito keep their own licence, the SIL Open Font License 1.1.
