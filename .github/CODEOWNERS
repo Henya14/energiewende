@@ -1,0 +1,18 @@
+# The referee: changes here need Henrik's OK, so a red check cannot be turned
+# green by loosening the check. The last matching line wins.
+/.github/                 @Henya14
+/.claude/                 @Henya14
+/CLAUDE.md                @Henya14
+/web/test/                @Henya14
+/web/balance/             @Henya14
+/web/e2e/                 @Henya14
+/web/src/game/campaign.ts @Henya14
+/web/package.json         @Henya14
+/web/package-lock.json    @Henya14
+/web/vite.config.ts       @Henya14
+/web/tsconfig.json        @Henya14
+/tools/                   @Henya14
+
+# Free: tests for new features, and the list of release notes.
+/web/test/features/
+/web/test/news.test.ts

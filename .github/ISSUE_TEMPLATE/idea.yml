@@ -1,0 +1,15 @@
+name: Idea
+description: A new feature, a change of the rules or the balance
+labels: [enhancement]
+body:
+  - type: textarea
+    id: problem
+    attributes: { label: "What bothers you, or what is missing?", description: "The moment in the game that gave you the idea." }
+    validations: { required: true }
+  - type: textarea
+    id: idea
+    attributes: { label: The idea, description: "What does the player see and do?" }
+    validations: { required: true }
+  - type: textarea
+    id: done
+    attributes: { label: "How do we notice that it worked?", placeholder: "Newcomers survive day 5 in Germany more often" }

@@ -1,0 +1,179 @@
+# Runs on every pull request and on main. "All checks" is the one check that
+# main asks for before a merge; it is green only when code, balance and browser are.
+name: Checks
+
+on:
+  pull_request:
+  push:
+    branches: [main]
+
+permissions:
+  contents: read
+
+concurrency:
+  group: checks-${{ github.event.pull_request.number || github.sha }}
+  cancel-in-progress: true
+
+defaults:
+  run:
+    working-directory: web
+
+jobs:
+  code:
+    name: Code (types, build, tests)
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v7
+        with: { persist-credentials: false }
+      - uses: actions/setup-node@v7
+        with: { node-version: 22, cache: npm, cache-dependency-path: web/package-lock.json }
+      - run: npm ci
+      - run: npm run build
+      - run: npm run test:fast
+      - run: node --test tools/generate-asset.test.mjs
+        working-directory: .
+      - run: node --experimental-sqlite worker.test.mjs
+        working-directory: tools/feedback-worker
+      - uses: actions/upload-artifact@v7
+        if: github.event_name == 'pull_request'
+        with: { name: game, path: web/dist, retention-days: 7 }
+
+  balance:
+    name: Balance (bots, all countries)
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v7
+        with: { persist-credentials: false }
+      - uses: actions/setup-node@v7
+        with: { node-version: 22, cache: npm, cache-dependency-path: web/package-lock.json }
+      - run: npm ci
+      - run: npm run balance
+
+  browser:
+    name: Browser (day 1, desktop and phone)
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v7
+        with: { persist-credentials: false }
+      - uses: actions/setup-node@v7
+        with: { node-version: 22, cache: npm, cache-dependency-path: web/package-lock.json }
+      - run: npm ci
+      - run: npm run e2e:all
+
+  all:
+    name: All checks
+    if: always()
+    needs: [code, balance, browser]
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      # A cancelled or skipped job counts as red: only three times "success" is green.
+      - working-directory: .
+        env:
+          RESULTS: ${{ needs.code.result }} ${{ needs.balance.result }} ${{ needs.browser.result }}
+        run: |
+          echo "code, balance, browser: $RESULTS"
+          test "$RESULTS" = "success success success"
+
+  # From here on: help for the people looking at the pull request. Not required.
+  table:
+    name: Balance table
+    if: github.event_name == 'pull_request'
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      # The checkout is the pull request merged into main; its first parent is main.
+      - uses: actions/checkout@v7
+        with: { persist-credentials: false, fetch-depth: 2 }
+      - uses: actions/setup-node@v7
+        with: { node-version: 22, cache: npm, cache-dependency-path: web/package-lock.json }
+      - run: npm ci
+      - run: git worktree add --detach "$RUNNER_TEMP/before" HEAD^1
+      - run: node balance/measure.mjs --root "$RUNNER_TEMP/before/web" --out before.json
+        continue-on-error: true # then the table says there is no comparison
+      - run: node balance/measure.mjs --out after.json
+      - run: |
+          node balance/compare.mjs before.json after.json > balance.md
+          if ! git diff --quiet HEAD^1 HEAD -- test/bot_human.ts; then
+            echo "The bots changed too, so before and after were played by different bots." >> balance.md
+          fi
+          cat balance.md >> "$GITHUB_STEP_SUMMARY"
+      - uses: actions/upload-artifact@v7
+        with: { name: balance-table, path: web/balance.md, retention-days: 7 }
+
+  # Puts the built game on its own address, so everybody can play the change
+  # before the merge. Its own address also keeps its saves apart from the real
+  # game. Needs CLOUDFLARE_API_TOKEN, CLOUDFLARE_ACCOUNT_ID (secrets) and
+  # PREVIEW_PROJECT (variable); without them it says so and stays green.
+  # No code of the pull request runs here: the token never meets it.
+  preview:
+    name: Preview
+    if: github.event_name == 'pull_request'
+    needs: code
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    outputs:
+      url: ${{ steps.deploy.outputs.url }}
+    defaults:
+      run:
+        working-directory: .
+    steps:
+      - uses: actions/download-artifact@v8
+        with: { name: game, path: game }
+      - id: deploy
+        env:
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+          PROJECT: ${{ vars.PREVIEW_PROJECT }}
+          PR: ${{ github.event.pull_request.number }}
+        run: |
+          if [ -z "$CLOUDFLARE_API_TOKEN" ] || [ -z "$PROJECT" ]; then
+            echo "No preview: Cloudflare is not set up for this pull request." >> "$GITHUB_STEP_SUMMARY"
+            exit 0
+          fi
+          set -o pipefail
+          npx --yes wrangler@4.176.1 pages deploy game --project-name "$PROJECT" --branch "pr-$PR" --commit-dirty=true | tee deploy.log
+          # The address of the branch (it stays the same for every push), else the one of this upload.
+          url="$(grep -oE "https://pr-$PR\.[a-z0-9.-]+\.pages\.dev" deploy.log | head -1 || true)"
+          [ -n "$url" ] || url="$(grep -oE 'https://[a-z0-9.-]+\.pages\.dev' deploy.log | head -1)"
+          echo "url=$url" >> "$GITHUB_OUTPUT"
+
+  # One comment, rewritten on every push. A pull request from a fork may not
+  # comment: there the table is only on the page of the run.
+  comment:
+    name: Comment
+    if: always() && github.event_name == 'pull_request' && github.event.pull_request.head.repo.full_name == github.repository && needs.table.result != 'cancelled'
+    needs: [table, preview]
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      pull-requests: write
+    defaults:
+      run:
+        working-directory: .
+    steps:
+      - uses: actions/download-artifact@v8
+        if: needs.table.result == 'success'
+        with: { name: balance-table }
+      - env:
+          GH_TOKEN: ${{ github.token }}
+          REPO: ${{ github.repository }}
+          PR: ${{ github.event.pull_request.number }}
+          URL: ${{ needs.preview.outputs.url }}
+          RUN: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
+        run: |
+          {
+            echo "<!-- energiewende-checks -->"
+            if [ -n "$URL" ]; then echo "### ▶️ [Play this version]($URL)"; else echo "_No preview link for this version ([run]($RUN))._"; fi
+            echo
+            if [ -f balance.md ]; then cat balance.md; else echo "_The balance could not be measured ([run]($RUN))._"; fi
+          } > comment.md
+          id="$(gh api --paginate "repos/$REPO/issues/$PR/comments" --jq '.[] | select(.user.login == "github-actions[bot]" and (.body | startswith("<!-- energiewende-checks -->"))) | .id' | head -1)"
+          if [ -n "$id" ]; then
+            gh api -X PATCH "repos/$REPO/issues/comments/$id" -F body=@comment.md > /dev/null
+          else
+            gh api -X POST "repos/$REPO/issues/$PR/comments" -F body=@comment.md > /dev/null
+          fi

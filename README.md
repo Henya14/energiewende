@@ -4,6 +4,10 @@ Stromnetz-Puzzle im Stil von Metro-Spielen: Erzeuger und Verbraucher in
 Deutschland über Trassen mit begrenzter Kapazität verbinden. Eine Woche lang
 überleben, ohne Blackout und ohne das CO₂-Budget zu sprengen.
 
+> Das Spiel lebt heute in `web/` (TypeScript). Vieles weiter unten beschreibt noch die alte
+> Godot-Fassung. Wie man mitmacht, was geprüft wird und wo was liegt: [CLAUDE.md](CLAUDE.md).
+> Ideen und Fehler: [Issue öffnen](https://github.com/Henya14/energiewende/issues/new/choose).
+
 ## Online spielen
 
 https://henya14.github.io/energiewende/
