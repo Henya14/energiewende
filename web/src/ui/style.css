@@ -607,6 +607,44 @@ h4 {
   font-size: 14px;
   line-height: 1.4;
 }
+.tour-card .tour-warn {
+  padding-left: 10px;
+  border-left: 3px solid var(--danger);
+  font-weight: 700;
+}
+/* The start: the bare map for a moment, then it dims and the welcome comes. */
+.tour.welcome {
+  animation: tour-dim 0.7s ease-out 0.8s both;
+}
+.tour.welcome .tour-card {
+  animation: tour-rise 0.5s ease-out 1.2s both;
+}
+/* From step to step the light and the card glide. */
+.tour-lit,
+.tour-card {
+  transition: left 0.35s ease, top 0.35s ease, width 0.35s ease, height 0.35s ease;
+}
+@keyframes tour-dim {
+  from {
+    background: rgba(26, 28, 36, 0);
+  }
+}
+@keyframes tour-rise {
+  from {
+    opacity: 0;
+    transform: translateY(14px);
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .tour.welcome,
+  .tour.welcome .tour-card {
+    animation: none;
+  }
+  .tour-lit,
+  .tour-card {
+    transition: none;
+  }
+}
 .tour-count {
   font-size: 12px;
   color: var(--ink-soft);
@@ -1382,11 +1420,21 @@ h4 {
   position: absolute;
   top: 0;
   bottom: 0;
-  left: var(--left-w);
-  right: var(--right-w);
+  /* Over the whole window, so the scrollbar is at its edge and not beside the
+     card; the padding keeps the card between the two columns. */
+  left: 0;
+  right: 0;
   display: flex;
+  overflow-x: hidden; /* a card a little wider than the gap: no second scrollbar */
   overflow-y: auto;
-  padding: 16px 0;
+  padding: 16px var(--right-w) 16px var(--left-w);
+}
+/* The space between the columns is narrower than the start card (680 px):
+   the card goes to the middle of the window instead of being cut off. */
+@media (max-width: 1230px) {
+  .ov-center {
+    padding-inline: 12px;
+  }
 }
 .ov-card {
   margin: auto;
@@ -1552,6 +1600,7 @@ h4 {
   gap: 10px;
 }
 .country-card {
+  position: relative;
   display: flex;
   flex-direction: column;
   gap: 4px;
@@ -1580,6 +1629,19 @@ h4 {
   font-size: 16px;
 }
 /* Stars and the best score may move to a second line, never past the card. */
+/* The place in the campaign, on the card's corner: next to the name it pushed
+   "Großbritannien" onto a second line. */
+.country-no {
+  position: absolute;
+  top: -11px;
+  left: -9px;
+  min-width: 24px;
+  border-radius: 12px;
+  background: var(--ink);
+  color: var(--card);
+  font: 800 13px/24px var(--body);
+  text-align: center;
+}
 .country-best {
   margin-left: auto;
   font-size: 12px;
@@ -2408,7 +2470,7 @@ h4 {
     padding-bottom: 8px;
   }
   .ov-center:has(.eve-part) {
-    padding: 6px 0;
+    padding-block: 6px;
   }
   .landscape .ov-card:has(.eve-part) {
     gap: 6px;

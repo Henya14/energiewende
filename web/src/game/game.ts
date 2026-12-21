@@ -383,20 +383,24 @@ export class Game implements GameApi {
     this._useSim(s, START_MESSAGE);
     this._statsStart(false);
     this._claimSave();
-    // The first game: the tour instead of the country card, not both.
-    if (tour) {
-      markTour(this.deps.storage, "open");
-      this.startTour();
-    } else this._openCountryCard();
+    // Every game begins with its country card; in the first one the tour
+    // follows when the card closes (or at once if the card is switched off).
+    if (tour) markTour(this.deps.storage, "open");
+    this._openCountryCard();
+    this._tourAfterCard = tour && this.overlay.kind === "briefing";
+    if (tour && !this._tourAfterCard) this.startTour();
     this._changed();
   }
 
   /** The tour was finished or skipped on this page (also without storage). */
   private _tourDone = false;
+  /** The first game's country card is open: the tour comes when it closes. */
+  private _tourAfterCard = false;
 
-  startTour(): void {
+  startTour(step = 0): void {
     if (this.sim === null || this.sim.state !== "running" || this.shared !== null) return;
-    this.showOverlay({ kind: "tour", step: 0 });
+    this._tourAfterCard = false;
+    this.showOverlay({ kind: "tour", step });
   }
 
   tourStep(step: number): void {
@@ -578,6 +582,7 @@ export class Game implements GameApi {
     this.sim = s;
     this.blessing = null;
     this._lullCardDue = false;
+    this._tourAfterCard = false;
     this._closedNotices.clear();
     this.view.sim = s;
     this.medals = [];
@@ -705,6 +710,7 @@ export class Game implements GameApi {
       case "news":
       case "briefing":
         this._goBack(o.back);
+        if (o.kind === "briefing" && this._tourAfterCard) this.startTour();
         return;
       case "menu":
         if (this.sim !== null) this.resume();

@@ -1,10 +1,10 @@
 // The campaign rebalance of 2026-12-21: a new town can always be connected, the
 // per-country settings, and safe play without a third star.
 import { afterAll, describe, expect, it } from "vitest";
-import { starsFor } from "../src/game/campaign";
+import { CAMPAIGN_ORDER, countriesInOrder, starsFor } from "../src/game/campaign";
 import { greenFull, score } from "../src/game/score";
 import * as Config from "../src/sim/config";
-import { countryById } from "../src/sim/countries";
+import { COUNTRIES, countryById } from "../src/sim/countries";
 import * as Geo from "../src/sim/geo";
 import { Sim } from "../src/sim/sim";
 import { Vec2 } from "../src/sim/vec2";
@@ -114,3 +114,17 @@ it("newcomers win Germany, the first level, in most games", () => {
   for (let seed = 1; seed <= 20; seed++) if (playHuman("de", seed, "beginner").state === "won") won += 1;
   expect(won).toBeGreaterThanOrEqual(15); // measured: 89 % of 192 games
 }, 60000);
+
+describe("the countries on the start screen", () => {
+  it("stand in campaign order with their number, and none is missing", () => {
+    const list = countriesInOrder();
+    expect(list.map((x) => x.country.id)).toEqual([...CAMPAIGN_ORDER]);
+    expect(list.map((x) => x.no)).toEqual([1, 2, 3, 4, 5, 6, 7]);
+    expect(list.length).toBe(COUNTRIES.length);
+  });
+  it("sorting them leaves the daily challenge's own list alone", () => {
+    const before = COUNTRIES.map((c) => c.id);
+    countriesInOrder();
+    expect(COUNTRIES.map((c) => c.id)).toEqual(before);
+  });
+});

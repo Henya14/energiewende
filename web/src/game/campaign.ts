@@ -23,6 +23,14 @@ import { readText, writeText, type StorageLike } from "./storage";
  * 72, 66, 62 and 50 % in Denmark. Each level brings one new twist. */
 export const CAMPAIGN_ORDER: readonly string[] = ["de", "pl", "fr", "it", "at", "gb", "dk"];
 
+/** Every country as the screens list them: in CAMPAIGN_ORDER, with its number
+ * there (Henrik, 2026-12-21); one not in the campaign comes last, without.
+ * COUNTRIES keeps its own order: the daily challenge counts through it. */
+export function countriesInOrder(): { country: (typeof COUNTRIES)[number]; no: number | null }[] {
+  const at = (id: string): number => (CAMPAIGN_ORDER.includes(id) ? CAMPAIGN_ORDER.indexOf(id) : CAMPAIGN_ORDER.length);
+  return [...COUNTRIES].sort((a, b) => at(a.id) - at(b.id)).map((country) => ({ country, no: CAMPAIGN_ORDER.includes(country.id) ? at(country.id) + 1 : null }));
+}
+
 /** Scores for 1, 2 and 3 stars per country. Around the end screen's labels
  * (45 "Ausbaufähig", 65 "Gut", 80 "Sehr gut"); a few points lower where the
  * play tests and the bot found the country harder, higher where easier. */

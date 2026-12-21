@@ -13,8 +13,11 @@ function page(storage: FakeStorage | null): Game {
   g.briefingOn = true;
   return g;
 }
+/** A new game: its country card always comes first. Returns what follows it. */
 const start = (g: Game, c = "de"): string => {
   g.startGame(Config.Mode.TOKENS, 5, c);
+  expect(g.overlay.kind).toBe("briefing");
+  g.escape();
   return g.overlay.kind;
 };
 
@@ -35,8 +38,8 @@ describe("the tour of the first game", () => {
     g.endTour();
     expect([g.overlay.kind, g.speed, g.sim!.hourTotal]).toEqual(["none", 0, hour]);
     expect(st.getItem(TOUR_KEY)).toBe("done");
-    expect(start(g)).toBe("briefing"); // the second game: the country card
-    expect(start(page(st))).toBe("briefing");
+    expect(start(g)).toBe("none"); // the second game: only the country card
+    expect(start(page(st))).toBe("none");
   });
   it("Esc skips it for good", () => {
     const st = new FakeStorage();
@@ -44,15 +47,15 @@ describe("the tour of the first game", () => {
     start(g);
     g.key("Escape");
     expect(g.overlay.kind).toBe("none");
-    expect(start(page(st))).toBe("briefing");
+    expect(start(page(st))).toBe("none");
   });
   it("does not come for players who played before, or in another country", () => {
     for (const key of [SAVE_KEY, HIGHSCORE_KEY]) {
       const st = new FakeStorage();
       st.setItem(key, "[]");
-      expect(start(page(st)), key).toBe("briefing");
+      expect(start(page(st)), key).toBe("none");
     }
-    expect(start(page(new FakeStorage()), "at")).toBe("briefing");
+    expect(start(page(new FakeStorage()), "at")).toBe("none");
   });
   it("closed in the middle: the saved game and a new one both bring it back", () => {
     const st = new FakeStorage();
@@ -71,14 +74,43 @@ describe("the tour of the first game", () => {
       const g = page(st);
       expect(start(g)).toBe("tour");
       g.endTour();
-      expect(start(g)).toBe("briefing");
+      expect(start(g)).toBe("none");
     }
+  });
+  it("begins with a welcome that lights nothing up; the seven steps after it all do", () => {
+    expect(TOUR_STEPS.map((s) => s.target === "")).toEqual([true, ...Array(7).fill(false)]);
+    expect(TOUR_STEPS[0].text).toContain("7");
+  });
+  it("the day step warns of the dark lull and its day", () => {
+    const warn = TOUR_STEPS.find((s) => s.id === "day")!.warn;
+    expect(warn).toContain(`Tag ${Config.LULL_DAY}`);
+    expect(warn).toContain("Dunkelflaute");
+  });
+  it("comes at once when the country card is switched off", () => {
+    const g = page(new FakeStorage());
+    g.setBriefingHidden("de", true);
+    g.startGame(Config.Mode.TOKENS, 5, "de");
+    expect(g.overlay).toEqual({ kind: "tour", step: 0 });
+  });
+  it("started from the first card's own button, it does not come a second time", () => {
+    const g = page(new FakeStorage());
+    g.startGame(Config.Mode.TOKENS, 5, "de");
+    g.startTour(1);
+    g.endTour();
+    g.showOverlay({ kind: "briefing", topic: "country", back: "game" });
+    g.escape();
+    expect(g.overlay.kind).toBe("none");
+  });
+  it("another country started from the open card forgets the waiting tour", () => {
+    const g = page(new FakeStorage());
+    g.startGame(Config.Mode.TOKENS, 5, "de");
+    expect(start(g, "pl")).toBe("none");
   });
   it("opens again from the '?' card", () => {
     const g = page(new FakeStorage());
     start(g, "pl");
-    g.startTour();
-    expect(g.overlay).toEqual({ kind: "tour", step: 0 });
+    g.startTour(1); // straight to the first step, the player asked for it
+    expect(g.overlay).toEqual({ kind: "tour", step: 1 });
     g.endTour();
     expect(g.overlay.kind).toBe("none");
   });

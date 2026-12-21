@@ -24,9 +24,9 @@ import { BalancePicture } from "./balance_picture";
 import { BadgeIcon, CardIcon, CountryArt } from "./card_icon";
 import { measureText } from "./measure";
 import { achievementsInPlay, badgeFamilies, eveningRewardText, waitingRewardText } from "../game/achievements";
-import { COUNTRIES, countryById } from "../sim/countries";
+import { countryById } from "../sim/countries";
 import { DAILY_PER_DATE, copyText, countryName, dailyChallenge, dateText, localDateKey } from "../game/daily";
-import { campaignComplete, countryCode, starText, thresholdText, type CampaignState } from "../game/campaign";
+import { campaignComplete, countriesInOrder, countryCode, starText, thresholdText, type CampaignState } from "../game/campaign";
 import { FinaleSheet } from "./finale";
 import { startBonusRule, startBonusText } from "../sim/start_bonus";
 import { ShareButton, SharedBar } from "./share";
@@ -186,13 +186,14 @@ function StartSheet({ game, o, phone }: { game: GameApi; o: Extract<Overlay, { k
       {o.canContinue && <Pick title={L("Weiterspielen", "Continue")} text={o.saveText} onClick={() => game.continueGame()} minHeight={62} />}
       <DailyBlock game={game} />
       <div class="country-grid">
-        {COUNTRIES.map((c) => {
+        {countriesInOrder().map(({ country: c, no }) => {
           const best = game.highscores?.(c.id)[0];
           const stars = camp?.countries.find((x) => x.country === c.id)?.stars ?? 0;
           const next = camp?.next === c.id;
           const cls = ["country-card", c.id === picked ? "last" : "", next ? "camp-next" : ""].filter((x) => x !== "").join(" ");
           return (
             <button key={c.id} class={cls} onClick={() => game.startGame(Config.Mode.TOKENS, undefined, c.id)}>
+              {no !== null && <span class="country-no">{no}</span>}
               <span class="country-top">
                 <strong>{c.name}</strong>
                 <CountryArt country={c.id} />
@@ -742,7 +743,7 @@ function HighscoresSheet({ game }: { game: GameApi }) {
   return (
     <Sheet title={L("Bestenliste", "Leaderboard")} body={L("Deine besten 10 Spiele pro Land in diesem Browser, 0 bis 100 Punkte.", "Your 10 best games per country in this browser, 0 to 100 points.")} width={520}>
       <div class="hs-tabs" role="tablist">
-        {COUNTRIES.map((c) => (
+        {countriesInOrder().map(({ country: c }) => (
           <button key={c.id} role="tab" aria-selected={c.id === country} class={c.id === country ? "btn hs-tab on" : "btn hs-tab"} onClick={() => setCountry(c.id)}>
             {c.name}
           </button>

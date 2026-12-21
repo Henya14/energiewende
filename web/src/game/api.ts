@@ -226,8 +226,8 @@ export interface GameApi {
   briefingHidden(card: string): boolean;
   setBriefingHidden(card: string, hidden: boolean): void;
 
-  /** The tour (tour.ts): from the start, to a step, and out of it. */
-  startTour(): void;
+  /** The tour (tour.ts): from the welcome (0) or a step, to a step, and out of it. */
+  startTour(step?: number): void;
   tourStep(step: number): void;
   endTour(): void;
 

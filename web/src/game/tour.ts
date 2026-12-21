@@ -9,13 +9,24 @@ import { SAVE_KEY, readText, writeText, type StorageLike } from "./storage";
 
 export interface TourStep {
   id: string;
-  /** What lights up: everything on the page that matches (one layout at a time). */
+  /** What lights up: everything on the page that matches (one layout at a time).
+   * Empty: nothing, the card stands in the middle. */
   target: string;
   title: string;
   text: string;
+  /** What to look out for, set apart below the text. */
+  warn?: string;
 }
 
+/** The first entry is the welcome, not counted as a step (Henrik, 2026-12-21:
+ * a click on Germany and the tour was suddenly there). */
 export const TOUR_STEPS: readonly TourStep[] = [
+  {
+    id: "welcome",
+    target: "",
+    title: L("Willkommen!", "Welcome!"),
+    text: L("Das ist dein Spielfeld. Sollen wir dir in 7 kurzen Schritten zeigen, wie es funktioniert? Das Spiel wartet so lange.", "This is your playing field. Shall we show you how it works in 7 short steps? The game waits for you."),
+  },
   {
     id: "map",
     target: ".ew-stage",
@@ -45,6 +56,7 @@ export const TOUR_STEPS: readonly TourStep[] = [
     target: ".lp-day, .lp-weather, .ph-day, .ph-wind",
     title: L("Tag, Nacht und Wetter", "Day, night and weather"),
     text: L("Nachts scheint keine Sonne, und der Wind wechselt. Speicher heben Strom für diese Stunden auf.", "There is no sun at night, and the wind changes. Storage keeps power for those hours."),
+    warn: L(`Achtung, Tag ${Config.LULL_DAY}: Dann kommt die Dunkelflaute, ${Config.LULL_HOURS} Stunden mit kaum Wind und wenig Sonne. Sammle bis dahin Speicher und Gaskraftwerke.`, `Watch out for day ${Config.LULL_DAY}: the dark lull comes, ${Config.LULL_HOURS} hours with hardly any wind and little sun. Collect storage and gas plants until then.`),
   },
   {
     id: "gas",

@@ -81,7 +81,7 @@ export function BriefingSheet({ game, o }: { game: GameApi; o: Extract<Overlay, 
       </label>
       <div class="ov-row">
         {sim.state === "running" && (
-          <button class="btn big" onClick={() => game.startTour()}>
+          <button class="btn big" onClick={() => game.startTour(1)}>
             {L("Rundgang zeigen", "Show the tour")}
           </button>
         )}

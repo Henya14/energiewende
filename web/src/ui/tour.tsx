@@ -9,6 +9,7 @@ const PAD = 6;
 
 /** The box around everything visible that matches, or null. */
 function litBox(selector: string): Box | null {
+  if (selector === "") return null;
   let l = Infinity, t = Infinity, r = -Infinity, b = -Infinity;
   for (const el of document.querySelectorAll(selector)) {
     const q = el.getBoundingClientRect();
@@ -31,8 +32,11 @@ export function TourSheet({ game, step }: { game: GameApi; step: number }) {
   const card = useRef<HTMLDivElement>(null);
   const next = useRef<HTMLButtonElement>(null);
   const [at, setAt] = useState<{ lit: Box | null; x: number; y: number } | null>(null);
+  const welcome = step === 0;
+  const steps = TOUR_STEPS.length - 1;
   const last = step === TOUR_STEPS.length - 1;
   useLayoutEffect(() => {
+    let shown = "";
     const fit = (): void => {
       const el = card.current;
       if (el === null) return;
@@ -40,7 +44,11 @@ export function TourSheet({ game, step }: { game: GameApi; step: number }) {
       const view = { w: window.innerWidth, h: window.innerHeight };
       const size = { w: el.offsetWidth, h: el.offsetHeight };
       const spot = lit === null ? { x: (view.w - size.w) / 2, y: (view.h - size.h) / 2 } : placeCard(lit, size, view);
-      setAt({ lit, ...spot });
+      const now = { lit, ...spot };
+      const key = JSON.stringify(now);
+      if (key === shown) return;
+      shown = key;
+      setAt(now);
     };
     // On a phone the tools scroll sideways: bring the one meant into view.
     // The last step asks for a wind farm, so back to that one.
@@ -48,32 +56,35 @@ export function TourSheet({ game, step }: { game: GameApi; step: number }) {
     document.querySelector(tool)?.scrollIntoView({ block: "nearest", inline: "center" });
     fit();
     next.current?.focus({ preventScroll: true });
-    // After the layout has changed too (rotated phone).
-    const later = (): void => void requestAnimationFrame(() => requestAnimationFrame(fit));
-    window.addEventListener("resize", later);
-    return () => window.removeEventListener("resize", later);
+    // The page still moves under the tour: a style's pictures and fonts load,
+    // the phone is turned. So look again a few times a second.
+    const timer = window.setInterval(fit, 200);
+    return () => window.clearInterval(timer);
   }, [step]);
   return (
-    <div class={at !== null && at.lit === null ? "tour dark" : "tour"} role="dialog" aria-modal="true" aria-labelledby="tour-title" aria-describedby="tour-text">
+    <div class={at !== null && at.lit === null ? `tour dark${welcome ? " welcome" : ""}` : "tour"} role="dialog" aria-modal="true" aria-labelledby="tour-title" aria-describedby="tour-text">
       {at?.lit != null && <div class="tour-lit" style={{ left: `${at.lit.x}px`, top: `${at.lit.y}px`, width: `${at.lit.w}px`, height: `${at.lit.h}px` }} />}
       <div class="tour-card" ref={card} style={at === null ? { visibility: "hidden" } : { left: `${at.x}px`, top: `${at.y}px` }}>
-        <div class="tour-count">{L(`${step + 1} von ${TOUR_STEPS.length}`, `${step + 1} of ${TOUR_STEPS.length}`)}</div>
+        {!welcome && <div class="tour-count">{L(`${step} von ${steps}`, `${step} of ${steps}`)}</div>}
         <h2 id="tour-title">{s.title}</h2>
-        <p id="tour-text">{s.text}</p>
+        <div id="tour-text">
+          <p>{s.text}</p>
+          {s.warn !== undefined && <p class="tour-warn">{s.warn}</p>}
+        </div>
         <div class="tour-row">
           {!last && (
             <button class="btn" onClick={() => game.endTour()}>
-              {L("Überspringen", "Skip")}
+              {welcome ? L("Nein, danke", "No, thanks") : L("Überspringen", "Skip")}
             </button>
           )}
           <span class="tour-gap" />
-          {step > 0 && (
+          {step > 1 && (
             <button class="btn" onClick={() => game.tourStep(step - 1)}>
               {L("Zurück", "Back")}
             </button>
           )}
           <button class="btn on" ref={next} onClick={() => (last ? game.endTour() : game.tourStep(step + 1))}>
-            {last ? L("Los geht's", "Let's go") : L("Weiter", "Next")}
+            {last ? L("Los geht's", "Let's go") : welcome ? L("Zeig's mir", "Show me") : L("Weiter", "Next")}
           </button>
         </div>
       </div>
