@@ -122,8 +122,9 @@ export const GB: Country = {
   // Roadmap r9 (measured with test/bot_smart.ts, see test/roadmap_r9.test.ts):
   // a little above the others: the three interconnectors share what 2.5 would bring.
   // Rebalance 2026-12-21: a middle level; a harder lull and full green points
-  // from 93 % (48 % of the games that hunt for 100 came to 95+).
-  balance: { lullCold: 1.2, greenFull: 0.93, newRulesInventory: { gas: 2 }, startInventory: { wind: 1, solar: -1 }, sharedDayPoints: 2.5 },
+  // from 93 % (48 % of the games that hunt for 100 came to 95+); 95 % with the
+  // bigger lines (from 97 % on nobody reached 100).
+  balance: { lullCold: 1.2, greenFull: 0.95, newRulesInventory: { gas: 2 }, startInventory: { wind: 1, solar: -1 }, sharedDayPoints: 2.5 },
 };
 
 // English names for the German zone, region and place names on the map.

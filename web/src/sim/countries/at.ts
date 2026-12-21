@@ -142,7 +142,9 @@ export const AT: Country = {
   // need +0.5 GW each.
   // 2026-12-20: the storage piece the new rules took is back, as in Germany, so
   // Austria (the storage country) still starts with more storage than level 1.
-  balance: { lullCold: 1.3, startInventory: { wind: -1, battery: 1 }, sharedDayPoints: 3 },
+  // 0.8, second pass 2026-12-21: with the bigger lines the games that shut coal
+  // down early lost a bit more often (62 % won of 240); a milder lull (was 1.3).
+  balance: { lullCold: 1.2, greenFull: 0.93, startInventory: { wind: -1, battery: 1 }, sharedDayPoints: 3 },
 };
 
 // English names for the German zone, region and place names on the map.

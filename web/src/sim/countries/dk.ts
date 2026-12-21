@@ -143,7 +143,9 @@ export const DK: Country = {
   // never came near 100: the sea cables ran out and kept the price at its
   // limit. Two HVDC lines more, a price that falls faster, one gas plant less,
   // and full green points from 85 %.
-  balance: { co2NewRules: 1.15, lullCold: 1.05, newRulesInventory: { gas: 1, battery: 1, line_big: 2 }, priceFallMore: 0.3, greenFull: 0.85, startInventory: { line_big: 3, wind: 1, solar: -1 }, sharedDayPoints: 2.5 },
+  // Same day, bigger lines: from 93 %. With 85 % safe play came to 98 points, so
+  // the third star left no room for a mistake.
+  balance: { co2NewRules: 1.15, lullCold: 1.05, newRulesInventory: { gas: 1, battery: 1, line_big: 2 }, priceFallMore: 0.3, greenFull: 0.93, startInventory: { line_big: 3, wind: 1, solar: -1 }, sharedDayPoints: 2.5 },
 };
 
 // English names for the German zone, region and place names on the map.

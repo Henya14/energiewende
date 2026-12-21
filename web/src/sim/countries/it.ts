@@ -145,8 +145,9 @@ export const IT: Country = {
   // the long country lost most games (bot 42 against 63 in Germany): a gas
   // plant instead of a small line, a bigger CO₂ budget, and the towns need 10 % less.
   // Rebalance 2026-12-21: full green points from 93 % (57 % of the games that
-  // hunt for 100 came to 95+, the target is 30-40 %).
-  balance: { co2NewRules: 0.7, lullCold: 1.5, greenFull: 0.93, newRulesInventory: { battery: -1, gas: -1 }, startInventory: { wind: -1, solar: 1, line_small: -1, gas: 1 }, co2Budget: 1800 },
+  // hunt for 100 came to 95+, the target is 30-40 %); with the
+  // bigger lines from 95 % (again 58 %; from 96 % on nobody reached 100).
+  balance: { co2NewRules: 0.7, lullCold: 1.5, greenFull: 0.95, newRulesInventory: { battery: -1, gas: -1 }, startInventory: { wind: -1, solar: 1, line_small: -1, gas: 1 }, co2Budget: 1800 },
 };
 
 // English names for the German zone, region and place names on the map.

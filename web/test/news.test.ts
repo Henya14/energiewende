@@ -320,8 +320,11 @@ describe("the release of 2026-12-21 (an easier Germany, 100 points possible)", (
     expect(thresholdsFor("fr")[2]).toBe(97);
     expect(text).toContain(`${CAMPAIGN_ORDER.map((id) => countryById(id)!.name).join(", ")}.`);
     const full = (id: string): number => Math.round(greenFull({ country: id }) * 100);
-    expect(text).toContain(`Polen schon ab ${full("pl")} % Ökostrom, Dänemark ab ${full("dk")} %, Italien und Großbritannien ab ${full("it")} %, Frankreich ab ${full("fr")} %`);
-    expect([full("gb"), full("de"), full("at")]).toEqual([full("it"), 90, 90]);
+    expect(text).toContain(`Polen schon ab ${full("pl")} % Ökostrom, Dänemark und Österreich ab ${full("dk")} %, Spanien ab ${full("es")} %, Italien, Großbritannien und Frankreich ab ${full("it")} %. In Deutschland bleibt es bei ${full("de")} %`);
+    expect([full("gb"), full("fr"), full("at")]).toEqual([full("it"), full("it"), full("dk")]);
+    expect(text).toContain(`brauchen Wohngebiete ${Math.round((countryById("at")!.balance!.lullCold! - 1) * 100)} % mehr Strom statt 30 %`);
+    expect(countryById("fr")!.balance!.newRulesInventory!.wind).toBe(-1);
+    expect(text).toContain("Frankreich startet mit einem Windpark weniger");
     expect(text).toContain(`${Math.round((countryById("gb")!.balance!.lullCold! - 1) * 100)} % mehr Strom statt 5 %`);
     expect(text).toContain(`höchstens ${String(UNSERVED_FULL * 100).replace(".", ",")} %`);
     expect(text).toContain(`reichen jetzt ${EXPORT_FULL_DAY_GWH} GWh am Tag`);

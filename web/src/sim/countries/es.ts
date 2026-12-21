@@ -157,7 +157,10 @@ export const ES: Country = {
    * play wins 64 %, Sven's style 48 %, the hunt for 100 points 68 %, newcomers
    * 14 %; no game was lost by every style. At a full green share of 96 % nobody
    * reached 100. */
-  balance: { greenFull: 0.95 },
+  // Bigger lines (0.8): 69 % of the games that hunt for 100 came to 95+ in the
+  // finale; one wind and one solar farm less, full green points from 94 % (was 95, nobody
+  // reached 100 then).
+  balance: { greenFull: 0.94, newRulesInventory: { wind: -1, solar: -1 } },
 };
 
 // English names for the German zone, region and place names on the map.
