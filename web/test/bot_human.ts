@@ -235,16 +235,36 @@ export class HumanPlayer {
   private line(a: number, b: number, gw: number): boolean {
     const s = this.s;
     if (this.knows("trades")) this.tradeUp();
-    const sizes = gw > 5.5 ? [BIG, MEDIUM, SMALL] : gw > 2.7 ? [MEDIUM, BIG, SMALL] : [SMALL, MEDIUM, BIG];
+    let sizes = gw > 5.5 ? [BIG, MEDIUM, SMALL] : gw > 2.7 ? [MEDIUM, BIG, SMALL] : [SMALL, MEDIUM, BIG];
+    if (this.bigForSea(a, b)) sizes = sizes.filter((size) => size !== BIG);
     for (const size of sizes) if (s.buildLine(a, b, size).ok) return true;
-    if (this.have("line_small") + this.have("line_medium") === 0 && this.have("line_big") > 0) s.tradeLines("big_medium");
+    if (sizes.includes(BIG) && this.have("line_small") + this.have("line_medium") === 0 && this.have("line_big") > 0) s.tradeLines("big_medium");
     for (const size of sizes) if (s.buildLine(a, b, size).ok) return true;
     return false;
+  }
+  /** Spain's country card says on which day an island asks for power and that only
+   * HVDC gets there: a player who read it keeps the last HVDC line for it. A
+   * beginner reads it too, but only acts on it once the island is there. */
+  private seaTowns(): string[] {
+    return Geo.country().places.filter((p) => p.fromDay !== undefined).map((p) => p.name).filter((name) => {
+      const n = [...this.s.nodes.values()].find((x) => x.name === name);
+      return n === undefined ? this.h.lullDay < 9 : !this.powered(n.id);
+    });
+  }
+  private bigForSea(a: number, b: number): boolean {
+    const waiting = this.seaTowns();
+    if (waiting.length === 0 || waiting.includes(this.s.nodes.get(a)!.name) || waiting.includes(this.s.nodes.get(b)!.name)) return false;
+    return this.have("line_big") <= 1; // one is kept, not one per island
   }
   /** Small to middle to HVDC, but only what is left over: KEEP_SMALL stay for
    * the next towns. */
   private tradeUp(): void {
     if (this.have("line_small") >= KEEP_SMALL + 2) this.s.tradeLines("small_medium");
+    // An island waits: every line that is left becomes the sea cable.
+    if (this.seaTowns().length > 0 && this.have("line_big") === 0 && this.s.day() >= 5) {
+      while (this.have("line_medium") < 2 && this.s.tradeLines("small_medium").ok);
+      this.s.tradeLines("medium_big");
+    }
     if (this.have("line_big") === 0 && this.have("line_medium") >= 3) this.s.tradeLines("medium_big");
   }
   private near(p: Vec2, from: PowerNode[]): PowerNode[] {
@@ -256,7 +276,7 @@ export class HumanPlayer {
     const waiting = this.towns().filter((n) => !this.powered(n.id)).length;
     if (waiting <= this.have("line_small") + this.have("line_medium") + this.have("line_big")) return;
     if (this.have("line_medium") > 0) this.s.tradeLines("medium_small");
-    else if (this.have("line_big") > 0) this.s.tradeLines("big_medium");
+    else if (this.have("line_big") > Math.min(1, this.seaTowns().length)) this.s.tradeLines("big_medium");
   }
 
   private connectTowns(): void {
@@ -368,7 +388,7 @@ export class HumanPlayer {
   private storage(town?: PowerNode): boolean {
     if (this.have("battery") <= 0) return false;
     if (town !== undefined && this.slips()) town = this.wrongTown(town);
-    if (this.knows("mountains") && this.s.country === "at" && this.pumped()) return true;
+    if (this.knows("mountains") && (this.s.country === "at" || this.s.country === "es") && this.pumped()) return true;
     const parks = this.all(K.WIND, K.SOLAR).filter((p) => this.feedsTown(p.id)).sort((a, b) => b.curtailed - a.curtailed);
     const spots = town !== undefined ? this.ring(town.pos, 34) : this.pick(parks).flatMap((p) => this.ring(p.pos, 30));
     const n = this.put(K.BATTERY, spots);

@@ -15,6 +15,7 @@
 // really good week; each part says on the end screen where full points start.
 import * as Config from "../sim/config";
 import { clampf, maxf } from "../sim/gdmath";
+import { countryById } from "../sim/countries";
 import type { Sim } from "../sim/sim";
 import { L } from "../i18n";
 
@@ -50,6 +51,11 @@ export interface Score {
   /** 0..1: how much of the week the game lasted (1 when won). */
   lasted: number;
   label: string;
+}
+
+/** Green share for the full green points in this game's country. */
+export function greenFull(sim: { country: string }): number {
+  return countryById(sim.country)?.balance?.greenFull ?? GREEN_FULL;
 }
 
 /** 0..1, how much of the week was played (a won game is 1). */
@@ -111,9 +117,9 @@ export function score(sim: Sim): Score {
   const raw: ScorePart[] = [
     {
       title: L("Ökostrom-Anteil", "Green power share"),
-      points: WEIGHTS.green * ramp(green, GREEN_ZERO, GREEN_FULL),
+      points: WEIGHTS.green * ramp(green, GREEN_ZERO, greenFull(sim)),
       max: WEIGHTS.green,
-      hint: L(`${pct(green)} · Punkte ab ${pct(GREEN_ZERO)}, voll ab ${pct(GREEN_FULL)}`, `${pct(green)} · points from ${pct(GREEN_ZERO)}, full from ${pct(GREEN_FULL)}`),
+      hint: L(`${pct(green)} · Punkte ab ${pct(GREEN_ZERO)}, voll ab ${pct(greenFull(sim))}`, `${pct(green)} · points from ${pct(GREEN_ZERO)}, full from ${pct(greenFull(sim))}`),
     },
     {
       title: L("CO₂-Budget übrig", "CO₂ budget left"),

@@ -58,6 +58,8 @@ const browser = await chromium.launch({ channel: "chrome", headless: process.env
   const page = await ctx.newPage();
   // Past the first-visit style chooser, which has its own test.
   await page.addInitScript(() => new MutationObserver(() => document.querySelector("[data-first-style]")?.click()).observe(document, { childList: true, subtree: true }));
+  // No tour and no country cards in front of the map (they have their own tests).
+  await page.addInitScript(() => { localStorage.setItem("energiewende.tour.v1", "done"); localStorage.setItem("energiewende.briefing.v1", JSON.stringify(["de", "pl", "fr", "it", "at", "gb", "dk", "es", "lull"])); });
   const errors = [];
   watchErrors(page, errors);
   check((await endOfWeek(page)) === "end", "laptop: end card after the bot's week");
@@ -77,10 +79,12 @@ const browser = await chromium.launch({ channel: "chrome", headless: process.env
   const view = await ctx.newPage();
   // Past the first-visit style chooser, which has its own test.
   await view.addInitScript(() => new MutationObserver(() => document.querySelector("[data-first-style]")?.click()).observe(document, { childList: true, subtree: true }));
+  // No tour and no country cards in front of the map (they have their own tests).
+  await view.addInitScript(() => { localStorage.setItem("energiewende.tour.v1", "done"); localStorage.setItem("energiewende.briefing.v1", JSON.stringify(["de", "pl", "fr", "it", "at", "gb", "dk", "es", "lull"])); });
   watchErrors(view, errors);
   await view.goto(URL);
   await view.waitForFunction(() => window.__map !== undefined);
-  const saveBefore = await view.evaluate(() => localStorage.getItem("energiewende.save.v2"));
+  const saveBefore = await view.evaluate(() => localStorage.getItem("energiewende.save.v3"));
   await view.goto(link.replace(/^https?:\/\/[^/]+\//, URL));
   await view.locator(".shared-bar").waitFor();
   await view.waitForTimeout(600);
@@ -90,7 +94,7 @@ const browser = await chromium.launch({ channel: "chrome", headless: process.env
   await view.keyboard.press("Space");
   await view.waitForTimeout(1500);
   check((await view.evaluate(() => window.__map.game.sim.hourTotal)) === 6 * 24 + 12, "laptop: time stands still in a shared grid");
-  check((await view.evaluate(() => localStorage.getItem("energiewende.save.v2"))) === saveBefore, "laptop: viewing wrote no save");
+  check((await view.evaluate(() => localStorage.getItem("energiewende.save.v3"))) === saveBefore, "laptop: viewing wrote no save");
   await view.getByRole("button", { name: "Selbst spielen" }).click();
   check(!(await view.evaluate(() => location.hash.includes("netz"))), "laptop: the code left the address bar");
   const after = await view.evaluate(() => ({ shared: window.__map.game.shared, country: window.__map.game.sim?.country ?? null, overlay: window.__map.game.overlay.kind }));
@@ -124,6 +128,8 @@ const browser = await chromium.launch({ channel: "chrome", headless: process.env
   const page = await ctx.newPage();
   // Past the first-visit style chooser, which has its own test.
   await page.addInitScript(() => new MutationObserver(() => document.querySelector("[data-first-style]")?.click()).observe(document, { childList: true, subtree: true }));
+  // No tour and no country cards in front of the map (they have their own tests).
+  await page.addInitScript(() => { localStorage.setItem("energiewende.tour.v1", "done"); localStorage.setItem("energiewende.briefing.v1", JSON.stringify(["de", "pl", "fr", "it", "at", "gb", "dk", "es", "lull"])); });
   const errors = [];
   watchErrors(page, errors);
   check((await endOfWeek(page)) === "end", "phone: end card after the bot's week");
@@ -155,6 +161,8 @@ const browser = await chromium.launch({ channel: "chrome", headless: process.env
   const page = await ctx.newPage();
   // Past the first-visit style chooser, which has its own test.
   await page.addInitScript(() => new MutationObserver(() => document.querySelector("[data-first-style]")?.click()).observe(document, { childList: true, subtree: true }));
+  // No tour and no country cards in front of the map (they have their own tests).
+  await page.addInitScript(() => { localStorage.setItem("energiewende.tour.v1", "done"); localStorage.setItem("energiewende.briefing.v1", JSON.stringify(["de", "pl", "fr", "it", "at", "gb", "dk", "es", "lull"])); });
   await page.goto(`${URL}#netz=kaputt`);
   await page.getByText("Der geteilte Link ist kaputt").waitFor();
   check((await page.evaluate(() => window.__map.game.overlay.kind)) === "start", "broken link: the start screen and a hint");

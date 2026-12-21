@@ -126,7 +126,9 @@ export const FR: Country = {
   // Roadmap r9 (measured with test/bot_smart.ts, see test/roadmap_r9.test.ts):
   // the AKWs cannot ramp up for the Dunkelflaute, every game was lost on day 5.
   // A gas plant instead of the coal plant and a Speicher instead of a small line.
-  balance: { lullCold: 1.05, newRulesInventory: { gas: 1 }, startInventory: { coal: -1, gas: 1, hub: -1, battery: 1 } },
+  // Rebalance 2026-12-21: without coal nearly every game scored 97+; full green
+  // points only from 96 %. (Losses at Nice and Grenoble were Sim._freeSpot.)
+  balance: { lullCold: 1.05, greenFull: 0.96, newRulesInventory: { gas: 1 }, startInventory: { coal: -1, gas: 1, hub: -1, battery: 1 } },
 };
 
 // English names for the German zone, region and place names on the map.

@@ -34,6 +34,8 @@ for (const [tag, opts] of [
   const page = await ctx.newPage();
   // Past the first-visit style chooser, which has its own test.
   await page.addInitScript(() => new MutationObserver(() => document.querySelector("[data-first-style]")?.click()).observe(document, { childList: true, subtree: true }));
+  // No tour and no country cards in front of the map (they have their own tests).
+  await page.addInitScript(() => { localStorage.setItem("energiewende.tour.v1", "done"); localStorage.setItem("energiewende.briefing.v1", JSON.stringify(["de", "pl", "fr", "it", "at", "gb", "dk", "es", "lull"])); });
   page.on("pageerror", (e) => errors.push(String(e)));
   await page.goto(URL);
   await page.evaluate(() => { localStorage.clear(); localStorage.setItem("energiewende.stats.v1", "no"); });
@@ -42,7 +44,7 @@ for (const [tag, opts] of [
   if ((await page.evaluate(() => document.documentElement.lang)) !== "en") errors.push(`${tag}: page language is not en`);
   await scan(page, `${tag} start`);
   await shot(page, `en_${tag}_start`);
-  await page.locator(".country-card", { hasText: "Germany" }).click();
+  await page.locator("button.country-card", { hasText: "Germany" }).click();
   await page.waitForFunction(() => window.__map.sim !== null);
   await page.waitForTimeout(800);
   await scan(page, `${tag} game`);
@@ -78,11 +80,13 @@ for (const [tag, opts] of [
   const page = await ctx.newPage();
   // Past the first-visit style chooser, which has its own test.
   await page.addInitScript(() => new MutationObserver(() => document.querySelector("[data-first-style]")?.click()).observe(document, { childList: true, subtree: true }));
+  // No tour and no country cards in front of the map (they have their own tests).
+  await page.addInitScript(() => { localStorage.setItem("energiewende.tour.v1", "done"); localStorage.setItem("energiewende.briefing.v1", JSON.stringify(["de", "pl", "fr", "it", "at", "gb", "dk", "es", "lull"])); });
   page.on("pageerror", (e) => errors.push(String(e)));
   await page.goto(URL);
   await page.evaluate(() => { localStorage.clear(); localStorage.setItem("energiewende.stats.v1", "no"); });
   await page.reload();
-  await page.locator(".country-card", { hasText: "Austria" }).click();
+  await page.locator("button.country-card", { hasText: "Austria" }).click();
   await page.waitForFunction(() => window.__map.sim !== null);
   await page.waitForTimeout(500);
   await scan(page, "austria game");

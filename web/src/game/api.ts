@@ -2,6 +2,7 @@
 // menu.gd's save logic, feedback.gd's rules) and the HTML interface (src/ui).
 // The UI only reads this state and calls these methods; it never changes the
 // sim directly. Everything here runs without a browser, so it is tested in Node.
+import type { BriefingTopic, Notice } from "./briefing";
 import type { ShareSnap } from "./share";
 import type { MapView } from "../map/map_view";
 import type { NewsEntry } from "./news";
@@ -82,6 +83,10 @@ export type Overlay =
   /** "Was ist neu" after an update (news.ts). */
   | { kind: "news"; back: "start" | "menu"; entries: readonly NewsEntry[] }
   | { kind: "feedback"; back: "start" | "menu" | "game" | "end" }
+  /** The guided first game (tour.ts), one lit part of the page at a time. */
+  | { kind: "tour"; step: number }
+  /** What is different in this country, or the dark lull explained (briefing.ts). */
+  | { kind: "briefing"; topic: BriefingTopic; back: "game" }
   /** The campaign's jury ceremony (campaign.ts FINALE_RANK). `then`: what comes
    * back when it closes (the game's end card, or the start screen). */
   | { kind: "finale"; then: Overlay }
@@ -212,6 +217,19 @@ export interface GameApi {
   /** Feedback (feedback.gd): sends once per message id; a retry after a failure reuses it. */
   feedbackBlocker(category: string, text: string): string;
   sendFeedback(category: string, text: string): Promise<void>;
+
+  /** The notice over the map (briefing.ts), or null; its button, and closing it. */
+  readonly notice: Notice | null;
+  noticeAction(): void;
+  closeNotice(): void;
+  /** "Don't show again" of a briefing card ("de", ..., "lull"). */
+  briefingHidden(card: string): boolean;
+  setBriefingHidden(card: string, hidden: boolean): void;
+
+  /** The tour (tour.ts): from the welcome (0) or a step, to a step, and out of it. */
+  startTour(step?: number): void;
+  tourStep(step: number): void;
+  endTour(): void;
 
   // Map input, in design coordinates (MapView space). button: 0 left, 2 right.
   pointerMove(p: Vec2): void;

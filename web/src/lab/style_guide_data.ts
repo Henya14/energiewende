@@ -46,7 +46,7 @@ export function guideSheets(): GuideSheet[] {
     { file: "07-countries-and-modes.png", title: L("7 · Länder und Spielmodi", "7 · Countries and game modes"), status: interfacePartial, items: [
       L("Deutschland", "Germany"), L("Österreich", "Austria"), L("Dänemark", "Denmark"), L("Frankreich", "France"),
       L("Italien", "Italy"), L("Großbritannien", "Britain"), L("Polen", "Poland"), L("Kalender", "Calendar"),
-      L("Sternepfad", "Star path"), L("Schloss", "Padlock"), L("Stern", "Star"), L("Kohlewende", "Coal transition"),
+      L("Sternepfad", "Star path"), L("Schloss", "Padlock"), L("Spanien", "Spain"), L("Kohlewende", "Coal transition"),
     ] },
   ];
 }

@@ -86,6 +86,8 @@ const ctx = await browser.newContext({ viewport: { width: 390, height: 844 }, de
 const page = await ctx.newPage();
 // Past the first-visit style chooser, which has its own test.
 await page.addInitScript(() => new MutationObserver(() => document.querySelector("[data-first-style]")?.click()).observe(document, { childList: true, subtree: true }));
+// No tour and no country cards in front of the map (they have their own tests).
+await page.addInitScript(() => { localStorage.setItem("energiewende.tour.v1", "done"); localStorage.setItem("energiewende.briefing.v1", JSON.stringify(["de", "pl", "fr", "it", "at", "gb", "dk", "es", "lull"])); });
 const cdp = await ctx.newCDPSession(page);
 const touch = finger(cdp);
 const errors = [];
@@ -96,7 +98,7 @@ page.on("response", (r) => r.status() >= 400 && errors.push(`${r.status()} ${r.u
 await page.goto(URL);
 await page.evaluate(() => { localStorage.clear(); localStorage.setItem("energiewende.stats.v1", "no"); });
 await page.reload();
-await page.locator(".country-card", { hasText: "Deutschland" }).tap();
+await page.locator("button.country-card", { hasText: "Deutschland" }).tap();
 await page.waitForFunction(() => window.__map.sim !== null);
 check(await page.locator(".ew-root.portrait").count() === 1, "390x844 with touch gets the portrait layout");
 check((await overflow(page)).length === 0, `nothing sticks out sideways after the start ${(await overflow(page)).join(", ")}`);
@@ -273,7 +275,7 @@ check(state === "upgrade", `the day ends with the evening choice (state ${state}
 await page.waitForTimeout(300);
 await shot(page, "phone_7_evening");
 // Four steps (review, supplies, upgrade, research), each fits the screen.
-const fits = () => page.evaluate(() => { const c = document.querySelector(".ov-center"); return c.scrollHeight <= c.clientHeight; });
+const fits = () => page.evaluate(() => { return [...document.querySelectorAll(".ov-center, .ov-scroll")].every((c) => c.scrollHeight <= c.clientHeight); });
 const weiter = page.getByRole("button", { name: "Weiter" });
 check(await fits(), "the evening's review needs no scrolling");
 await weiter.tap();

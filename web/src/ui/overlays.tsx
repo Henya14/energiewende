@@ -18,17 +18,20 @@ import { NEWS, type NewsEntry } from "../game/news";
 import * as FB from "../game/feedback";
 import * as Stats from "../game/telemetry";
 import { CARD_ICONS, cardText, cardTitle, ecoSummary, ecoSummaryColor, fitFontSize, upgradeHeads } from "../game/hud_text";
+import { TourSheet } from "./tour";
+import { BriefingSheet } from "./briefing";
 import { BalancePicture } from "./balance_picture";
 import { BadgeIcon, CardIcon, CountryArt } from "./card_icon";
 import { measureText } from "./measure";
 import { achievementsInPlay, badgeFamilies, eveningRewardText, waitingRewardText } from "../game/achievements";
-import { COUNTRIES, countryById } from "../sim/countries";
+import { countryById } from "../sim/countries";
 import { DAILY_PER_DATE, copyText, countryName, dailyChallenge, dateText, localDateKey } from "../game/daily";
-import { campaignComplete, countryCode, starText, thresholdText, type CampaignState } from "../game/campaign";
+import { FINALE_COUNTRY, campaignComplete, countriesInOrder, countryCode, countryLocked, lockTexts, starText, thresholdText, thresholdsFor, type CampaignState } from "../game/campaign";
 import { FinaleSheet } from "./finale";
 import { startBonusRule, startBonusText } from "../sim/start_bonus";
 import { ShareButton, SharedBar } from "./share";
 import { StylesSheet } from "./style_picker";
+import { CardScroll } from "./scroll_more";
 
 /** Overlay card: dim layer, centred card with heading and body (hud.gd _open_overlay). */
 export function Sheet(props: { title: string; body?: string; width: number; children?: ComponentChildren }) {
@@ -37,8 +40,10 @@ export function Sheet(props: { title: string; body?: string; width: number; chil
       <div class="ov-center">
         <div class="ov-card" style={{ width: `${props.width}px` }}>
           <h1>{props.title}</h1>
-          {props.body !== undefined && props.body !== "" && <p class="ov-body">{props.body}</p>}
-          {props.children}
+          <CardScroll>
+            {props.body !== undefined && props.body !== "" && <p class="ov-body">{props.body}</p>}
+            {props.children}
+          </CardScroll>
         </div>
       </div>
     </div>
@@ -145,6 +150,15 @@ function SoundButton({ game }: { game: GameApi }) {
 
 // --- Start: mode choice ---------------------------------------------------------------
 
+function LockIcon() {
+  return (
+    <svg class="lock-icon" width="14" height="14" viewBox="0 0 14 14" role="img" aria-label={L("gesperrt", "locked")}>
+      <path d="M4 6V4a3 3 0 0 1 6 0v2" fill="none" stroke="currentColor" stroke-width="1.6" />
+      <rect x="2.5" y="6" width="9" height="6.5" rx="1.2" fill="currentColor" />
+    </svg>
+  );
+}
+
 function StartSheet({ game, o, phone }: { game: GameApi; o: Extract<Overlay, { kind: "start" }>; phone: boolean }) {
   const w = 736; // the middle column; four countries a row, so a laptop needs no scrolling
   const inGame = game.sim !== null && (game.sim.state === "running" || game.sim.state === "upgrade");
@@ -184,13 +198,31 @@ function StartSheet({ game, o, phone }: { game: GameApi; o: Extract<Overlay, { k
       {o.canContinue && <Pick title={L("Weiterspielen", "Continue")} text={o.saveText} onClick={() => game.continueGame()} minHeight={62} />}
       <DailyBlock game={game} />
       <div class="country-grid">
-        {COUNTRIES.map((c) => {
+        {countriesInOrder().map(({ country: c, no }) => {
           const best = game.highscores?.(c.id)[0];
           const stars = camp?.countries.find((x) => x.country === c.id)?.stars ?? 0;
           const next = camp?.next === c.id;
+          if (camp !== null && countryLocked(camp, c.id)) {
+            const t = lockTexts(camp);
+            return (
+              <div key={c.id} class="country-card locked" role="group" aria-label={L(`${c.name}, gesperrt`, `${c.name}, locked`)}>
+                {no !== null && <span class="country-no">{no}</span>}
+                <span class="country-top">
+                  <strong>{c.name}</strong>
+                  <LockIcon />
+                  <CountryArt country={c.id} locked />
+                </span>
+                <span class="country-rule">{c.ruleTitle}</span>
+                <span class="country-blurb">{t.rule}</span>
+                <span class="country-missing">{t.missing}</span>
+                <span class="country-blurb">{t.how}</span>
+              </div>
+            );
+          }
           const cls = ["country-card", c.id === picked ? "last" : "", next ? "camp-next" : ""].filter((x) => x !== "").join(" ");
           return (
             <button key={c.id} class={cls} onClick={() => game.startGame(Config.Mode.TOKENS, undefined, c.id)}>
+              {no !== null && <span class="country-no">{no}</span>}
               <span class="country-top">
                 <strong>{c.name}</strong>
                 <CountryArt country={c.id} />
@@ -205,6 +237,8 @@ function StartSheet({ game, o, phone }: { game: GameApi; o: Extract<Overlay, { k
               {next && <span class="camp-badge">{L("Kampagne: als Nächstes", "Campaign: up next")}</span>}
               <span class="country-rule">{c.ruleTitle}</span>
               <span class="country-blurb">{c.blurb}</span>
+              {/* The way to the finale: what each country without a star still needs. */}
+              {camp !== null && stars === 0 && c.id !== FINALE_COUNTRY && <span class="country-goal">{L(`1. Stern: gewinnen mit ${thresholdsFor(c.id)[0]} Punkten`, `1st star: win with ${thresholdsFor(c.id)[0]} points`)}</span>}
             </button>
           );
         })}
@@ -272,7 +306,7 @@ function DailyBlock({ game }: { game: GameApi }) {
 }
 
 /** Kampagne mit Sternen (roadmap r8): the path over the countries, the stars
- * so far and the start bonus they bring. A recommendation, never a lock. */
+ * so far and the start bonus they bring. A recommendation; only the finale is locked. */
 function CampaignBlock({ camp, onFinale }: { camp: CampaignState; onFinale?: () => void }) {
   const bonus = startBonusText(camp.bonus);
   return (
@@ -282,7 +316,7 @@ function CampaignBlock({ camp, onFinale }: { camp: CampaignState; onFinale?: () 
         {camp.countries.map((c, i) => (
           <span key={c.country} class={c.country === camp.next ? "camp-step next" : c.open ? "camp-step" : "camp-step later"}>
             {i > 0 && <span class="camp-arrow">→</span>}
-            {countryCode(c.country)} {starText(c.stars)}
+            {countryCode(c.country)} {countryLocked(camp, c.country) ? <LockIcon /> : starText(c.stars)}
           </span>
         ))}
       </div>
@@ -312,7 +346,12 @@ function CampaignBlock({ camp, onFinale }: { camp: CampaignState; onFinale?: () 
               : L("Noch keine Sterne: der erste kommt mit deinem ersten guten Spiel.", "No stars yet: the first comes with your first good game.")}
           </li>
         </ol>
-        <span class="ov-small">{L("Nur ein Vorschlag: alle Länder bleiben frei wählbar.", "Just a suggestion: every country stays open.")}</span>
+        {countryLocked(camp, FINALE_COUNTRY) && (
+          <p class="camp-lock">
+            <LockIcon /> <b>{L(`Finale ${countryName(FINALE_COUNTRY)}`, `The finale, ${countryName(FINALE_COUNTRY)}`)}</b>: {lockTexts(camp).rule} {lockTexts(camp).missing}
+          </p>
+        )}
+        <span class="ov-small">{L("Die Reihenfolge ist nur ein Vorschlag. Gesperrt ist nur das Finale.", "The order is just a suggestion. Only the finale is locked.")}</span>
         {onFinale !== undefined && (
           <button class="btn camp-finale" onClick={onFinale}>
             {L("Alle Länder geschafft: Ehrung nochmal ansehen", "Every country done: watch the ceremony again")}
@@ -608,7 +647,7 @@ function ScoreBox({ o }: { o: Extract<Overlay, { kind: "end" }> }) {
 }
 
 /** Two or more views of one sheet. */
-function SheetTabs<T extends string>({ tabs, on, pick }: { tabs: readonly (readonly [T, string])[]; on: T; pick: (t: T) => void }) {
+export function SheetTabs<T extends string>({ tabs, on, pick }: { tabs: readonly (readonly [T, string])[]; on: T; pick: (t: T) => void }) {
   return (
     <div class="hs-tabs sheet-tabs" role="tablist">
       {tabs.map(([id, label]) => (
@@ -740,7 +779,7 @@ function HighscoresSheet({ game }: { game: GameApi }) {
   return (
     <Sheet title={L("Bestenliste", "Leaderboard")} body={L("Deine besten 10 Spiele pro Land in diesem Browser, 0 bis 100 Punkte.", "Your 10 best games per country in this browser, 0 to 100 points.")} width={520}>
       <div class="hs-tabs" role="tablist">
-        {COUNTRIES.map((c) => (
+        {countriesInOrder().map(({ country: c }) => (
           <button key={c.id} role="tab" aria-selected={c.id === country} class={c.id === country ? "btn hs-tab on" : "btn hs-tab"} onClick={() => setCountry(c.id)}>
             {c.name}
           </button>
@@ -816,17 +855,6 @@ function NewsSheet({ game, entries }: { game: GameApi; entries: readonly NewsEnt
   // A long release note scrolls inside the card: the title stays on top and
   // "Los geht's" stays reachable at the bottom (Henrik, 2026-12-16). A fade
   // and "mehr" at the bottom edge say there is more below.
-  const [more, setMore] = useState(false);
-  const list = useRef<HTMLDivElement>(null);
-  const check = () => {
-    const el = list.current;
-    if (el !== null) setMore(el.scrollHeight - el.scrollTop - el.clientHeight > 4);
-  };
-  useEffect(() => {
-    check();
-    window.addEventListener("resize", check);
-    return () => window.removeEventListener("resize", check);
-  }, [entries]);
   const headline = entries.find((e) => e.headline !== undefined)?.headline;
   return (
     <div class="ov" role="dialog" aria-modal="true" aria-label={L("Was ist neu", "What's new")}>
@@ -836,7 +864,7 @@ function NewsSheet({ game, entries }: { game: GameApi; entries: readonly NewsEnt
             {L("Was ist neu", "What's new")}
             {headline !== undefined && <span class="news-headline">{headline}</span>}
           </h1>
-          <div class={more ? "news-list more" : "news-list"} ref={list} onScroll={check} tabIndex={0}>
+          <CardScroll own>
             {entries.map((e) => {
               let group: string | undefined;
               return (
@@ -859,12 +887,7 @@ function NewsSheet({ game, entries }: { game: GameApi; entries: readonly NewsEnt
                 </div>
               );
             })}
-          </div>
-          {more && (
-            <button class="news-more" onClick={() => list.current?.scrollBy({ top: list.current.clientHeight * 0.8, behavior: "smooth" })}>
-              {L("mehr ▾", "more ▾")}
-            </button>
-          )}
+          </CardScroll>
           <div class="ov-row">
             <button class="btn big on" onClick={() => game.escape()}>
               {L("Los geht's", "Let's go")}
@@ -1015,6 +1038,10 @@ export function Overlays({ game, phone = false, fullscreen = false }: { game: Ga
       return <StylesSheet game={game} />;
     case "news":
       return <NewsSheet game={game} entries={o.entries} />;
+    case "tour":
+      return <TourSheet game={game} step={o.step} />;
+    case "briefing":
+      return <BriefingSheet game={game} o={o} />;
     case "highscores":
       return <HighscoresSheet game={game} />;
     case "feedback":

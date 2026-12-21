@@ -106,9 +106,14 @@ function hash(text: string): number {
   return h >>> 0;
 }
 
+/** Not in the daily challenge: Spain, the campaign's finale, is locked for most
+ * players (Henrik, 2026-12-21). COUNTRIES keeps its order, so the challenges
+ * of the other countries stay the same. */
+const DAILY_COUNTRIES = COUNTRIES.filter((c) => c.rule !== "finale");
+
 /** The countries in a shuffled order for one round of n days (seeded by the round). */
 function roundOrder(round: number): string[] {
-  const ids = COUNTRIES.map((c) => c.id);
+  const ids = DAILY_COUNTRIES.map((c) => c.id);
   let x = hash(`energiewende-daily-round:${round}`) || 1;
   for (let i = ids.length - 1; i > 0; i--) {
     // xorshift32
@@ -129,7 +134,7 @@ function roundOrder(round: number): string[] {
 export function dailyChallenge(date: string): DailyChallenge | null {
   const day = dayNumber(date);
   if (day === null) return null;
-  const n = COUNTRIES.length;
+  const n = DAILY_COUNTRIES.length;
   const round = Math.floor(day / n);
   const order = roundOrder(round);
   // The round's first country equals the last of the round before: swap the

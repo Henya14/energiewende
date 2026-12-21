@@ -223,10 +223,11 @@ function ArtSprite({ cell }: { cell: ArtCell }) {
   }} />;
 }
 
-const COUNTRY_CELLS: Readonly<Record<string, number>> = { de: 0, at: 1, dk: 2, fr: 3, it: 4, gb: 5, pl: 6 };
+const COUNTRY_CELLS: Readonly<Record<string, number>> = { de: 0, at: 1, dk: 2, fr: 3, it: 4, gb: 5, pl: 6, es: 10 };
+const LOCK_CELL = 9;
 
-export function CountryArt({ country }: { country: string }) {
-  const index = COUNTRY_CELLS[country];
+export function CountryArt({ country, locked = false }: { country: string; locked?: boolean }) {
+  const index = locked ? LOCK_CELL : COUNTRY_CELLS[country];
   return index === undefined ? null : <span class="country-art" aria-hidden="true"><ArtSprite cell={["countries", index]} /></span>;
 }
 

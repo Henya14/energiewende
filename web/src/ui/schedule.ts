@@ -21,6 +21,7 @@ export function uiSignature(g: GameApi): string {
     g.statsOpen,
     g.statsTab,
     g.toasts.map((t) => t.id).join(","),
+    g.notice?.id ?? "",
     g.info.title,
     g.info.mix === null ? -1 : g.info.mix.parts.length,
     g.settings.sound,

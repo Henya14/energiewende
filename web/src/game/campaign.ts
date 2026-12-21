@@ -17,8 +17,23 @@ import { startBonus } from "../sim/start_bonus";
 import { loadHighscores } from "./highscores";
 import { readText, writeText, type StorageLike } from "./storage";
 
-/** The recommended order. Germany first (the home map), the hardest last. */
-export const CAMPAIGN_ORDER: readonly string[] = ["de", "at", "dk", "fr", "it", "pl", "gb"];
+/** The recommended order. Germany first (the home map), the hardest last.
+ * 2026-12-21, by what the human-like bots win (192 games per style and map):
+ * Sven's style wins 64 % in Germany, 84 % in Poland, 80 % in France, then
+ * 72, 66, 62 and 50 % in Denmark. Each level brings one new twist, Spain all of them. */
+export const CAMPAIGN_ORDER: readonly string[] = ["de", "pl", "fr", "it", "at", "gb", "dk", "es"];
+
+/** The finale: the only locked country (Henrik, 2026-12-21). It opens once
+ * every other country has a star. */
+export const FINALE_COUNTRY = "es";
+
+/** Every country as the screens list them: in CAMPAIGN_ORDER, with its number
+ * there (Henrik, 2026-12-21); one not in the campaign comes last, without.
+ * COUNTRIES keeps its own order: the daily challenge counts through it. */
+export function countriesInOrder(): { country: (typeof COUNTRIES)[number]; no: number | null }[] {
+  const at = (id: string): number => (CAMPAIGN_ORDER.includes(id) ? CAMPAIGN_ORDER.indexOf(id) : CAMPAIGN_ORDER.length);
+  return [...COUNTRIES].sort((a, b) => at(a.id) - at(b.id)).map((country) => ({ country, no: CAMPAIGN_ORDER.includes(country.id) ? at(country.id) + 1 : null }));
+}
 
 /** Scores for 1, 2 and 3 stars per country. Around the end screen's labels
  * (45 "Ausbaufähig", 65 "Gut", 80 "Sehr gut"); a few points lower where the
@@ -27,13 +42,17 @@ export const STAR_THRESHOLDS: Readonly<Record<string, readonly [number, number, 
   // 2026-12-19: three stars are for a strong week, at most 5 points below the
   // smart bot's typical score (test/roadmap_r9.test.ts). Since the easier dark
   // lull of 2026-12-18 it scores 90 in Germany. One and two stars unchanged.
-  de: [40, 60, 91], // 2026-12-21: safe play (coal kept through the lull) scored up to 90, the point hunter 94-100
-  at: [45, 65, 89], // 2026-12-20: one more storage at the start, the bot scores 93.5
-  dk: [35, 55, 88],
+  // 2026-12-21, after the rebalance: three stars are out of reach for safe play
+  // (old coal kept through the lull; its best of 192 games in brackets), and
+  // the player who hunts for 100 points gets there. France has no old coal.
+  de: [40, 60, 92], // (91)
+  at: [45, 65, 90], // (89)
+  dk: [40, 60, 97], // (96)
   fr: [60, 78, 97],
-  it: [35, 55, 85],
-  pl: [35, 55, 75],
-  gb: [35, 55, 92], // 2026-12-21: safe play reached 91 with the looser supply and export points
+  it: [35, 55, 88], // (87)
+  pl: [40, 60, 90], // (74)
+  gb: [35, 55, 90], // (89)
+  es: [40, 60, 94], // (92)
 };
 const DEFAULT_THRESHOLDS: readonly [number, number, number] = [40, 60, 80];
 
@@ -55,7 +74,8 @@ export interface CountryStars {
   best: number | null;
   stars: number;
   /** The previous country in CAMPAIGN_ORDER has at least one star (the first
-   * is always open). Only a recommendation: every country can be played. */
+   * is always open). Only a recommendation: every country can be played,
+   * except the finale: open only when all others have a star. */
   open: boolean;
 }
 
@@ -77,11 +97,32 @@ export function campaignFromBest(best: Readonly<Record<string, number | null | u
     const b = best[id];
     const score = typeof b === "number" && Number.isFinite(b) ? b : null;
     const stars = starsFor(id, score);
-    countries.push({ country: id, best: score, stars, open: prevStars >= 1 });
+    countries.push({ country: id, best: score, stars, open: id === FINALE_COUNTRY ? countries.every((c) => c.stars >= 1) : prevStars >= 1 });
     prevStars = stars;
   }
   const total = countries.reduce((s, c) => s + c.stars, 0);
   return { countries, total, next: nextCountry(countries), bonus: startBonus(total) };
+}
+
+/** The countries that still need a star before the finale opens, in campaign order. */
+export function finaleNeeds(c: CampaignState): string[] {
+  return c.countries.filter((x) => x.country !== FINALE_COUNTRY && x.stars === 0).map((x) => x.country);
+}
+
+/** May this country be started now? Only the finale can be locked. */
+export function countryLocked(c: CampaignState, country: string): boolean {
+  return country === FINALE_COUNTRY && finaleNeeds(c).length > 0;
+}
+
+/** What opens the finale: the rule, how to get a star, and what is missing. */
+export function lockTexts(c: CampaignState): { rule: string; how: string; missing: string } {
+  const need = finaleNeeds(c);
+  const names = need.map((id) => countryById(id)?.name ?? id).join(", ");
+  return {
+    rule: L("Öffnet sich, wenn jedes andere Land mindestens 1 Stern hat.", "Opens when every other country has at least 1 star."),
+    how: L("Stern: 7 Tage schaffen und genug Punkte holen. Verlorene Spiele zählen nicht.", "A star: survive 7 days with enough points. Lost games don't count."),
+    missing: L(`Noch ${need.length}: ${names}`, `${need.length} to go: ${names}`),
+  };
 }
 
 /** First open country without a star; once each has one, the first open
@@ -127,7 +168,7 @@ export function countryCode(id: string): string {
 // anyway and comes again after the next won game: harmless. Two tabs finishing
 // at once both show it and both write "1": also harmless.
 
-export const FINALE_KEY = "energiewende.finale.v1";
+export const FINALE_KEY = "energiewende.finale.v2";
 
 /** The rank, in every language: Henrik wants it untranslated. */
 export const FINALE_RANK = "Du bist doof";

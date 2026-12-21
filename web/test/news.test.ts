@@ -5,8 +5,8 @@ import { describe, expect, it } from "vitest";
 import * as Config from "../src/sim/config";
 import { Game } from "../src/game/game";
 import { HIGHSCORE_KEY } from "../src/game/highscores";
-import { thresholdsFor } from "../src/game/campaign";
-import { EXPORT_FULL_DAY_GWH, UNSERVED_FULL } from "../src/game/score";
+import { CAMPAIGN_ORDER, thresholdsFor } from "../src/game/campaign";
+import { EXPORT_FULL_DAY_GWH, UNSERVED_FULL, greenFull } from "../src/game/score";
 import { NEWS, NEWS_KEY, markNewsSeen, unseenNews } from "../src/game/news";
 import { SETTINGS_KEY } from "../src/game/storage";
 import { MapView } from "../src/map/map_view";
@@ -309,9 +309,16 @@ describe("the release of 2026-12-21 (an easier Germany, 100 points possible)", (
     expect(countryById("at")!.balance!.newRulesInventory).toBeUndefined();
     expect(text).toContain(`Österreich ${thresholdsFor("at")[2]} statt 88`);
     expect(text).toContain(`Deutschland ${thresholdsFor("de")[2]} statt 87`);
-    expect(text).toContain(`Großbritannien ${thresholdsFor("gb")[2]} statt 90`);
+    for (const [name, id, before] of [["Polen", "pl", 75], ["Italien", "it", 85], ["Dänemark", "dk", 88]] as const) expect(text).toContain(`${name} ${thresholdsFor(id)[2]} statt ${before}`);
+    expect(thresholdsFor("gb")[2]).toBe(90); // unchanged, so not in the note
+    expect(thresholdsFor("fr")[2]).toBe(97);
+    expect(text).toContain(`${CAMPAIGN_ORDER.map((id) => countryById(id)!.name).join(", ")}.`);
+    const full = (id: string): number => Math.round(greenFull({ country: id }) * 100);
+    expect(text).toContain(`Polen schon ab ${full("pl")} % Ökostrom, Dänemark ab ${full("dk")} %, Italien und Großbritannien ab ${full("it")} %, Frankreich ab ${full("fr")} %`);
+    expect([full("gb"), full("de"), full("at")]).toEqual([full("it"), 90, 90]);
+    expect(text).toContain(`${Math.round((countryById("gb")!.balance!.lullCold! - 1) * 100)} % mehr Strom statt 5 %`);
     expect(text).toContain(`höchstens ${String(UNSERVED_FULL * 100).replace(".", ",")} %`);
-    expect(text).toContain(`ab ${EXPORT_FULL_DAY_GWH} GWh am Tag`);
+    expect(text).toContain(`reichen jetzt ${EXPORT_FULL_DAY_GWH} GWh am Tag`);
   });
   it("is the newest and never names the surprise", () => {
     expect(NEWS[0].id).toBe("2026-12-21a");
@@ -324,12 +331,11 @@ describe("the release of 2026-12-19 (key numbers on top)", () => {
     const e = NEWS.find((entry) => entry.id === "2026-12-19a")!;
     const text = JSON.stringify(e);
     for (const [name, id] of [["Deutschland", "de"], ["Österreich", "at"], ["Dänemark", "dk"], ["Frankreich", "fr"], ["Italien", "it"], ["Großbritannien", "gb"]]) {
-      // Austria's mark of that build; it went up by one on 2026-12-20.
-      // The marks of that build; Austria, Germany and Britain went up on 2026-12-21.
-      const then: Record<string, number> = { at: 88, de: 87, gb: 90 };
-      expect(text).toContain(`${name} ${then[id] ?? thresholdsFor(id)[2]}`);
+      // The marks of that build; most went up on 2026-12-21.
+      const then: Record<string, number> = { at: 88, de: 87, dk: 88, fr: 97, it: 85, gb: 90 };
+      expect(text).toContain(`${name} ${then[id]}`);
     }
-    expect(text).toContain(`Polen bleibt bei ${thresholdsFor("pl")[2]}`);
+    expect(text).toContain("Polen bleibt bei 75");
     expect(text).toContain(`startet bei ${Config.PRICE_BASE} statt 25`);
     expect(text).toContain(`Windpark kostet ${Config.PRICE_CT.wind} ct`);
     expect(text).toContain(`Limit von ${Config.PRICE_MAX} ct/kWh`);

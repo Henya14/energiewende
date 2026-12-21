@@ -400,8 +400,10 @@ export const PLANT_UNDO_HOURS = 0.5;
 /** Every new area brings one small line, so it can always be connected. */
 export const NEW_AREA_GIFT: Readonly<Inventory> = { line_small: 1 };
 /** Play-test 4 ("too many free lines"): new rules give the gift to every
- * NEW_AREA_GIFT_EVERY-th new area only (the 1st, 3rd, ...). */
+ * NEW_AREA_GIFT_EVERY-th new area only, or when no line is left (LINE_KEYS). */
 export const NEW_AREA_GIFT_EVERY = 3;
+/** The stock's lines: with none of them left, every new area brings its line. */
+export const LINE_KEYS = ["line_small", "line_medium", "line_big"] as const;
 /** Play-test 4: a new area is not counted short for this many game hours. */
 export const NEW_PLACE_GRACE_HOURS = 1.0;
 /** A new area keeps this far from lines (px) and moves at most SPAWN_SHIFT_MAX
@@ -412,6 +414,9 @@ export const SPAWN_SHIFT_MAX = 40.0;
  * the circles of two places touch below this distance (px), so a new area
  * looks for this much room, up to SPAWN_SHIFT_FAR away when it is crowded. */
 export const SPAWN_GAP = 46.0;
+/** The least room before it moves far away: a bit more than a player's own
+ * building needs (20 px). */
+export const SPAWN_GAP_TIGHT = 26.0;
 export const SPAWN_SHIFT_FAR = 160.0;
 
 // --- Daily rewards ---------------------------------------------------------

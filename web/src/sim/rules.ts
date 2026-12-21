@@ -7,6 +7,7 @@
 //   nuclear*             solve: AKW ramp and revision day (FR)
 //   startTweaks          start: CO₂ budget, daily limits (country balance)
 //   shutdownRewardFactor shutdownCoal: double Strukturhilfe (PL)
+//   (Spain, the finale, has several of them at once: Country.rules)
 //   dayEvents            the evening before: announcements as toasts
 // Pure functions of the sim and its country; with the Godot rules
 // (classicRules) every rule is off.
@@ -29,6 +30,10 @@ export const HEAT_DAYS = 2;
 export const TEA_FACTOR = 1.4;
 export const TEA_FROM = 17.0;
 export const TEA_TO = 17.5;
+/** Spain eats late: no sun is left to help. */
+export const DINNER_FACTOR = 1.3;
+export const DINNER_FROM = 21.0;
+export const DINNER_TO = 22.0;
 /** Share of its power an AKW can go up or down per hour. */
 export const NUCLEAR_RAMP = 0.15;
 export const NUCLEAR_START_LEVEL = 0.8;
@@ -50,15 +55,26 @@ export function ruleOf(sim: { country: string; classicRules: boolean }): RuleId 
   return countryById(sim.country)?.rule ?? "none";
 }
 
+/** Is `rule` on in this game: as the country's own rule or one of the finale's. */
+export function hasRule(sim: { country: string; classicRules: boolean }, rule: RuleId): boolean {
+  return ruleOf(sim) === rule || (!sim.classicRules && (countryById(sim.country)?.rules?.includes(rule) ?? false));
+}
+
+/** The same for texts that know no sim: the country on the map. */
+export function mapHasRule(rule: RuleId): boolean {
+  const c = Geo.country();
+  return c.rule === rule || (c.rules?.includes(rule) ?? false);
+}
+
 // --- Österreich: Pumpspeicher --------------------------------------------------
 
 export function placeAllowsMountain(sim: RuleSim, kind: number): boolean {
-  return ruleOf(sim) === "pumped" && kind === K.BATTERY;
+  return hasRule(sim, "pumped") && kind === K.BATTERY;
 }
 
 /** Capacity for a new Speicher at p; 0 means the default. */
 export function batteryCapacityAt(sim: RuleSim, p: Vec2): number {
-  if (ruleOf(sim) !== "pumped" || Geo.mountainAt(p) === "") return 0.0;
+  if (!hasRule(sim, "pumped") || Geo.mountainAt(p) === "") return 0.0;
   return Config.BATTERY_CAPACITY * PUMPED_CAPACITY_FACTOR;
 }
 
@@ -71,7 +87,7 @@ export function batteryCapacity(n: PowerNode): number {
 /** True if a SMALL line on this path is not allowed (too much water). */
 export function lineNeedsBig(sim: RuleSim, path: readonly Vec2[], size: number): boolean {
   // Only HVDC crosses water (the middle line too needs the big one there).
-  if (ruleOf(sim) !== "seacable" || size === Config.LineSize.BIG) return false;
+  if (!hasRule(sim, "seacable") || size === Config.LineSize.BIG) return false;
   return Geo.waterLength(path) > SEA_CABLE_TOLERANCE;
 }
 
@@ -79,9 +95,9 @@ export function lineNeedsBig(sim: RuleSim, path: readonly Vec2[], size: number):
 
 export function demandFactor(sim: RuleSim, kind: number, hour: number): number {
   if (kind !== K.HOUSING) return 1.0;
-  const rule = ruleOf(sim);
-  if (rule === "heatwave" && sim.ruleDays.includes(sim.day()) && hour >= HEAT_FROM && hour < HEAT_TO) return HEAT_FACTOR;
-  if (rule === "teatime" && hour >= TEA_FROM && hour < TEA_TO) return TEA_FACTOR;
+  if (hasRule(sim, "heatwave") && sim.ruleDays.includes(sim.day()) && hour >= HEAT_FROM && hour < HEAT_TO) return HEAT_FACTOR;
+  if (hasRule(sim, "teatime") && hour >= TEA_FROM && hour < TEA_TO) return TEA_FACTOR;
+  if (hasRule(sim, "latedinner") && hour >= DINNER_FROM && hour < DINNER_TO) return DINNER_FACTOR;
   return 1.0;
 }
 
@@ -132,7 +148,9 @@ export function nuclearWindow(sim: RuleSim, n: PowerNode): [number, number] {
 
 /** Which days a rule hits, picked once per game. `pick(lo, hi)` is the sim's rng. */
 export function pickRuleDays(sim: RuleSim, pick: (lo: number, hi: number) => number): number[] {
-  if (ruleOf(sim) !== "heatwave") return [];
+  if (!hasRule(sim, "heatwave")) return [];
+  const fixed = countryById(sim.country)?.heatDays;
+  if (fixed !== undefined) return [...fixed];
   const days: number[] = [];
   while (days.length < HEAT_DAYS) {
     const d = pick(3, Config.DAYS_TO_WIN - 1);
@@ -176,8 +194,7 @@ export interface RuleEvent {
 export function dayEvents(sim: RuleSim, finishedDay: number, nodes: Iterable<PowerNode>): RuleEvent[] {
   const next = finishedDay + 1;
   const out: RuleEvent[] = [];
-  const rule = ruleOf(sim);
-  if (rule === "heatwave" && sim.ruleDays.includes(next)) {
+  if (hasRule(sim, "heatwave") && sim.ruleDays.includes(next)) {
     out.push({
       text: L(
         `Morgen Hitzewelle: von ${HEAT_FROM}:00 bis ${HEAT_TO}:00 brauchen Wohngebiete 35 % mehr`,
@@ -186,13 +203,23 @@ export function dayEvents(sim: RuleSim, finishedDay: number, nodes: Iterable<Pow
       pos: null,
     });
   }
-  if (rule === "nuclear") {
+  if (hasRule(sim, "nuclear")) {
     for (const n of nodes) {
       if (n.kind === K.NUCLEAR && n.offDay === next) out.push({
           text: L(`Morgen Revision: ${n.name} liefert den ganzen Tag keinen Strom`, `Maintenance tomorrow: ${placeName(n.name)} delivers no power all day`),
           pos: n.pos,
         });
     }
+  }
+  // An island needs an HVDC line in stock the moment it asks for power, so the
+  // game says so on the two evenings before.
+  for (const p of sim.classicRules ? [] : countryById(sim.country)?.places ?? []) {
+    if (p.fromDay !== next && p.fromDay !== next + 1) continue;
+    const when = p.fromDay === next ? L("Morgen", "Tomorrow") : L("Übermorgen", "The day after tomorrow");
+    out.push({
+      text: L(`${when} braucht ${p.name} Strom: Halte eine HGÜ bereit, über Wasser geht nichts anderes`, `${when} ${placeName(p.name)} needs power: keep an HVDC line ready, nothing else crosses water`),
+      pos: Geo.project(p.lon, p.lat),
+    });
   }
   return out;
 }
@@ -210,6 +237,8 @@ export function startEvent(sim: RuleSim): string {
       return L("Hitzewelle: an zwei Tagen brauchen Wohngebiete nachmittags viel mehr Strom", "Heat wave: on two days residential areas need much more power in the afternoon");
     case "teatime":
       return L("Tea Time: jeden Tag um 17 Uhr brauchen Wohngebiete eine halbe Stunde lang 40 % mehr", "Tea Time: every day at 5 pm residential areas need 40 % more for half an hour");
+    case "finale":
+      return L("Finale: alle Sonderregeln zugleich. Was an welchem Tag kommt, steht auf der Länderkarte (?)", "Finale: every special rule at once. The country card (?) says what comes on which day");
     case "coalexit":
       return L("Kohleausstieg: weniger CO₂-Budget, doppelte Strukturhilfe beim Abschalten", "Coal phase-out: smaller CO₂ budget, double transition aid for shutdowns");
     default:

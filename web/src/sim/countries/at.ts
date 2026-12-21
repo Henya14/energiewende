@@ -81,7 +81,9 @@ export const AT: Country = {
     // Henrik, 2026-12-17: the Kärntner Becken zone sat half on the Gurktaler
     // Alpen (no solar farm there). The upper Drau valley around Spittal and
     // the Millstätter See is free of mountains and of towns.
-    { name: "Oberkärnten", kind: Kind.SOLAR, lon: 13.4, lat: 46.79, radius: 24.0, factor: 1.4 },
+    // 2026-12-21: further up the valley (was 13.4, 46.79). It lay on Villach's
+    // spot, so a player who built here sent Villach beyond the mountains.
+    { name: "Oberkärnten", kind: Kind.SOLAR, lon: 13.0, lat: 46.81, radius: 24.0, factor: 1.4 },
     { name: "Südsteiermark", kind: Kind.SOLAR, lon: 15.45, lat: 46.73, radius: 34.0, factor: 1.35 },
   ],
   /* Places. tier 0 = start, higher tiers appear later. demand in GW.

@@ -72,10 +72,11 @@ describe("areas ahead", () => {
         for (const n of s.nodes.values()) {
           if (before.has(n.id) || !n.isConsumer()) continue;
           const gap = Math.min(...[...s.nodes.values()].filter((o) => o !== n).map((o) => o.pos.distanceTo(n.pos)));
-          expect(gap, `${c.id} ${n.name}`).toBeGreaterThan(34);
+          // 34 until 2026-12-21: now it stays near its real place with less room.
+          expect(gap, `${c.id} ${n.name}`).toBeGreaterThan(Config.SPAWN_GAP_TIGHT);
         }
         const ahead = s.areasAhead();
-        for (const a of ahead) for (const b of ahead) if (a !== b) expect(a.pos.distanceTo(b.pos), `${a.name} ${b.name}`).toBeGreaterThan(34);
+        for (const a of ahead) for (const b of ahead) if (a !== b) expect(a.pos.distanceTo(b.pos), `${a.name} ${b.name}`).toBeGreaterThan(Config.SPAWN_GAP_TIGHT);
       }
     }
   }, 120000);

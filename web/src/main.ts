@@ -12,6 +12,7 @@ import { decodeSnap, hashOpener } from "./game/share";
 import "./fonts.css";
 import "./ui/style.css";
 import "./ui/style_themes.css";
+import "./ui/scrollbars.css";
 import { h, render } from "preact";
 import { GameAudio } from "./audio/audio";
 import { Game } from "./game/game";
@@ -103,7 +104,10 @@ async function main(): Promise<void> {
       if (message.type === "style-guide:set-style" && typeof message.style === "string") game.setStyle(message.style);
     });
   }
-  if (!demo) game.askStyleOnFirstVisit();
+  if (!demo) {
+    game.briefingOn = true;
+    game.askStyleOnFirstVisit();
+  }
   let appliedStyle = "";
   if (!demo) {
     // A shared grid (#netz=... link, share.ts): opened read-only. The code

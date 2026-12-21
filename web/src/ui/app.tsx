@@ -10,6 +10,7 @@
 import { useState } from "preact/hooks";
 import type { GameApi } from "../game/api";
 import { L } from "../i18n";
+import { NoticeBanner } from "./briefing";
 import { BalanceBar } from "./balance_bar";
 import { KeyStats } from "./key_stats";
 import { useLayout } from "./layout";
@@ -52,8 +53,9 @@ export function App({ game, refresh, fullscreen, helpOpen = false }: AppProps) {
           <canvas aria-label={L("Karte", "Map")} />
           <MedalBanner medal={game.medal} />
           {game.moving !== -1 && <MoveBanner game={game} touch={!desktop} />}
+          {game.moving === -1 && game.medal === null && <NoticeBanner game={game} />}
           {/* While moving, the banner takes the toast's place at the top. */}
-          {portrait && game.moving === -1 && <Toasts toasts={game.toasts} latestOnly />}
+          {portrait && game.moving === -1 && game.notice === null && <Toasts toasts={game.toasts} latestOnly />}
           {portrait && <InfoSheet game={game} />}
         </div>
       </main>

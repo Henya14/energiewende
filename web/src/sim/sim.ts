@@ -436,6 +436,7 @@ export class Sim {
     }
 
     this.nextSpawnAt = this.hourTotal + Config.SPAWN_INTERVAL_START;
+    if (!this.classicRules) this._fixedPlaces();
     this._announced = "";
     this._startRules();
     this.solve(0.0);
@@ -451,9 +452,14 @@ export class Sim {
     this.co2Budget = (c?.balance?.co2Budget ?? Config.CO2_BUDGET_GWH) * Rules.co2BudgetFactor(this);
     this.ruleDays = Rules.pickRuleDays(this, (lo, hi) => this.rng.randiRange(lo, hi));
     const offDays: number[] = [];
+    const fixedOff = c?.offDays;
     for (const n of this.nodes.values()) {
       if (n.kind !== K.NUCLEAR) continue;
       n.level = Rules.NUCLEAR_START_LEVEL;
+      if (fixedOff !== undefined) {
+        n.offDay = fixedOff[n.name] ?? 0;
+        continue;
+      }
       // One revision day per AKW, never two on the same day, never day 1.
       let d = this.rng.randiRange(2, Config.DAYS_TO_WIN);
       for (let i = 0; i < 10 && offDays.includes(d); i++) d = this.rng.randiRange(2, Config.DAYS_TO_WIN);
@@ -570,6 +576,20 @@ export class Sim {
       }
     }
     return out;
+  }
+
+  /** Puts a place with a fixed day (types.ts fromDay) where the first new place
+   * of that day stands. The hours do not depend on the player, so it is exact. */
+  private _fixedPlaces(): void {
+    for (const place of this.spawnPool.filter((p) => p.fromDay !== undefined)) {
+      const rest = this.spawnPool.filter((p) => p !== place);
+      const from = (place.fromDay! - 1) * 24.0;
+      let t = this.nextSpawnAt;
+      let i = 0;
+      for (; i < rest.length && t < from; i++) t = this._spawnAfter(Math.ceil(t / Config.TICK_HOURS) * Config.TICK_HOURS, i + 1);
+      rest.splice(i, 0, place);
+      this.spawnPool = rest;
+    }
   }
 
   _shuffle<T>(arr: T[]): void {
@@ -1172,7 +1192,10 @@ export class Sim {
     n.pos = pos;
     if (!this.classicRules) this._bendLinesAround(n);
     this._autoLink(n); // an Umspannwerk in reach connects the new area for free
-    const gift = this.classicRules || this.areasSpawned % Config.NEW_AREA_GIFT_EVERY === 0;
+    // Rebalance 2026-12-21: two of three lost beginner games in Germany ended with
+    // a new town and not one line left to connect it. Then the town brings one.
+    const stranded = Config.LINE_KEYS.every((key) => get(this.inventory, key) === 0) && ![...this.lines.values()].some((l) => l.a === n.id || l.b === n.id);
+    const gift = this.classicRules || stranded || this.areasSpawned % Config.NEW_AREA_GIFT_EVERY === 0;
     this.areasSpawned += 1;
     if (gift) {
       for (const key in Config.NEW_AREA_GIFT) {
@@ -1263,8 +1286,13 @@ export class Sim {
     const base = Geo.project(place.lon, place.lat);
     const best = this.classicRules
       ? this._freeSpot(base, 34.0, Config.SPAWN_SHIFT_MAX)
-      : // With room around it; on a full map at least not on top of something.
-        this._freeSpot(base, Config.SPAWN_GAP, Config.SPAWN_SHIFT_FAR) ?? this._freeSpot(base, 34.0, Config.SPAWN_SHIFT_FAR);
+      : // With room around it if that is near; else closer to its neighbours rather
+        // than far from home (Villach came up beyond the mountains, 2026-12-21).
+        this._freeSpot(base, Config.SPAWN_GAP, Config.SPAWN_SHIFT_MAX) ??
+        this._freeSpot(base, 34.0, Config.SPAWN_SHIFT_MAX) ??
+        this._freeSpot(base, Config.SPAWN_GAP_TIGHT, Config.SPAWN_SHIFT_MAX) ??
+        this._freeSpot(base, Config.SPAWN_GAP, Config.SPAWN_SHIFT_FAR) ??
+        this._freeSpot(base, 34.0, Config.SPAWN_SHIFT_FAR);
     this._spawnPosCache.pos.set(place.name, best ?? base);
     return best ?? base;
   }
@@ -1274,7 +1302,11 @@ export class Sim {
     // Two announced areas keep apart too: areasAhead asks for them in the order
     // they come, so the earlier one keeps its spot.
     const taken = this.classicRules ? [] : [...(this._spawnPosCache?.pos.values() ?? [])];
-    const free = (p: Vec2): boolean => taken.every((o) => o.distanceTo(p) > gap) && this._spawnSpotFree(p, gap);
+    // Rebalance 2026-12-21: with its own spot taken, Nice or Grenoble came up on
+    // the far side of the Alps in one of six games, out of reach of every line
+    // nearby. A shifted area stays on its own side of the mountains.
+    const sameSide = (p: Vec2): boolean => this.classicRules || Geo.pathBlockedBy([base, p]) === "";
+    const free = (p: Vec2): boolean => taken.every((o) => o.distanceTo(p) > gap) && this._spawnSpotFree(p, gap) && sameSide(p);
     if (free(base)) return base;
     for (let r = 8.0; r <= shift; r += 6.0) {
       const around = Math.max(16, Math.ceil((TAU * r) / 16.0)); // no wide gaps far out
@@ -1867,7 +1899,7 @@ export class Sim {
    * weather is fixed by the seed, so this is also the forecast. */
   priceFall(h: number = this.hourTotal): number {
     const weather = clampf((this.windAt(h) + this.sunAtHour(h)) / (Config.WIND_MAX + 1.0), 0.0, 1.0);
-    return Config.PRICE_FALL + Config.PRICE_FALL_WEATHER * weather;
+    return Config.PRICE_FALL + (countryById(this.country)?.balance?.priceFallMore ?? 0.0) + Config.PRICE_FALL_WEATHER * weather;
   }
 
   /** Hours until `ct` more fit under the limit (0: now; at most 24). */

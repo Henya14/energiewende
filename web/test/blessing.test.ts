@@ -145,7 +145,7 @@ describe("blessing", () => {
     b.g.tick(0.01);
     expect(b.g.blessing).not.toBeNull();
     b.g.tick(BOOM / SPEED);
-    const saved = fromJson(shared.getItem("energiewende.save.v2")!)!;
+    const saved = fromJson(shared.getItem("energiewende.save.v3")!)!;
     expect(saved.blessed).toBe(true);
     expect(storageShare(saved)).toBe(1);
   });

@@ -478,6 +478,188 @@ h4 {
   justify-content: space-between;
   font-size: 13px;
 }
+/* Country card, dark-lull card, and the notice over the map (briefing.tsx). */
+.notice {
+  width: max-content;
+  max-width: min(620px, calc(100% - 20px));
+  font-size: 13px;
+  line-height: 1.35;
+}
+.notice .btn {
+  flex: none;
+  white-space: nowrap;
+}
+.notice-x {
+  min-width: 34px;
+}
+.portrait .notice,
+.landscape .notice {
+  width: auto;
+}
+/* A narrow screen: the sentence over the whole width, the buttons below. */
+.portrait .notice {
+  flex-wrap: wrap;
+  justify-content: flex-end;
+  gap: 6px 8px;
+  padding: 8px 10px;
+}
+.portrait .notice > span {
+  flex: 1 0 100%;
+}
+.brief-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+}
+.brief-list {
+  list-style: none;
+  margin: 6px 0 0;
+  padding: 0;
+}
+.brief-list li {
+  display: grid;
+  grid-template-columns: 30px 1fr;
+  gap: 12px;
+  align-items: center;
+  padding: 5px 0;
+  font-size: 14px;
+  line-height: 1.35;
+}
+.brief-figure {
+  margin: 0;
+}
+.brief-week {
+  display: block;
+  width: 100%;
+  margin-top: 6px;
+}
+.brief-week text {
+  font: 700 12px Nunito, sans-serif;
+  fill: var(--ink);
+}
+.brief-week .lull-day {
+  fill: var(--ink);
+  fill-opacity: 0.12;
+}
+.brief-week .brief-bar {
+  fill: var(--green);
+}
+.brief-week .brief-bar.low {
+  fill: var(--danger);
+}
+.brief-do {
+  margin: 0;
+  font-weight: 800;
+}
+.brief-again {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  font-size: 13px;
+  cursor: pointer;
+}
+.bb-help.brief-q {
+  position: relative;
+  right: auto;
+  top: auto;
+  width: 20px;
+  height: 20px;
+  line-height: 18px;
+  margin-left: 6px;
+  vertical-align: middle;
+}
+.brief-icon {
+  font-weight: 800;
+  font-size: 17px;
+}
+/* The tour of the first game (tour.tsx): one part lit, the rest dark. */
+.tour {
+  position: fixed;
+  inset: 0;
+  z-index: 20;
+}
+.tour.dark {
+  background: rgba(26, 28, 36, 0.6);
+}
+.tour-lit {
+  position: absolute;
+  box-sizing: border-box;
+  border: 3px solid var(--card);
+  border-radius: 14px;
+  box-shadow: 0 0 0 9999px rgba(26, 28, 36, 0.6);
+}
+.tour-card {
+  position: absolute;
+  box-sizing: border-box;
+  width: min(330px, calc(100vw - 20px));
+  padding: 14px 16px;
+  background: var(--card);
+  border-bottom: 3px solid var(--card-edge);
+  border-radius: 14px;
+  box-shadow: var(--card-shadow);
+}
+.tour-card h2 {
+  margin: 2px 0 6px;
+}
+.tour-card p {
+  margin: 0 0 12px;
+  font-size: 14px;
+  line-height: 1.4;
+}
+.tour-card .tour-warn {
+  padding-left: 10px;
+  border-left: 3px solid var(--danger);
+  font-weight: 700;
+}
+/* The start: the bare map for a moment, then it dims and the welcome comes. */
+.tour.welcome {
+  animation: tour-dim 0.7s ease-out 0.8s both;
+}
+.tour.welcome .tour-card {
+  animation: tour-rise 0.5s ease-out 1.2s both;
+}
+/* From step to step the light and the card glide. */
+.tour-lit,
+.tour-card {
+  transition: left 0.35s ease, top 0.35s ease, width 0.35s ease, height 0.35s ease;
+}
+@keyframes tour-dim {
+  from {
+    background: rgba(26, 28, 36, 0);
+  }
+}
+@keyframes tour-rise {
+  from {
+    opacity: 0;
+    transform: translateY(14px);
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .tour.welcome,
+  .tour.welcome .tour-card {
+    animation: none;
+  }
+  .tour-lit,
+  .tour-card {
+    transition: none;
+  }
+}
+.tour-count {
+  font-size: 12px;
+  color: var(--ink-soft);
+}
+.tour-row {
+  display: flex;
+  gap: 8px;
+}
+.tour-gap {
+  flex: 1;
+}
+.portrait .tour-row .btn,
+.landscape .tour-row .btn {
+  min-height: 40px;
+}
 /* The evening card folded away: a bar over the map, the map stays usable. */
 .peek-bar {
   position: fixed;
@@ -1238,15 +1420,95 @@ h4 {
   position: absolute;
   top: 0;
   bottom: 0;
-  left: var(--left-w);
-  right: var(--right-w);
+  /* The padding keeps the card between the two columns. */
+  left: 0;
+  right: 0;
   display: flex;
+  overflow-x: hidden; /* a card a little wider than the gap: no second scrollbar */
   overflow-y: auto;
-  padding: 16px 0;
+  padding: 16px var(--right-w) 16px var(--left-w);
+}
+/* The space between the columns is narrower than the start card (680 px):
+   the card goes to the middle of the window instead of being cut off. */
+@media (max-width: 1230px) {
+  .ov-center {
+    padding-inline: 12px;
+  }
+}
+/* The part of a card that scrolls. The margin and padding around it leave room
+   for what sticks out of the content: the numbers on the country cards, frames. */
+.card-scroll {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  min-height: 0;
+  margin: -10px -20px -8px -14px;
+}
+.ov-card:has(.keys.evening) .card-scroll { position: static; } /* the key numbers sit beside the title */
+.ov-scroll {
+  display: flex;
+  flex-direction: column;
+  gap: inherit;
+  min-height: 0;
+  overflow-x: hidden;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  padding: 10px 20px 8px 14px;
+}
+.card-scroll { gap: inherit; }
+.ov-scroll > * { flex: none; }
+/* The content fades out where it goes on; the strip with the bar does not. */
+.ov-scroll.scrolls {
+  --top: 0px;
+  --bottom: 0px;
+  mask: linear-gradient(to bottom, transparent, #000 var(--top), #000 calc(100% - var(--bottom)), transparent) left / calc(100% - 15px) 100% no-repeat,
+    linear-gradient(#000, #000) right / 15px 100% no-repeat;
+}
+.ov-scroll.scrolls.above { --top: 18px; }
+.ov-scroll.scrolls.more { --bottom: 72px; }
+/* Room for the bar between the content and the card's frame. */
+.desktop .ov-card:has(.ov-scroll.scrolls) { padding-right: 38px; }
+.desktop .card-scroll:has(> .scrolls) { margin-right: -18px; }
+.ov-scroll:focus-visible { outline: 2px solid var(--card-edge); outline-offset: -2px; border-radius: 8px; }
+.ov-more {
+  position: absolute;
+  left: 0;
+  right: 18px; /* the scrollbar stays free */
+  bottom: 0;
+  height: 76px;
+  display: flex;
+  align-items: flex-end;
+  justify-content: center;
+  padding-bottom: 8px;
+  pointer-events: none;
+}
+.ov-more .news-more {
+  padding: 8px 20px;
+  background: var(--card-in);
+  border: 2px solid var(--ink);
+  border-radius: 999px;
+  color: var(--ink);
+  font-size: 14px;
+  font-weight: 800;
+  box-shadow: 0 2px 8px rgba(0, 0, 0, 0.35);
+  pointer-events: auto;
+}
+.portrait .card-scroll:not(.own), .landscape .card-scroll:not(.own),
+.portrait .card-scroll:not(.own) > .ov-scroll, .landscape .card-scroll:not(.own) > .ov-scroll { display: contents; }
+.portrait .card-scroll:not(.own) > .ov-more, .landscape .card-scroll:not(.own) > .ov-more {
+  position: fixed;
+  right: 0;
+  padding-bottom: calc(env(safe-area-inset-bottom) + 12px);
+  background: linear-gradient(to bottom, transparent, rgba(26, 28, 36, 0.55));
+}
+/* Scrollbars in the style's own colours (inherited by everything that scrolls). */
+.ew-root {
+  scrollbar-color: color-mix(in srgb, var(--ink) 50%, var(--card)) transparent;
 }
 .ov-card {
   margin: auto;
   max-width: calc(100vw - 24px);
+  max-height: 100%; /* never higher than the window: the inside scrolls */
   background: var(--card);
   border-bottom: 3px solid var(--card-edge);
   border-radius: 16px;
@@ -1408,6 +1670,7 @@ h4 {
   gap: 10px;
 }
 .country-card {
+  position: relative;
   display: flex;
   flex-direction: column;
   gap: 4px;
@@ -1436,6 +1699,19 @@ h4 {
   font-size: 16px;
 }
 /* Stars and the best score may move to a second line, never past the card. */
+/* The place in the campaign, on the card's corner: next to the name it pushed
+   "Großbritannien" onto a second line. */
+.country-no {
+  position: absolute;
+  top: -11px;
+  left: -9px;
+  min-width: 24px;
+  border-radius: 12px;
+  background: var(--ink);
+  color: var(--card);
+  font: 800 13px/24px var(--body);
+  text-align: center;
+}
 .country-best {
   margin-left: auto;
   font-size: 12px;
@@ -1450,6 +1726,29 @@ h4 {
 .country-blurb {
   font-size: 12px;
   color: var(--ink-soft);
+}
+.country-goal {
+  margin-top: auto;
+  font-size: 12px;
+  font-weight: 600;
+}
+/* The finale before every other country has a star: no button, says what is missing. */
+.country-card.locked,
+.country-card.locked:hover {
+  cursor: default;
+  background: transparent;
+  border: 1px dashed var(--ink-soft);
+}
+.country-missing {
+  font-size: 12px;
+  font-weight: 700;
+}
+.lock-icon {
+  flex: none;
+  vertical-align: -2px;
+}
+.camp-lock {
+  margin: 6px 0;
 }
 .hs-tabs {
   display: flex;
@@ -1849,7 +2148,7 @@ h4 {
   justify-content: center;
 }
 .block .btn.icon {
-  width: 38px;
+  width: 34px;
   min-height: 32px;
 }
 
@@ -2227,6 +2526,7 @@ h4 {
 .landscape .ov-card {
   width: 100% !important;
   max-width: none;
+  max-height: none;
   min-height: 100%;
   margin: 0;
   flex: 1 0 auto;
@@ -2264,7 +2564,7 @@ h4 {
     padding-bottom: 8px;
   }
   .ov-center:has(.eve-part) {
-    padding: 6px 0;
+    padding-block: 6px;
   }
   .landscape .ov-card:has(.eve-part) {
     gap: 6px;
@@ -2327,8 +2627,8 @@ h4 {
   min-height: 0 !important;
 }
 /* The closing button of a long sheet ("Weiter", "Zurück") stays in reach. */
-.portrait .ov-card > .btn.big:last-child,
-.landscape .ov-card > .btn.big:last-child {
+.portrait .ov-scroll > .btn.big:last-child,
+.landscape .ov-scroll > .btn.big:last-child {
   position: sticky;
   bottom: calc(env(safe-area-inset-bottom) + 10px);
   box-shadow: 0 4px 14px rgba(8, 8, 13, 0.3);
@@ -2573,23 +2873,6 @@ h4 {
   padding: 3px 10px;
   transform: translateY(-3px);
 }
-.news-list {
-  flex: 1 1 auto;
-  min-height: 0;
-  overflow-y: auto;
-  overscroll-behavior: contain;
-  margin: 0 -10px;
-  padding: 0 10px;
-  scrollbar-width: thin;
-}
-.news-list:focus-visible {
-  outline: 2px solid var(--card-edge);
-  border-radius: 8px;
-}
-.news-list.more {
-  mask-image: linear-gradient(to bottom, #000 calc(100% - 46px), transparent);
-  -webkit-mask-image: linear-gradient(to bottom, #000 calc(100% - 46px), transparent);
-}
 .news-picture {
   margin: 8px 0 14px;
 }
@@ -2611,17 +2894,6 @@ h4 {
   letter-spacing: 0.06em;
   text-transform: uppercase;
   color: var(--green, #3f9e5e);
-}
-.news-more {
-  align-self: center;
-  margin-top: -10px;
-  border: 0;
-  background: none;
-  color: var(--ink-soft);
-  font: inherit;
-  font-size: 12.5px;
-  font-weight: 800;
-  cursor: pointer;
 }
 .portrait .news-card,
 .landscape .news-card {
@@ -3036,6 +3308,23 @@ h4 {
 .menu-style { display: contents; }
 .desktop.ew-root .menu-style { display: none; }
 .pick .style-preview { display: block; align-self: stretch; width: 100%; height: auto; aspect-ratio: 16 / 10; object-fit: cover; border-radius: 6px; margin-bottom: 4px; }
+.style-card { cursor: default; }
+.style-zoom, .style-take { appearance: none; border: 0; padding: 0; background: none; color: inherit; font: inherit; text-align: left; cursor: pointer; }
+.style-zoom { position: relative; display: block; width: 100%; cursor: zoom-in; }
+.style-take { flex: 1; display: flex; flex-direction: column; gap: 4px; }
+.style-lens { position: absolute; right: 6px; bottom: 10px; border-radius: 8px; background: rgba(20, 28, 40, 0.78); fill: none; stroke: #fff; stroke-width: 2; stroke-linecap: round; }
+.style-zoom:hover .style-lens { background: #14202e; }
+/* One style's picture over everything, panels and picker included. */
+.ov.style-large { position: fixed; inset: 0; z-index: 60; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 12px; padding: 12px; background: rgba(14, 20, 30, 0.88); }
+.style-large picture { display: contents; }
+.style-large img { min-height: 0; flex: 0 1 auto; max-width: 100%; object-fit: contain; border-radius: 10px; cursor: zoom-out; }
+.style-large-bar { flex: none; display: flex; flex-wrap: wrap; align-items: center; justify-content: center; gap: 8px; color: #fff; }
+.style-large-bar span { display: flex; align-items: center; gap: 8px; }
+/* Any style's dark "chosen" button would vanish on the dark ground. */
+.ew-root .style-large-bar .btn.on { background: #2f8a4e; border-color: #fff; color: #fff; }
+.style-large-bar strong { min-width: 190px; text-align: center; font-size: 17px; }
 .topbuttons .style-select { appearance: none; text-align: center; text-align-last: center; padding-left: 22px; padding-right: 22px; }
 .style-pick { position: relative; display: inline-flex; }
 .style-pick::after { content: "▾"; position: absolute; right: 9px; top: 50%; transform: translateY(-50%); font-size: 11px; color: var(--ink); pointer-events: none; }
+/* The painted lock says it already. */
+.ew-root[data-art-ready="true"] .country-card.locked .lock-icon { display: none; }
