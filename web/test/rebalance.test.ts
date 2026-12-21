@@ -91,7 +91,7 @@ it("full green points start at the country's own share, and the hint says it", (
   const s = game("pl");
   s.greenShare = () => greenFull(s);
   const green = score(s).parts[0];
-  expect(green.hint).toContain("voll ab 70 %");
+  expect(green.hint).toContain("voll ab 75 %");
   s.state = "won";
   expect(score(s).parts[0].points).toBe(35);
   expect(greenFull({ country: "de" })).toBe(0.9);

@@ -128,7 +128,9 @@ export const FR: Country = {
   // A gas plant instead of the coal plant and a Speicher instead of a small line.
   // Rebalance 2026-12-21: without coal nearly every game scored 97+; full green
   // points only from 96 %. (Losses at Nice and Grenoble were Sim._freeSpot.)
-  balance: { lullCold: 1.05, greenFull: 0.96, newRulesInventory: { gas: 1 }, startInventory: { coal: -1, gas: 1, hub: -1, battery: 1 } },
+  // Bigger lines: still 95 % at 95+, whatever the lull; one wind farm less,
+  // and 95 %, so that 100 points stay within reach.
+  balance: { lullCold: 1.05, greenFull: 0.95, newRulesInventory: { gas: 1, wind: -1 }, startInventory: { coal: -1, gas: 1, hub: -1, battery: 1 } },
 };
 
 // English names for the German zone, region and place names on the map.

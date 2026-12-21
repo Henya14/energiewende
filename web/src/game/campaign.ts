@@ -48,11 +48,11 @@ export const STAR_THRESHOLDS: Readonly<Record<string, readonly [number, number, 
   // the player who hunts for 100 points gets there. France has no old coal.
   de: [40, 60, 92], // (91)
   at: [45, 65, 90], // (89)
-  dk: [40, 60, 99], // (98)
+  dk: [40, 60, 95], // (94)
   fr: [60, 78, 97],
   it: [35, 55, 88], // (87)
   pl: [40, 60, 90], // (74)
-  gb: [35, 55, 92], // (91)
+  gb: [35, 55, 92], // (90)
   es: [40, 60, 94], // (92)
 };
 const DEFAULT_THRESHOLDS: readonly [number, number, number] = [40, 60, 80];
