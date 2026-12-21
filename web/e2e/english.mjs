@@ -9,7 +9,7 @@ const SHOTS = process.argv[2] ?? null;
 // German words that should never show in English (names of places are fine).
 const GERMAN = /[äöüßÄÖÜ]|\b(und|der|die|das|nicht|mit|für|oder|ist|noch|Trasse|Trassen|Speicher|Kohle|Ökostrom|Tag|Spiel|zurück|Woche|Strom|Bedarf|bauen|abreißen|verschieben|Erfolg|Erfolge|Bestenliste|Weiter|Abbrechen|Wähle|heute|gibt|wenn|eine|einen|kein|keine)\b/;
 // Place names the game keeps (they are names, not words).
-const ALLOWED = /Energiewende|Rhein-Ruhr|Rheinisches|Lausitz|Uckermark|Brandenburg|Oberrhein|Weinviertel|Hohe Tauern|Kraków|Wrocław|Łódź|Gdańsk|Poznań|Śląsk|Bełchatów|Turów|Kozienice|Opole|Rybnik|Jänschwalde|Dürnrohr|Voitsberg/;
+const ALLOWED = /Energiewende|Rhein-Ruhr|Rheinisches|Lausitz|Uckermark|Brandenburg|Oberrhein|Weinviertel|Hohe Tauern|Kraków|Wrocław|Łódź|Gdańsk|Poznań|Śląsk|Bełchatów|Turów|Kozienice|Opole|Rybnik|Jänschwalde|Dürnrohr|Voitsberg|Sven Schäfer/;
 
 const browser = await chromium.launch({ channel: "chrome", headless: process.env.HEADED !== "1" });
 const found = [];

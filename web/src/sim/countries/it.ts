@@ -98,10 +98,13 @@ export const IT: Country = {
     { name: "Sardinien Nord", kind: Kind.WIND, lon: 8.9, lat: 40.65, radius: 30.0, factor: 1.3 },
     // The Tavoliere north of Foggia, clear of Bari.
     { name: "Apulien", kind: Kind.SOLAR, lon: 15.5, lat: 41.7, radius: 42.0, factor: 1.5 },
-    // Down the heel towards Lecce, clear of Tarent.
-    { name: "Salento", kind: Kind.SOLAR, lon: 18.25, lat: 40.1, radius: 30.0, factor: 1.5 },
-    // Inland Sicily (Caltanissetta to Licata), between Palermo and Catania.
-    { name: "Sizilien", kind: Kind.SOLAR, lon: 13.9, lat: 37.27, radius: 38.0, factor: 1.55 },
+    // Down the heel towards Lecce, clear of Tarent. The heel is narrow, so the
+    // field is small: at radius 30 two thirds of it lay in the sea (a player,
+    // 2026-12-21). Now more of it can be built on than before.
+    { name: "Salento", kind: Kind.SOLAR, lon: 17.95, lat: 40.35, radius: 22.0, factor: 1.5 },
+    // Inland Sicily (around Enna), between Palermo and Catania; off the south
+    // coast it was 43 % sea. Smaller, with as much land as before.
+    { name: "Sizilien", kind: Kind.SOLAR, lon: 14.05, lat: 37.6, radius: 30.0, factor: 1.55 },
     // The Campidano towards Oristano, clear of Cagliari.
     { name: "Sardinien Süd", kind: Kind.SOLAR, lon: 8.8, lat: 39.97, radius: 28.0, factor: 1.35 },
   ],

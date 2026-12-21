@@ -101,8 +101,15 @@ function ramp(x: number, zero: number, full: number): number {
 
 const pct = (x: number): string => `${Math.round(x * 100)} %`;
 
-export function score(sim: Sim): Score {
-  const lasted = weekLasted(sim);
+/** The points while playing (a player's wish, 2026-12-21): the final score if
+ * the week were over and won with the numbers as they stand. Not scaled by the
+ * days played, or it would only show the calendar. Of three ways measured on
+ * 336 won bot games this one came closest to the final score. */
+export function scoreNow(sim: Sim): Score {
+  return score(sim, sim.state === "lost" ? weekLasted(sim) : 1.0);
+}
+
+export function score(sim: Sim, lasted = weekLasted(sim)): Score {
   const green = sim.greenShare();
   const left = clampf(1.0 - sim.co2Share(), 0.0, 1.0);
   // The same missing power as supplyShare (Lastabwurf included), so the hint

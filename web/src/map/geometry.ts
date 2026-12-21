@@ -8,6 +8,7 @@
 import * as Config from "../sim/config";
 import { Kind as K, LineSize } from "../sim/config";
 import { CMP_EPSILON, PI, TAU, fround, maxf, minf, signf, sortCustom } from "../sim/gdmath";
+import * as Geo from "../sim/geo";
 import type { PowerNode } from "../sim/power_node";
 import type { Sim } from "../sim/sim";
 import { Vec2 } from "../sim/vec2";
@@ -428,6 +429,27 @@ function bundleKeys(members: number[], segs: Seg[], clean: Map<number, Vec2[]>, 
 }
 
 /**
+ * Schweizer Netzplan (Henrik, 2026-12-21): "would be cooler if they go to the
+ * centre of the circle". A route's last bend can lie under the station's ring:
+ * then only the slanted piece shows, and it points past the middle. Such a
+ * bend is left out, so the line runs straight to the centre. `ra`, `rb`: how
+ * far around the first and last point a bend counts as hidden.
+ */
+export function aimAtCentres(path: readonly Vec2[], ra: number, rb: number): Vec2[] {
+  const out = path.slice();
+  if (out.length > 2 && out[1].distanceTo(out[0]) <= ra) out.splice(1, 1);
+  if (out.length > 2 && out[out.length - 2].distanceTo(out[out.length - 1]) <= rb) out.splice(-2, 1);
+  // Never drawn across a mountain the route goes around.
+  return out.length < path.length && Geo.pathBlockedBy(out) !== "" && Geo.pathBlockedBy(path) === "" ? path.slice() : out;
+}
+
+/** aimAtCentres with the ring sizes of the two places a line joins. */
+export function aimedPath(path: readonly Vec2[], a: PowerNode | undefined, b: PowerNode | undefined): Vec2[] {
+  const hidden = (n: PowerNode | undefined): number => (n === undefined ? 0 : ringRadius(n) + 4.0);
+  return aimAtCentres(path, hidden(a), hidden(b));
+}
+
+/**
  * Shifts each segment sideways by its own offset and joins neighbours at the
  * crossing of their shifted lines, so bends stay clean. A shifted end bends
  * into the node centre over the last fanA / fanB pixels, so bundles fan into
@@ -494,6 +516,14 @@ export class LinePaths {
   key = 0;
   /** How often compute() ran (tests check it is not every frame). */
   computes = 0;
+  private _toCentres = false;
+
+  /** Lines point at the middle of their stations (aimAtCentres). */
+  setToCentres(on: boolean): void {
+    if (this._toCentres === on) return;
+    this._toCentres = on;
+    this.key = 0; // rebuild with the next ensure()
+  }
 
   /** Rebuilds drawnPaths only if a line was added, removed or rerouted. */
   ensure(sim: Sim): void {
@@ -514,7 +544,10 @@ export class LinePaths {
         if (path.length === 0 || path[path.length - 1].distanceTo(p) > 0.5) path.push(p);
       }
       clean.set(line.id, path);
-      for (let i = 0; i < path.length - 1; i++) segs.push({ id: line.id, i, a: path[i], b: path[i + 1] });
+    }
+    if (this._toCentres) aimAll(sim, clean);
+    for (const [id, path] of clean) {
+      for (let i = 0; i < path.length - 1; i++) segs.push({ id, i, a: path[i], b: path[i + 1] });
     }
     // 2) Group overlapping collinear segments of different lines (union-find).
     const parent: number[] = [];
@@ -599,6 +632,30 @@ export class LinePaths {
       this.pathBoxes.set(id, box);
     }
   }
+}
+
+/** aimedPath for every line that runs alone (or only beside lines between the
+ * same two places). One that shares a stretch with other lines keeps its
+ * route, or it would leave the bundle at a slant and cut across it. */
+function aimAll(sim: Sim, clean: Map<number, Vec2[]>): void {
+  const shares = (p: readonly Vec2[], q: readonly Vec2[]): boolean => {
+    for (let i = 0; i < p.length - 1; i++) {
+      for (let j = 0; j < q.length - 1; j++) if (segsOverlap({ id: 0, i, a: p[i], b: p[i + 1] }, { id: 1, i: j, a: q[j], b: q[j + 1] }, BUNDLE_SIDE)) return true;
+    }
+    return false;
+  };
+  const aimed = new Map<number, Vec2[]>();
+  for (const [id, path] of clean) {
+    const l = sim.lines.get(id)!;
+    const straight = aimedPath(path, sim.nodes.get(l.a), sim.nodes.get(l.b));
+    if (straight.length === path.length) continue;
+    const alone = [...clean].every(([other, q]) => {
+      const o = sim.lines.get(other)!;
+      return other === id || sameEnds(l.a, l.b, o.a, o.b) || (!shares(path, q) && !shares(straight, q));
+    });
+    if (alone) aimed.set(id, straight);
+  }
+  for (const [id, path] of aimed) clean.set(id, path);
 }
 
 /** Two drawn paths run side by side from end to end. */

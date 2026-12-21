@@ -6,6 +6,13 @@ Text in `scripts/ui/menu.gd`, ein Test hält beides gleich).
 ## Spiel
 
 - **Henrik Élő** – Idee, Spieldesign und Programmierung, mit Claude (Anthropic)
+- **Sven Schäfer** – Spielideen, Balance und Testspielen
+
+## Bilder (nur Web)
+
+Hintergründe, Karten und Symbole der Stile Gemütliches Abendrot, Minimales Pixelnetz
+und Schweizer Netzplan sind mit Google Gemini erzeugt (KI-Bilder, `web/public/styles/`, siehe
+`tools/ASSET_GENERATION.md`). Der Stil Original wird im Spiel gezeichnet.
 
 ## Schriften
 

@@ -248,7 +248,7 @@ describe("meta_tests.gd: save and load", () => {
     // credits in sync
     const md = creditsMd;
     const onCard = (name: string): boolean => CREDITS.some((section) => section.lines.some((line) => line.includes(name)));
-    for (const name of ["Fraunces", "Nunito", "SIL Open Font License", "Google Fonts", "MIT", "im Spiel erzeugt", "Henrik Élő"]) {
+    for (const name of ["Fraunces", "Nunito", "SIL Open Font License", "Google Fonts", "MIT", "im Spiel erzeugt", "Henrik Élő", "Sven Schäfer", "Google Gemini"]) {
       check(onCard(name), `credits card names ${name}`);
       check(md.includes(name), `CREDITS.md names ${name}`);
     }

@@ -7,6 +7,8 @@
 import * as Config from "../sim/config";
 import * as Rules from "../sim/rules";
 import type { Sim } from "../sim/sim";
+import { starsFor, starText, thresholdsFor, thresholdText } from "../game/campaign";
+import { scoreNow } from "../game/score";
 import { L } from "../i18n";
 import { fitsIn, fitsText } from "./price_chart";
 import * as T from "./texts";
@@ -41,7 +43,7 @@ interface BarPart {
   color: string;
 }
 export interface KeyStat {
-  id: "price" | "green" | "co2" | "h2";
+  id: "price" | "green" | "co2" | "h2" | "score";
   name: string;
   /** Which day, after the name; a phone has no room for it. */
   when?: string;
@@ -142,6 +144,44 @@ function h2Stat(sim: Sim): KeyStat {
   };
 }
 
+/** The points so far, with the way to the next star. On a computer a card in
+ * the row over the map, on a phone a chip in the status block (ScoreChip). */
+export function scoreStat(sim: Sim): KeyStat {
+  const s = scoreNow(sim);
+  const stars = starsFor(sim.country, s.total);
+  const marks = thresholdsFor(sim.country);
+  const next = marks[stars];
+  const goal = "★".repeat(stars + 1);
+  return {
+    id: "score",
+    name: L("Punkte", "Points"),
+    when: L("bisher", "so far"),
+    value: `${s.total}`,
+    unit: starText(stars),
+    note: next === undefined ? L("reicht für ★★★", "enough for ★★★") : L(`noch ${next - s.total} bis ${goal}`, `${next - s.total} more to ${goal}`),
+    alert: false,
+    bar: [{ from: 0, width: cut(s.total / 100), color: Config.C_AMBER }],
+    marks: [...marks],
+    tip: [
+      L("So viele Punkte gibt es, wenn du die Woche schaffst und alles so bleibt wie jetzt.", "The points you get if you last the week and everything stays as it is now."),
+      s.parts.map((p) => `${p.title}: ${p.points} / ${p.max}`).join("\n"),
+      thresholdText(sim.country),
+    ].join("\n\n"),
+  };
+}
+
+export function ScoreChip({ sim }: { sim: Sim | null }) {
+  if (sim === null) return null;
+  const k = scoreStat(sim);
+  return (
+    <div class="ph-score" data-key="score" data-tip={k.tip}>
+      <span class="ph-score-name">{k.name}</span>
+      <span class="ph-score-value">{k.value}</span>
+      <span class="ph-score-stars">{k.unit}</span>
+    </div>
+  );
+}
+
 export function keyStats(sim: Sim): KeyStat[] {
   return [...(sim.classicRules ? [] : [priceStat(sim)]), greenStat(sim), co2Stat(sim), ...(showH2(sim) ? [h2Stat(sim)] : [])];
 }
@@ -152,6 +192,7 @@ function StatIcon({ id }: { id: string }) {
       {id === "price" && <path d="M13 2 5 13h6l-1 9 9-12h-6z" />}
       {id === "green" && <><path d="M4 19C3 9 8 4 20 3c0 11-5 17-16 16Z" /><path d="M5 19 16 8" fill="none" /></>}
       {id === "co2" && <><path d="M4 20V9l5 3V9l5 3V6h4v14Z" /><path d="M7 16h1m4 0h1m4 0h1" fill="none" /></>}
+      {id === "score" && <path d="m12 2 3 7 7 .6-5.4 4.7 1.7 7.2L12 17.6l-6.3 3.9 1.7-7.2L2 9.6 9 9Z" />}
       {id === "h2" && <path d="M12 2C9 7 5 11 5 15a7 7 0 0 0 14 0c0-4-4-8-7-13Z" />}
     </svg>
   );
@@ -163,7 +204,7 @@ export function KeyStats({ sim, look }: { sim: Sim | null; look: "top" | "phone"
   if (sim === null) return null;
   return (
     <div class={`keys ${look}`}>
-      {keyStats(sim).map((k) => (
+      {[...keyStats(sim), ...(look === "top" ? [scoreStat(sim)] : [])].map((k) => (
         <div key={k.id} class={k.alert ? "key alert" : "key"} data-key={k.id} data-tip={k.tip}>
           <span class="key-name">
             <span class={`sheet-icon icon-${k.id}`} aria-hidden="true" />
