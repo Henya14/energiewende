@@ -208,7 +208,12 @@ await touch.drag(sx, sy, rx, ry, 12);
 check(await page.evaluate(() => window.__map.sim.lines.size) === afterLine.lines, "the line is built again");
 
 // Select Berlin: the sheet opens and does not cover it.
+// A finger needs a moment from the map to the tool bar: without it the browser
+// swallowed the tap on slow machines (GitHub, 2026-12-21), as part of the drag.
+await page.waitForTimeout(300);
 await page.locator('.tb-tool[data-tool="select"]').tap();
+await page.waitForTimeout(100);
+check(await page.evaluate(() => window.__map.game.tool) === "select", "tapping Auswahl in the tool bar picks it");
 const bb = await nodePos(page, "Berlin");
 let [hx, hy] = await screenOf(page, bb[0], bb[1]);
 await page.touchscreen.tap(hx, hy);

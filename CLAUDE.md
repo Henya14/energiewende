@@ -2,7 +2,7 @@
 
 A browser game: run the power grid of Germany (or seven other countries) for one week without a blackout. Live at https://henya14.github.io/energiewende/. Made by Sven Schäfer (idea, game design, balance) and Henrik (game design, code). Both work with Claude; this file is what every Claude here must know.
 
-The game lives in `web/` (TypeScript, Preact, Vite, Vitest). The Godot files in the root (`scripts/`, `scenes/`, `tests/`, `project.godot`) are the old version: don't change them. Large parts of `README.md` still describe that old version.
+The game lives in `web/` (TypeScript, Preact, Vite, Vitest). The Godot files in the root (`scripts/`, `scenes/`, `tests/`, `project.godot`) are the old version: don't change them. The way for people is in `CONTRIBUTING.md`.
 
 ## From idea to merge
 

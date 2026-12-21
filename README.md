@@ -1,128 +1,66 @@
-# Energiewende (POC)
+# Energiewende
 
-Stromnetz-Puzzle im Stil von Metro-Spielen: Erzeuger und Verbraucher in
-Deutschland über Trassen mit begrenzter Kapazität verbinden. Eine Woche lang
-überleben, ohne Blackout und ohne das CO₂-Budget zu sprengen.
+Build a country's power grid and keep the lights on for one week. Connect wind, sun, storage and power plants with towns and factories, close the old coal plants, and get through the dark lull without a blackout.
 
-> Das Spiel lebt heute in `web/` (TypeScript). Vieles weiter unten beschreibt noch die alte
-> Godot-Fassung. Wie man mitmacht, was geprüft wird und wo was liegt: [CLAUDE.md](CLAUDE.md).
-> Ideen und Fehler: [Issue öffnen](https://github.com/Henya14/energiewende/issues/new/choose).
+**[▶ Play in the browser](https://henya14.github.io/energiewende/)**: free, on computer and phone, in German and English.
 
-## Online spielen
+[![The map of Germany in the game](web/public/styles/large-original.jpg)](https://henya14.github.io/energiewende/)
 
-https://henya14.github.io/energiewende/
+## The game in short
 
-Der Web-Build liegt auf dem Branch `gh-pages`. Neue Version veröffentlichen
-(exportiert den aktuellen `HEAD` aus einer sauberen Kopie, uncommittete
-Änderungen bleiben außen vor):
+- **One week, one grid.** Drag lines between places. Every line carries only so much, and mountains are in the way.
+- **Wind and sun first**, then storage, then coal and gas. What nobody can use or store is lost.
+- **Every evening** you choose new supplies, an upgrade and a research goal for the next days.
+- **Two ways to lose:** a place goes without enough power for too long, or the CO₂ budget runs out.
+- **Eight countries** from Germany to the finale in Spain, each with its own twist, and a daily challenge.
+- **Up to 100 points and three stars** for green power, little CO₂, steady supply, closing coal, export and lasting the week.
 
-```bash
-tools/publish_web.sh
-```
+## Take part
 
-Braucht `godot` im `PATH` (oder `GODOT=/pfad/zu/godot`) und die Export-Templates.
+You found a bug or have an idea? [Open an issue](https://github.com/Henya14/energiewende/issues/new/choose). No code needed.
 
-## Starten
+You want to build something? [CONTRIBUTING.md](CONTRIBUTING.md) shows the way from idea to merge, with or without Claude.
 
-```bash
-godot --path . 
-```
+## Run it yourself
 
-Oder `project.godot` im Godot-Editor (4.8) öffnen und F5 drücken.
-
-## Bedienung
-
-- Ziehen von Punkt zu Punkt: Trasse bauen (Werkzeug 1 klein, 2 groß/HGÜ)
-- Werkzeuge 3–6: Windpark, Solarpark, Speicher, Umspannwerk auf die Karte klicken
-- 7 Bürger-PV: auf ein Wohngebiet klicken
-- Rechtsklick: abreißen; auf einem Kohlekraftwerk: abschalten (Strukturhilfe)
-- Leertaste: Pause
-- Oben rechts: „Menü“ (pausiert; Speichern, neues Spiel, Ton an/aus) und „Credits“
-
-## Spielstand und Ton
-
-- Autosave alle 10 Sekunden Echtzeit, sofort bei Tagesende, Sieg oder Niederlage,
-  nach `user://savegame.json` (im Browser: IndexedDB). Beim Start bietet das Menü
-  „Weiterspielen“ an. Geschrieben wird in eine Temp-Datei, die dann die alte ersetzt.
-- Ein Spielstand mit anderer Version oder kaputtem Inhalt wird ignoriert (neues Spiel).
-  Bei Änderungen an der Bedeutung von Sim-Feldern `VERSION` in `scripts/save_game.gd` erhöhen.
-- Alle Klänge und die Hintergrundmusik entstehen im Code (`scripts/audio.gd`), erst nach
-  dem ersten Klick (Browser-Regel). Ton an/aus steht in `user://settings.json`.
-
-## Zwei Modi zum Vergleichen
-
-- **A: Trassen-Kontingent** – Vorrat an Trassen und Kraftwerken, Nachschub über die Tages-Upgrades.
-- **B: Budget in Mio €** – Städte zahlen für gelieferten Strom, Kohle kostet Brennstoff,
-  Trassen kosten Grundpreis plus Länge. Gratis-Items aus Upgrades werden zuerst verbraucht.
-
-## Regeln in Kürze
-
-- Merit-Order: Wind/Solar zuerst, dann Speicher, dann Kohle. Überschuss lädt Speicher, der Rest wird abgeregelt.
-- Lange Trassen verlieren nutzbare Kapazität (HGÜ halb so viel).
-- Gebirge (Alpen, Harz, Schwarzwald, …) blockieren Trassen: über Umspannwerke umleiten.
-- Potenzialflächen: Wind im Norden und auf See, Sonne im Süden. Bauen geht überall an Land, nur der Ertrag ist schlechter.
-- Ein Verbraucher, der zu lange unterversorgt ist (Ring läuft voll), löst einen Blackout aus.
-
-## Struktur
-
-- `scripts/config.gd` – alle Balance-Zahlen
-- `scripts/geo.gd` – Karte, Orte, Zonen, Gebirge, Trassen-Routing
-- `scripts/sim/` – Simulation ohne Grafik (Fluss-Solver, Spielregeln)
-- `scripts/world_view.gd` – Zeichnen der Karte und des Netzes
-- `scripts/ui/` – Seitenleisten, Overlays
-- `tests/run_tests.gd` – Headless-Tests
-
-## Tests
+You need [Node.js 22](https://nodejs.org).
 
 ```bash
-godot --headless --path . --script res://tests/run_tests.gd
+cd web
+npm ci
+npm run dev
 ```
 
-## Screenshots (für Entwicklung)
+Then open http://localhost:5173.
 
-```bash
-godot --path . -- --shot=$PWD/shots/x.png --scenario=play --mode=0 --hours=6
-```
+| | |
+|---|---|
+| `npm run test:fast` | the quick tests |
+| `npm run balance` | bots play every country: is it still fair? |
+| `npm run e2e:all` | clicks through the first day in Google Chrome |
+| `npm run check` | all of these and the build, as on GitHub |
 
-Szenarien: `start`, `menu`, `credits`, `play`, `upgrade`, `build` (`--tool=wind --lon= --lat=`), optional `--drag=<Ort>`, `--menu` (Spielmenü offen).
+## What is where
 
-## Spielgrafiken erzeugen
+| | |
+|---|---|
+| `web/src/sim/` | the rules, without graphics; numbers in `config.ts` and `countries/` |
+| `web/src/game/` | score, stars, campaign, release notes, saves |
+| `web/src/map/`, `web/src/ui/` | the map, and everything around it |
+| `web/test/`, `web/balance/`, `web/e2e/` | tests, bots and browser scripts |
+| `tools/feedback-worker/` | the small server for feedback and opt-in statistics ([more](tools/feedback-worker/README.md)) |
+| `tools/ASSET_GENERATION.md` | how the pictures are made |
 
-Das lokale Gemini-Werkzeug erzeugt Grafiken aus einem Prompt und optionalen
-Concept-Art-Referenzen. Einrichtung und Aufruf: [Spielgrafiken mit Gemini](tools/ASSET_GENERATION.md).
+The Godot project in the root folder (`scripts/`, `scenes/`, `tests/`) is the first version of the game. It is no longer developed, but still online under [/godot/](https://henya14.github.io/energiewende/godot/).
 
-Im Web-Spiel lässt sich über Menü → Spielstil zwischen dem Original und drei
-Grafikstilen wechseln. Diese umfassen Landschaft, Karte, Leitungen, Rotoren,
-Warnungen sowie Farben und Illustrationen der Oberfläche. Die Einstellung
-bleibt lokal gespeichert. Speicher- und Wasserstofffüllstand werden weiterhin
-live angezeigt; Spielregeln und Spielstand bleiben unverändert.
+## Publishing (Henrik)
 
-Die separate [Stilübersicht](web/style-guide.html) zeigt eine Beispielkarte
-mit allen Objekttypen, Tageszeiten und Zwischenfällen, eine Vorschau der
-Spieloberfläche sowie die kuratierten Bildtafeln und Abendkarten. Die Vorschau
-verändert weder Spielstand noch Stileinstellung; noch nicht integrierte
-Entwürfe sind gekennzeichnet. Die feststehenden Stil- und Ansichtsschalter
-erlauben Vergleiche, ohne zur Auswahl zurückzuscrollen; die ausgewählte
-Ansicht und Bildtafel bleiben beim Stilwechsel erhalten. Der Cosy-Stil
-verwendet eine generierte Geländetextur, die auf die Landflächen jedes
-Landes zugeschnitten wird. Alle drei neuen Kartenstile haben eigene
-Gebirgsdarstellungen; der Minimal-Stil ergänzt pixelige Landkonturen und
-Geländedetails sowie Windräder vor einem gerasterten Himmel und gestaffelten
-Hügeln. Im Tageslauf wandern Sonne und Mond über den Himmel; beim Sonnenauf-
-und -untergang verschieben sich die Farbbänder. Die Vergleichsansicht bietet
-dafür auch Morgen- und Abendzeiten. Die Energiefluss-Marken verwenden die
-kuratierten Stilgrafiken und behalten ihre Farben für die Energiequellen.
-Der Schweizer Netzplan unterscheidet Land, Meer und Kartenhintergrund durch
-eigene Farben; die Bedienflächen passen sich ebenfalls dem gewählten Stil an.
-Die HUD-Themen gelten auf Desktop und Mobilgeräten, einschließlich
-Statuskarten, Wetteranzeige, Energiebalken und Werkzeugleiste.
+A merge does not change the live game. `tools/publish_web.sh` builds the current `HEAD` and puts it on the branch `gh-pages`. It needs `web/node_modules` (`npm ci`), and Godot 4.8 with its export templates for the old version. `DRY_RUN=1` only builds.
 
-## Web-Export
+## Credits
 
-Braucht die Godot-Export-Templates 4.8 (Editor → Export → Templates verwalten). Danach:
+Sven Schäfer: idea, game design, balance and play-testing. Henrik Élő: game design and programming, with Claude. Fonts, pictures and sounds: [CREDITS.md](CREDITS.md).
 
-```bash
-godot --headless --path . --export-release "Web" build/web/index.html
-```
+## License
 
-Der Export läuft ohne Threads, damit er auf einfachem Hosting (z. B. GitHub Pages) funktioniert.
+[MIT](LICENSE), copyright 2026 the Energiewende contributors. The fonts Fraunces and Nunito keep their own licence, the SIL Open Font License 1.1.

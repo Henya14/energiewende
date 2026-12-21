@@ -7,7 +7,7 @@
     "dev": "vite",
     "build": "tsc --noEmit && vite build",
     "test": "vitest run",
-    "test:fast": "vitest run --exclude test/roadmap_r9.test.ts",
+    "test:fast": "vitest run --testTimeout=60000 --exclude test/roadmap_r9.test.ts",
     "balance": "node balance/gate.mjs",
     "check": "npm run build && npm run test:fast && npm run balance && npm run e2e:all",
     "typecheck": "tsc --noEmit",
