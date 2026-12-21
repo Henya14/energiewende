@@ -13,7 +13,7 @@ const Feedback := preload("res://scripts/ui/feedback.gd")
 const AUTOSAVE_SECONDS := 2.0
 ## [heading, lines]. CREDITS.md says the same (a test keeps them in step).
 const CREDITS := [
-	["Spiel", ["Henrik Élő: Idee, Spieldesign und Programmierung, mit Claude (Anthropic)", "Sven Schäfer: Spielideen, Balance und Testspielen"]],
+	["Spiel", ["Sven Schäfer: Idee, Balance und Testspielen", "Henrik Élő: Spieldesign und Programmierung, mit Claude (Anthropic)"]],
 	["Schriften", [
 		"Fraunces – The Fraunces Project Authors, SIL Open Font License 1.1 (Google Fonts)",
 		"Nunito – The Nunito Project Authors, SIL Open Font License 1.1 (Google Fonts)"]],

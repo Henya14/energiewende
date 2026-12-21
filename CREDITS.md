@@ -5,8 +5,8 @@ Text in `scripts/ui/menu.gd`, ein Test hält beides gleich).
 
 ## Spiel
 
-- **Henrik Élő** – Idee, Spieldesign und Programmierung, mit Claude (Anthropic)
-- **Sven Schäfer** – Spielideen, Balance und Testspielen
+- **Sven Schäfer** – Idee, Balance und Testspielen
+- **Henrik Élő** – Spieldesign und Programmierung, mit Claude (Anthropic)
 
 ## Bilder (nur Web)
 
