@@ -83,7 +83,7 @@ describe("free automatic links: one rule", () => {
       s._autoLink(b);
       const auto = [...s.lines.values()].filter((l) => l.auto);
       expect(auto.length).toBe(1);
-      const want = classic ? Config.LINE_CAPACITY[BIG] : Config.LINE_CAPACITY[MEDIUM];
+      const want = classic ? Config.LINE_CAPACITY[BIG] : Config.AUTO_LINK_GW;
       expect(auto[0].baseCapacity).toBe(want);
       expect(auto[0].size).toBe(classic ? SMALL : MEDIUM);
       expect(auto[0].capacity).toBeLessThanOrEqual(want);

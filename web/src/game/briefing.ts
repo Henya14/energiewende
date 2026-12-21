@@ -34,7 +34,7 @@ export function countryBrief(id: string): CountryBrief {
   const full = pct(greenFull({ country: id }));
   const spare: BriefingPoint = {
     icon: "line_small",
-    text: L("Halte 1 bis 2 Trassen zurück: Jeden Tag kommen neue Orte dazu.", "Keep 1 or 2 lines in reserve: new towns appear every day."),
+    text: L("Jeden Tag kommen neue Orte dazu. Jeder bringt eine kleine Trasse mit, 1 bis 2 in Reserve helfen bei Stürmen.", "New towns appear every day. Each brings a small line; 1 or 2 in reserve help with storms."),
   };
   const islands = (c?.places ?? []).filter((p) => p.fromDay !== undefined);
   switch (id) {

@@ -309,8 +309,14 @@ describe("the release of 2026-12-21 (an easier Germany, 100 points possible)", (
     expect(countryById("at")!.balance!.newRulesInventory).toBeUndefined();
     expect(text).toContain(`Österreich ${thresholdsFor("at")[2]} statt 88`);
     expect(text).toContain(`Deutschland ${thresholdsFor("de")[2]} statt 87`);
-    for (const [name, id, before] of [["Polen", "pl", 75], ["Italien", "it", 85], ["Dänemark", "dk", 88]] as const) expect(text).toContain(`${name} ${thresholdsFor(id)[2]} statt ${before}`);
-    expect(thresholdsFor("gb")[2]).toBe(90); // unchanged, so not in the note
+    for (const [name, id, before] of [["Polen", "pl", 75], ["Italien", "it", 85], ["Dänemark", "dk", 88], ["Großbritannien", "gb", 90]] as const) expect(text).toContain(`${name} ${thresholdsFor(id)[2]} statt ${before}`);
+    // Bigger lines (0.8), added to the same note the same day.
+    const gw = (n: number): string => String(n).replace(".", ",");
+    const { SMALL, MEDIUM, BIG } = Config.LineSize;
+    expect(text).toContain(`klein ${gw(Config.LINE_CAPACITY_NEW[SMALL])} GW, mittel ${gw(Config.LINE_CAPACITY_NEW[MEDIUM])} statt 6, HGÜ ${gw(Config.LINE_CAPACITY_NEW[BIG])} statt 8`);
+    expect(text).toContain(`Supraleiter bringen +${Config.UPGRADES.find((u) => u.id === "superconductor")!.bigBonus} statt +3 GW, automatische Verbindungen bleiben bei ${Config.AUTO_LINK_GW} GW`);
+    expect(Config.NEW_AREA_GIFT_EVERY).toBe(1);
+    expect(text).toContain("Jeder neue Ort bringt jetzt eine kleine Trasse mit");
     expect(thresholdsFor("fr")[2]).toBe(97);
     expect(text).toContain(`${CAMPAIGN_ORDER.map((id) => countryById(id)!.name).join(", ")}.`);
     const full = (id: string): number => Math.round(greenFull({ country: id }) * 100);

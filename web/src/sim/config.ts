@@ -75,7 +75,7 @@ export const SPEEDS = [0.0, 0.5, 1.0, 2.0] as const;
 export const DAYS_TO_WIN = 7;
 /** Sent with feedback and play statistics. Raise it with every release that
  * changes the balance, or old and new games cannot be told apart. */
-export const GAME_VERSION = "0.7";
+export const GAME_VERSION = "0.8";
 /** The feedback worker's address (tools/feedback-worker). Empty: the window
  * explains that feedback is not connected yet. */
 export const FEEDBACK_URL = "https://energiewende-feedback.henrikeloe.workers.dev";
@@ -206,8 +206,8 @@ export const CO2_BUDGET_GWH = 1500.0;
 
 // --- Lines --------------------------------------------------------------
 /** Play-test 4: "a middle step between small lines and HVDC" (asked three
- * times). The middle line carries 6 GW; the free automatic links (parks,
- * Speicher, Umspannwerke) are middle lines too, one rule for all of them. */
+ * times). These are the classic rules' numbers; this game's own are in
+ * LINE_CAPACITY_NEW. */
 export const LINE_CAPACITY: Readonly<Record<number, number>> = { [LineSize.SMALL]: 3.0, [LineSize.MEDIUM]: 6.0, [LineSize.BIG]: 8.0 };
 export const LINE_NAMES: Readonly<Record<number, string>> = {
   [LineSize.SMALL]: L("Kleine Trasse", "Small line"),
@@ -236,7 +236,14 @@ export const MIN_EFFICIENCY = 0.55;
 export const SMALL_LINE_CAPACITY = 4.5;
 export const SMALL_LINE_MIN_GW = 4.1;
 /** The middle line keeps at least this much over any length (as the small one). */
-export const MEDIUM_LINE_MIN_GW = 5.4;
+export const MEDIUM_LINE_MIN_GW = 8.1;
+/** Sven, 2026-12-19 (brief 0.8, L1): every size carries twice the one below.
+ * With 6 and 8 GW two middle lines (12 GW) traded for one HVDC of 8 GW: a trade
+ * up lost capacity. */
+export const LINE_CAPACITY_NEW: Readonly<Record<number, number>> = { [LineSize.SMALL]: SMALL_LINE_CAPACITY, [LineSize.MEDIUM]: 9.0, [LineSize.BIG]: 18.0 };
+/** The free automatic links (parks, Speicher, Umspannwerke) before loss, all the
+ * same. They keep the 6 GW of the old middle line and lose power like one. */
+export const AUTO_LINK_GW = 6.0;
 /** Play-test 4: the Umspannwerk should be worth more than a town as a junction.
  * It transforms up, so a line that ends at one loses only this share of its
  * usual loss (half). */
@@ -370,7 +377,8 @@ export const COAL_SHUTDOWN_REWARD: Readonly<Inventory> = { line_small: 2, wind: 
 export const COAL_SHUTDOWN_REWARD_NEW: Readonly<Inventory> = { line_small: 1, wind: 1 };
 
 /** Play-test 4: "Kleine Trassen in größere Trassen umtauschen können". This
- * many small lines in the inventory trade for one HGÜ (2 × 4.5 GW ≈ 8 GW). */
+ * many small lines in the inventory trade for one HGÜ. Classic rules only: the new ones go step by
+ * step (LINE_TRADES), and no step loses capacity (LINE_CAPACITY_NEW). */
 export const TRADE_SMALL_FOR_BIG = 2;
 
 /** Play-test 5: "two small lines into one medium, two medium into one HVDC".
@@ -399,9 +407,11 @@ export const PLANT_UNDO_HOURS = 0.5;
 
 /** Every new area brings one small line, so it can always be connected. */
 export const NEW_AREA_GIFT: Readonly<Inventory> = { line_small: 1 };
-/** Play-test 4 ("too many free lines"): new rules give the gift to every
- * NEW_AREA_GIFT_EVERY-th new area only, or when no line is left (LINE_KEYS). */
-export const NEW_AREA_GIFT_EVERY = 3;
+/** New rules give the gift to every NEW_AREA_GIFT_EVERY-th new area, or when no
+ * line is left (LINE_KEYS). It was 3 (play-test 4: "too many free lines"). Now
+ * every town brings its line again (Sven, 2026-12-19, brief 0.8, L3): with fewer
+ * pieces at the start, beginners lost games to towns they could not connect. */
+export const NEW_AREA_GIFT_EVERY = 1;
 /** The stock's lines: with none of them left, every new area brings its line. */
 export const LINE_KEYS = ["line_small", "line_medium", "line_big"] as const;
 /** Play-test 4: a new area is not counted short for this many game hours. */
@@ -557,10 +567,10 @@ export const UPGRADES: readonly Upgrade[] = [
   { id: "wind_research", title: L("Größere Rotoren", "Bigger rotors"), text: L("Alle Windparks +15 %.", "All wind farms +15 %."), windMult: 0.15 },
   { id: "cables", title: L("Hochtemperaturseile", "High-temp cables"), text: L("Kleine und mittlere Trassen +1 GW Kapazität.", "Small and middle lines +1 GW capacity."), smallBonus: 1.0 },
   // Play-test 4: the middle line also comes in the evening.
-  { id: "mid_lines", title: L("+2 mittlere Trassen", "+2 middle lines"), text: L("6 GW: zwischen klein und HGÜ. Werten auch eine kleine Trasse auf.", "6 GW: between small and HVDC. Can also upgrade a small line."), give: { line_medium: 2 }, newRules: true },
+  { id: "mid_lines", title: L("+2 mittlere Trassen", "+2 middle lines"), text: L("9 GW: zwischen klein und HGÜ. Werten auch eine kleine Trasse auf.", "9 GW: between small and HVDC. Can also upgrade a small line."), give: { line_medium: 2 }, newRules: true },
   // Play-test 4: "Verbesserung von HGÜ-Trassen ermöglichen".
   { id: "gas", title: L("+1 Gaskraftwerk", "+1 gas plant"), text: L("Flüssiggas (LNG): springt sofort an, halb so viel CO₂ wie Kohle. Für die Dunkelflaute.", "Liquefied gas (LNG): starts at once, half the CO₂ of coal. For the dark lull."), give: { gas: 1 }, newRules: true },
-  { id: "superconductor", title: L("Supraleiter", "Superconductors"), text: L("HGÜ-Trassen +3 GW Kapazität.", "HVDC lines +3 GW capacity."), bigBonus: 3.0, newRules: true },
+  { id: "superconductor", title: L("Supraleiter", "Superconductors"), text: L("HGÜ-Trassen +6 GW Kapazität.", "HVDC lines +6 GW capacity."), bigBonus: 6.0, newRules: true },
   // Roadmap 2: deals. The simulation showed the evening pick moved the score by
   // only ±3 points; a strong card with a real price makes the pick matter.
   { id: "deal_coal", title: L("Kohle-Deal", "Coal deal"), text: L("+1 Kohlekraftwerk und +3 kleine Trassen.", "+1 coal plant and +3 small lines."), catchText: L("CO₂-Budget −10 %", "CO₂ budget −10 %"), give: { coal: 1, line_small: 3 }, co2BudgetCut: 0.1, deal: true, newRules: true },

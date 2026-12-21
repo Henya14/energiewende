@@ -116,7 +116,7 @@ function nearest(nodes: PowerNode[], p: Vec2, count: number): PowerNode[] {
 /** Builds the line a→b: the size that fits `gw` first, the others after. */
 function lineTo(s: Sim, a: number, b: number, gw: number): boolean {
   let sizes = [SMALL, MEDIUM, BIG];
-  if (gw > Config.LINE_CAPACITY[MEDIUM] - 0.3) sizes = [BIG, MEDIUM, SMALL];
+  if (gw > Config.LINE_CAPACITY_NEW[MEDIUM] - 0.3) sizes = [BIG, MEDIUM, SMALL];
   else if (gw > Config.SMALL_LINE_CAPACITY - 0.3) sizes = [MEDIUM, BIG, SMALL];
   for (const size of sizes) if (s.buildLine(a, b, size).ok) return true;
   return false;

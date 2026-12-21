@@ -18,8 +18,8 @@ function game(country: string, seed = 4): Sim {
   return s;
 }
 
-describe("a new town with no line left in stock", () => {
-  /** The second new town: not the one in NEW_AREA_GIFT_EVERY that always brings a line. */
+describe("a new town brings its line", () => {
+  /** The second new town, with this stock of lines (before 0.8 only every third brought one). */
   function second(lines: Partial<Record<string, number>>): Sim {
     const s = game("de");
     s._spawnNext();
@@ -28,15 +28,16 @@ describe("a new town with no line left in stock", () => {
     s._spawnNext();
     return s;
   }
-  it("brings one small line and says so", () => {
+  it("one small line with none left in stock, and says so", () => {
     const s = second({});
     expect(s.inventory.line_small).toBe(1);
     expect(s.events.some((e) => e.text.includes("+1 kleine Trasse zum Anschließen"))).toBe(true);
   });
-  it("brings none while any line is left, whatever its size", () => {
+  it("one small line too while others are left", () => {
     for (const key of Config.LINE_KEYS) {
       const s = second({ [key]: 1 });
-      expect(Config.LINE_KEYS.reduce((n, k) => n + s.inventory[k], 0), key).toBe(1);
+      expect(Config.LINE_KEYS.reduce((n, k) => n + s.inventory[k], 0), key).toBe(2);
+      expect(s.inventory.line_small, key).toBe(key === "line_small" ? 2 : 1);
     }
   });
 });

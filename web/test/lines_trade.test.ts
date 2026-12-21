@@ -2,7 +2,8 @@
 import { describe, expect, it } from "vitest";
 import * as Config from "../src/sim/config";
 import { Sim } from "../src/sim/sim";
-import { BIG, emptySim, SMALL, add, K } from "./gd_helpers";
+import { fromJson, toJson } from "../src/sim/save";
+import { BIG, emptySim, MEDIUM, SMALL, add, K } from "./gd_helpers";
 
 function newRules(): Sim {
   const s = emptySim();
@@ -49,7 +50,7 @@ describe("classic: trade 2 small lines for 1 HGÜ", () => {
   });
 });
 
-describe("Supraleiter: HGÜ lines +3 GW", () => {
+describe("Supraleiter: HGÜ lines +6 GW", () => {
   it("is in the pool, and raises built and new HGÜ lines, not small ones", () => {
     expect(Config.UPGRADES.some((u) => u.id === "superconductor")).toBe(true);
     const s = newRules();
@@ -64,7 +65,7 @@ describe("Supraleiter: HGÜ lines +3 GW", () => {
     s.upgradeChoices = [Config.UPGRADES.find((u) => u.id === "superconductor")!];
     s.supplyChoices = [{ id: "x", title: "nichts", text: "", give: {} } as never];
     s.chooseUpgrade(0, 0);
-    expect(big.baseCapacity).toBeCloseTo(bigBefore + 3, 9);
+    expect(big.baseCapacity).toBeCloseTo(bigBefore + 6, 9);
     expect(small.baseCapacity).toBeCloseTo(smallBefore, 9);
     expect(s.linePreview(a.id, b.id, BIG).capacity).toBeCloseTo(big.capacity, 9);
   });
@@ -94,6 +95,57 @@ describe("Supraleiter: HGÜ lines +3 GW", () => {
     }
     expect(evenings).toBeGreaterThan(10);
     expect(offered).toBeGreaterThan(10);
+  });
+});
+
+describe("every line size carries twice the one below (brief 0.8)", () => {
+  /** Capacity of a built line of this size and km between two towns. */
+  function built(size: number, px: number, classic = false): { s: Sim; id: number } {
+    const s = emptySim();
+    s.classicRules = classic;
+    s.inventory[Sim.lineKey(size)] = 1;
+    const a = add(s, K.HOUSING, 300, 3.0);
+    const b = add(s, K.HOUSING, 300 + px, 3.0);
+    return { s, id: s.buildLine(a.id, b.id, size).lineId! };
+  }
+  const base = (size: number, classic = false): number => {
+    const { s, id } = built(size, 100, classic);
+    return s.lines.get(id)!.baseCapacity;
+  };
+
+  it("4.5, 9 and 18 GW, so no trade up loses capacity; classic keeps 3, 6 and 8", () => {
+    expect([base(SMALL), base(MEDIUM), base(BIG)]).toEqual([4.5, 9, 18]);
+    for (const kind of ["small_medium", "medium_big"] as const) {
+      const t = Config.LINE_TRADES[kind];
+      const size = (key: string): number => [SMALL, MEDIUM, BIG].find((x) => Sim.lineKey(x) === key)!;
+      expect(base(size(t.to)), kind).toBeGreaterThanOrEqual(t.n * base(size(t.from)));
+    }
+    expect([base(SMALL, true), base(MEDIUM, true), base(BIG, true)]).toEqual([3, 6, 8]);
+  });
+
+  it("a middle line keeps 8.1 GW over any length", () => {
+    const { s, id } = built(MEDIUM, 600);
+    expect(s.lines.get(id)!.capacity).toBeCloseTo(Config.MEDIUM_LINE_MIN_GW, 9);
+  });
+
+  it("a game saved with the old 6 and 8 GW goes on with the new ones", () => {
+    for (const [size, old] of [[MEDIUM, 6], [BIG, 8]] as const) {
+      const { s, id } = built(size, 100);
+      const line = s.lines.get(id)!;
+      const want = line.capacity;
+      line.capacity *= old / line.baseCapacity;
+      line.baseCapacity = old;
+      const back = fromJson(toJson(s))!;
+      expect(back.lines.get(id)!.capacity).toBeCloseTo(want, 9);
+      expect(back.lines.get(id)!.baseCapacity).toBe(size === BIG ? 18 : 9);
+    }
+  });
+
+  it("loading does not mend a line a storm has cut", () => {
+    const { s, id } = built(BIG, 100);
+    s.incidents.push({ kind: "storm", phase: "on", target: id, at: 0, until: 999, factor: 1 } as never);
+    s.lines.get(id)!.capacity = 0;
+    expect(fromJson(toJson(s))!.lines.get(id)!.capacity).toBe(0);
   });
 });
 

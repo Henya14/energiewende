@@ -178,23 +178,27 @@ function _toolHelp(tool: string): ToolHelp {
       };
     case "line_medium":
     {
-      const gw = formatFixed(Config.LINE_CAPACITY[Config.LineSize.MEDIUM], 0);
+      const gw = formatFixed(Config.LINE_CAPACITY_NEW[Config.LineSize.MEDIUM], 0);
+      const auto = formatFixed(Config.AUTO_LINK_GW, 0);
       return {
         title: L("Mittlere Trasse", "Middle line"),
         text: L(
-          `Zwischen klein und HGÜ: ${gw} GW, weniger Verlust als die kleine. Automatische Verbindungen sind immer so stark.\n\nAuf eine kleine Trasse klicken: zur mittleren aufwerten. Die kleine kommt zurück in den Vorrat.`,
-          `Between small and HVDC: ${gw} GW, less loss than the small one. Automatic links are always this strong.\n\nClick a small line to upgrade it to a middle one. The small one goes back to your stock.`,
+          `Zwischen klein und HGÜ: ${gw} GW, weniger Verlust als die kleine. Automatische Verbindungen haben immer ${auto} GW.\n\nAuf eine kleine Trasse klicken: zur mittleren aufwerten. Die kleine kommt zurück in den Vorrat.`,
+          `Between small and HVDC: ${gw} GW, less loss than the small one. Automatic links always carry ${auto} GW.\n\nClick a small line to upgrade it to a middle one. The small one goes back to your stock.`,
         ),
       };
     }
     case "line_big":
+    {
+      const gw = formatFixed(Config.LINE_CAPACITY_NEW[Config.LineSize.BIG], 0);
       return {
         title: L("Große Trasse (HGÜ)", "Big line (HVDC)"),
         text: L(
-          "Viel Kapazität und halber Verlust: gut für lange Wege von den Kraftwerken zu den Städten.\n\nAuf eine kleine oder mittlere Trasse klicken: zur großen aufwerten. Die alte kommt zurück in den Vorrat.",
-          "High capacity and half the loss: good for long ways from the plants to the cities.\n\nClick a small or middle line to upgrade it to a big one. The old one goes back to your stock.",
+          `Viel Kapazität (${gw} GW) und halber Verlust: gut für lange Wege von den Kraftwerken zu den Städten.\n\nAuf eine kleine oder mittlere Trasse klicken: zur großen aufwerten. Die alte kommt zurück in den Vorrat.`,
+          `High capacity (${gw} GW) and half the loss: good for long ways from the plants to the cities.\n\nClick a small or middle line to upgrade it to a big one. The old one goes back to your stock.`,
         ),
       };
+    }
     case "wind":
     {
       // Play-test 4: "the wind explanation only refers to Germany": the sea

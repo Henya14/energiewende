@@ -43,15 +43,16 @@ export const STAR_THRESHOLDS: Readonly<Record<string, readonly [number, number, 
   // smart bot's typical score (test/roadmap_r9.test.ts). Since the easier dark
   // lull of 2026-12-18 it scores 90 in Germany. One and two stars unchanged.
   // 2026-12-21, after the rebalance: three stars are out of reach for safe play
-  // (old coal kept through the lull; its best of 192 games in brackets), and
+  // (old coal kept through the lull; its best of 192 games in brackets, measured
+  // again with the bigger lines of 0.8 where the mark moved: Denmark, Britain), and
   // the player who hunts for 100 points gets there. France has no old coal.
   de: [40, 60, 92], // (91)
   at: [45, 65, 90], // (89)
-  dk: [40, 60, 97], // (96)
+  dk: [40, 60, 99], // (98)
   fr: [60, 78, 97],
   it: [35, 55, 88], // (87)
   pl: [40, 60, 90], // (74)
-  gb: [35, 55, 90], // (89)
+  gb: [35, 55, 92], // (91)
   es: [40, 60, 94], // (92)
 };
 const DEFAULT_THRESHOLDS: readonly [number, number, number] = [40, 60, 80];

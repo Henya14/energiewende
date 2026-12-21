@@ -2062,8 +2062,8 @@ export class Game implements GameApi {
     );
     if (l.auto && !sim.classicRules) {
       body += L(
-        `\n\nKostenlos: Parks, Speicher und Umspannwerke nah beieinander verbinden sich selbst, immer wie eine mittlere Trasse (${f1(Config.LINE_CAPACITY[Config.LineSize.MEDIUM])} GW vor Verlust).`,
-        `\n\nFree: farms, storage and substations close together connect by themselves, always like a middle line (${f1(Config.LINE_CAPACITY[Config.LineSize.MEDIUM])} GW before loss).`,
+        `\n\nKostenlos: Parks, Speicher und Umspannwerke nah beieinander verbinden sich selbst, immer mit ${f1(Config.AUTO_LINK_GW)} GW vor Verlust.`,
+        `\n\nFree: farms, storage and substations close together connect by themselves, always with ${f1(Config.AUTO_LINK_GW)} GW before loss.`,
       );
     }
     body += this._demolishText(l.id, -1);
