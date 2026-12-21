@@ -17,6 +17,7 @@ import { ToolIcon } from "./card_icon";
 import { clockText, dayText, toolStock } from "./format";
 import { ToolPrice } from "./price_chart";
 import { Dial, ResearchChip, tooDear } from "./left_panel";
+import { ScoreChip } from "./key_stats";
 import { InfoCard, StatsPanel, UnseenDot } from "./right_column";
 import * as T from "./texts";
 
@@ -153,6 +154,7 @@ export function StatusStrip({ game }: { game: GameApi }) {
       <div class="ph-row">
         <WindMini game={game} />
         <MenuButtons game={game} />
+        <ScoreChip sim={game.sim} />
       </div>
     </div>
   );
@@ -164,6 +166,7 @@ export function StatusBlock({ game }: { game: GameApi }) {
     <div class="ph-status block">
       <div class="ph-row">
         <DayClock game={game} long />
+        <ScoreChip sim={game.sim} />
       </div>
       <Speeds game={game} which={[0, 1, 2, 3]} />
       <div class="ph-row">

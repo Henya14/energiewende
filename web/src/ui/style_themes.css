@@ -141,6 +141,7 @@
 .ew-root[data-style]:not([data-style="original"]) .key-icon-price { --hud-icon: #efad49; }
 .ew-root[data-style]:not([data-style="original"]) .key-icon-green { --hud-icon: #75b887; }
 .ew-root[data-style]:not([data-style="original"]) .key-icon-co2 { --hud-icon: #c49372; }
+.ew-root[data-style]:not([data-style="original"]) .key-icon-score { --hud-icon: #efad49; }
 .ew-root[data-style]:not([data-style="original"]) .key-icon-h2 { --hud-icon: #85c9d3; }
 .ew-root[data-style="cosy"] :is(.meter-bar, .bb-track) {
   border: 1px solid #a47755; border-radius: 2px; box-shadow: inset 0 1px #fff3d3;
@@ -190,6 +191,9 @@
 .ew-root[data-art-ready="true"] .topbuttons .btn { padding-left: 8px; padding-right: 8px; }
 .ew-root[data-art-ready="true"][data-style="swiss"] .sheet-icon { image-rendering: auto; }
 .ew-root[data-art-ready="true"] .sheet-icon + .key-icon { display: none; }
+/* The points have no picture in the sheet: they keep the drawn star. */
+.sheet-icon.icon-score { display: none !important; }
+.ew-root[data-style="cosy"][data-art-ready="true"] .icon-score + .key-icon { display: inline-block; }
 .icon-price { background-image: var(--art-extras); background-position: 0 50%; }
 .icon-co2 { background-image: var(--art-extras); background-position: 33.333% 50%; }
 .icon-h2 { background-image: var(--art-extras); background-position: 66.667% 50%; }
@@ -229,6 +233,7 @@
 .ew-root[data-style="cosy"] .keys .key:nth-child(2) .key-value { color: #4f7a2c; }
 .ew-root[data-style="cosy"] .keys .key:nth-child(3) .key-value { color: #8a4a24; }
 .ew-root[data-style="cosy"] .keys .key:nth-child(4) .key-value { color: #2c6b78; }
+.ew-root[data-style="cosy"] .keys .key[data-key="score"] .key-value { color: #8a5a12; }
 
 /* Swiss: white sheets, one fine navy rule, no shadows. */
 .ew-root[data-style="swiss"] :is(.card, .ov-card, .key, .bbar) { border: 1px solid #44617a; border-radius: 7px; box-shadow: none; }
@@ -297,4 +302,7 @@
 .portrait.ew-root[data-style]:not([data-style="original"]) .keys.evening .key-value { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 /* The headings are capitals: keep the longest one inside its card. */
 .desktop.ew-root[data-style]:not([data-style="original"]) .keys .key-name { font-size: 11px; letter-spacing: 0; white-space: nowrap; }
+/* Five cards (hydrogen and points): the longest name still fits. */
+.desktop.ew-root[data-style="cosy"]:not([data-style="original"]) .keys.top:has(.key:nth-child(5)) .key-name { font-size: 10px; }
+.desktop.ew-root[data-style="cosy"]:not([data-style="original"]) .keys.top:has(.key:nth-child(5)) .key-name .sheet-icon { width: 15px; height: 15px; }
 .desktop.ew-root[data-style]:not([data-style="original"]) .keys .key { padding-left: 10px; padding-right: 6px; }

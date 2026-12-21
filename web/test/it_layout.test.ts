@@ -83,6 +83,26 @@ describe("Italy: cities keep out of the zones", () => {
     });
   });
 
+  // A player, 2026-12-21: the solar fields of Sicily and Salento lay partly in
+  // the sea, where no solar park can stand.
+  it("the solar fields of Sicily and Salento lie mostly on land", () => {
+    Geo.withCountry("it", () => {
+      for (const [name, most] of [["Sizilien", 0.1], ["Salento", 0.32]] as const) {
+        const z = Geo.zones().find((q) => q.name === name)!;
+        let all = 0;
+        let sea = 0;
+        for (let dx = -z.radius; dx <= z.radius; dx += 2) {
+          for (let dy = -z.radius; dy <= z.radius; dy += 2) {
+            if (dx * dx + dy * dy > z.radius * z.radius) continue;
+            all += 1;
+            if (!Geo.isLand(z.center.add(new Vec2(dx, dy)))) sea += 1;
+          }
+        }
+        expect(sea / all, name).toBeLessThanOrEqual(most);
+      }
+    });
+  });
+
   // Play-test 4: "In Italy you cannot put storage in the water, no offshore?"
   it("a wind park and a storage go into the sea zone and connect to Palermo", () => {
     const s = new Sim();

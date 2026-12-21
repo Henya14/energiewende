@@ -53,6 +53,7 @@ import {
   BOARD,
   FULL_LOAD,
   LinePaths,
+  aimedPath,
   centroid,
   circle as circlePoly,
   clipToConvex,
@@ -348,6 +349,7 @@ export class MapView implements LayoutState {
   setStyle(style: string): void {
     if (this._style === style) return;
     this._style = style;
+    this.paths.setToCentres(style === "swiss");
     this._beadScale = 0;
     this._sprites = this._styleSprites.get(style) ?? null;
     this._gridDirty = true;
@@ -1611,6 +1613,11 @@ export class MapView implements LayoutState {
       const from = sim.nodes.get(this.dragFrom)!.pos;
       let path: Vec2[] = this.dragPreview.path ?? [from, this.dragPos];
       if (isPickTarget(this.dragPreview.reason ?? "")) path = Geo.route(from, this.dragPos).path;
+      // As it will be drawn once built.
+      if (this._style === "swiss") {
+        const at = (p: Vec2): PowerNode | undefined => [...sim.nodes.values()].find((n) => n.pos.distanceTo(p) < 0.5);
+        path = aimedPath(path, at(path[0]), at(path[path.length - 1]));
+      }
       const ok = this.dragPreview.ok ?? false;
       if (ok && this._style !== "original") {
         c.save();

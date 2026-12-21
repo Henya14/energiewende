@@ -4,8 +4,9 @@
 // Before BUNDLE_SIDE: 24 such overlaps and 58 crossings in these grids.
 import { describe, expect, it } from "vitest";
 import * as Config from "../src/sim/config";
+import * as Geo from "../src/sim/geo";
 import { Sim } from "../src/sim/sim";
-import { LinePaths, lineWidth, nodeRadius } from "../src/map/geometry";
+import { LinePaths, lineWidth, nodeRadius, ringRadius } from "../src/map/geometry";
 import { Vec2 } from "../src/sim/vec2";
 import { Rng } from "../src/sim/random";
 
@@ -111,5 +112,63 @@ describe("line order on the map", () => {
     }
     expect(overlaps).toBe(0);
     expect(cross).toBeLessThanOrEqual(39);
+  });
+});
+
+// Henrik, 2026-12-21, Schweizer Netzplan: lines point at the centre of the circle.
+describe("lines aimed at the station centres", () => {
+  const swiss = (s: Sim): LinePaths => {
+    const lp = new LinePaths();
+    lp.setToCentres(true);
+    lp.compute(s);
+    return lp;
+  };
+
+  it("Civitavecchia to Rom runs straight to both centres; other styles keep the route", () => {
+    const s = new Sim();
+    s.start(Config.Mode.TOKENS, 5, "it");
+    const l = [...s.lines.values()].find((x) => [x.a, x.b].some((id) => s.nodes.get(id)!.name === "Rom"))!;
+    const route = l.path.map((p) => [p.x, p.y]);
+    const plain = new LinePaths();
+    plain.compute(s);
+    expect(plain.drawnPaths.get(l.id)!.length).toBe(3);
+    const aimed = swiss(s).drawnPaths.get(l.id)!;
+    expect(aimed.map((p) => [p.x, p.y])).toEqual([route[0], route[route.length - 1]]);
+    expect(l.path.map((p) => [p.x, p.y])).toEqual(route); // only the drawing changes
+    Geo.setCountry("de");
+  });
+
+  it("switching the style rebuilds the drawn paths", () => {
+    const s = randomGrid(3, 18);
+    const lp = new LinePaths();
+    lp.ensure(s);
+    lp.ensure(s);
+    expect(lp.computes).toBe(1);
+    lp.setToCentres(true);
+    lp.ensure(s);
+    expect(lp.computes).toBe(2);
+  });
+
+  it("in 40 grids: no overlaps, hardly more crossings, a good part of the hidden bends gone", () => {
+    const sum = { overlaps: [0, 0], cross: [0, 0], hidden: [0, 0] };
+    for (let seed = 1; seed <= 40; seed++) {
+      const s = randomGrid(seed, 18);
+      const plain = new LinePaths();
+      plain.compute(s);
+      [plain, swiss(s)].forEach((lp, k) => {
+        sum.overlaps[k] += measure(s, lp).length;
+        sum.cross[k] += crossings(s, lp);
+        for (const l of s.lines.values()) {
+          // The route's own hidden bends (a fan into the centre is no bend).
+          const r = l.path;
+          const hidden = r.length > 2 && r[r.length - 2].distanceTo(r[r.length - 1]) <= ringRadius(s.nodes.get(l.b)!) + 4;
+          if (hidden && lp.drawnPaths.get(l.id)!.length >= plain.drawnPaths.get(l.id)!.length) sum.hidden[k] += 1;
+        }
+      });
+    }
+    expect(sum.overlaps[1]).toBe(0);
+    expect(sum.cross[1]).toBeLessThanOrEqual(sum.cross[0] + 1); // 23 instead of 22
+    // The rest runs in bundles with other lines and keeps its route (69 of 122).
+    expect(sum.hidden[1]).toBeLessThan(sum.hidden[0] * 0.6);
   });
 });

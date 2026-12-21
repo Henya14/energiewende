@@ -8,12 +8,20 @@ export interface CreditsSection {
 }
 
 export const CREDITS: readonly CreditsSection[] = [
-  { heading: L("Spiel", "Game"), lines: [L("Henrik Élő: Idee, Spieldesign und Programmierung, mit Claude (Anthropic)", "Henrik Élő: idea, game design and programming, with Claude (Anthropic)")] },
+  { heading: L("Spiel", "Game"), lines: [L("Henrik Élő: Idee, Spieldesign und Programmierung, mit Claude (Anthropic)", "Henrik Élő: idea, game design and programming, with Claude (Anthropic)"), L("Sven Schäfer: Spielideen, Balance und Testspielen", "Sven Schäfer: game ideas, balance and play-testing")] },
   {
     heading: L("Schriften", "Fonts"),
     lines: [
       "Fraunces – The Fraunces Project Authors, SIL Open Font License 1.1 (Google Fonts)",
       "Nunito – The Nunito Project Authors, SIL Open Font License 1.1 (Google Fonts)",
+    ],
+  },
+  {
+    // The style pictures carry Google's "made with AI" mark (C2PA) in the files.
+    heading: L("Bilder", "Pictures"),
+    lines: [
+      L("Hintergründe, Karten und Symbole der Stile Gemütliches Abendrot, Minimales Pixelnetz und Schweizer Netzplan: mit Google Gemini erzeugt (KI-Bilder)", "Backgrounds, maps and symbols of the styles Cosy sunset, Minimal pixel grid and Swiss transit plan: made with Google Gemini (AI images)"),
+      L("Der Stil Original wird im Spiel gezeichnet.", "The Original style is drawn by the game itself."),
     ],
   },
   {

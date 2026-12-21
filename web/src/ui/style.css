@@ -1000,6 +1000,21 @@ h4 {
   box-shadow: var(--soft-shadow);
   white-space: nowrap;
 }
+/* Hydrogen and points together make five: the longer notes get more room. */
+.keys.top:has(.key:nth-child(5)) {
+  grid-auto-flow: row;
+  grid-template-columns: minmax(0, 1.14fr) minmax(0, 1.18fr) minmax(0, 1.1fr) repeat(2, minmax(0, 0.94fr));
+}
+.keys.top:has(.key:nth-child(5)) .key {
+  padding-left: 8px;
+  padding-right: 8px;
+}
+.keys.top:has(.key:nth-child(5)) .key-note {
+  font-size: 11px;
+}
+.ew-root:not([data-style="original"]) .keys.top:has(.key:nth-child(5)) .key-when {
+  display: none;
+}
 .key > span {
   overflow: hidden;
   text-overflow: ellipsis;
@@ -2133,6 +2148,44 @@ h4 {
   font-size: 11px;
   font-weight: 800;
   white-space: nowrap;
+}
+/* The points so far (key_stats.tsx ScoreChip). */
+.ph-score {
+  display: grid;
+  grid-template-columns: auto auto;
+  align-items: center;
+  column-gap: 5px;
+  margin-left: auto;
+  flex: none;
+  white-space: nowrap;
+  line-height: 1.1;
+}
+.ph-score-name,
+.ph-score-stars {
+  font-size: 10.5px;
+  font-weight: 700;
+  color: var(--ink-soft);
+}
+.ph-score-value {
+  grid-area: 1 / 2 / 3 / 3;
+  font-size: 19px;
+  font-weight: 800;
+  font-variant-numeric: tabular-nums;
+}
+/* The narrow column of a phone on its side: beside day and research there is
+ * only room for the number (a tap shows the stars). */
+.block .ph-score {
+  display: block;
+  text-align: right;
+}
+.block .ph-score > span {
+  display: block;
+}
+.block .ph-score .ph-score-value {
+  font-size: 16px;
+}
+.block .ph-score .ph-score-stars {
+  display: none;
 }
 .ph-menu {
   display: flex;
