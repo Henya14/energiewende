@@ -40,7 +40,7 @@ describe("small wind dips", () => {
 });
 
 describe("new areas", () => {
-  it("bring a small line every third time (new rules, Config.NEW_AREA_GIFT_EVERY), every time in classic games", () => {
+  it("bring a small line every time (Config.NEW_AREA_GIFT_EVERY), in classic games too", () => {
     for (const classic of [false, true]) {
       const s = game(classic);
       const gifts: number[] = [];
@@ -49,8 +49,7 @@ describe("new areas", () => {
         s._spawnNext();
         gifts.push((s.inventory.line_small ?? 0) - before);
       }
-      expect(Config.NEW_AREA_GIFT_EVERY).toBe(3);
-      expect(gifts).toEqual(classic ? [1, 1, 1, 1, 1, 1] : [1, 0, 0, 1, 0, 0]);
+      expect(gifts, `classic ${classic}`).toEqual([1, 1, 1, 1, 1, 1]);
     }
   });
 

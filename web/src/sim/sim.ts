@@ -2023,7 +2023,7 @@ export class Sim {
     // Play-test 4: a small line never drops below SMALL_LINE_MIN_GW of its 4.5.
     let floor = Config.MIN_EFFICIENCY;
     if (!this.classicRules && size === LineSize.SMALL) floor = Config.SMALL_LINE_MIN_GW / Config.SMALL_LINE_CAPACITY;
-    if (!this.classicRules && size === LineSize.MEDIUM) floor = Config.MEDIUM_LINE_MIN_GW / Config.LINE_CAPACITY[LineSize.MEDIUM];
+    if (!this.classicRules && size === LineSize.MEDIUM) floor = Config.MEDIUM_LINE_MIN_GW / Config.LINE_CAPACITY_NEW[LineSize.MEDIUM];
     return clampf(1.0 - Config.LOSS_PER_KM[size] * km * factor, floor, 1.0);
   }
 
@@ -2037,13 +2037,13 @@ export class Sim {
    * HUB_CAPACITY_BONUS (play-test 4). "High-temp cables" (smallBonus) work on
    * small and middle lines, "Superconductors" (bigBonus) on HVDC. */
   lineBaseCapacity(size: number, viaHub = false): number {
-    const base = size === LineSize.SMALL && !this.classicRules ? Config.SMALL_LINE_CAPACITY : Config.LINE_CAPACITY[size];
+    const base = (this.classicRules ? Config.LINE_CAPACITY : Config.LINE_CAPACITY_NEW)[size];
     const bonus = size === LineSize.BIG ? this.bigBonus : this.smallBonus;
     return base + bonus + (viaHub && !this.classicRules ? Config.HUB_CAPACITY_BONUS : 0.0);
   }
 
   /** The size a line is computed as. Play-test 4: every free automatic link
-   * is a middle line (one rule, shown on its info card); an old save's links
+   * loses power like a middle line (AUTO_LINK_GW before the loss); an old save's links
    * (size SMALL) are read the same way. Classic rules keep Godot's links. */
   effectiveSize(line: PowerLine): number {
     return line.auto && !this.classicRules ? LineSize.MEDIUM : line.size;
@@ -2055,7 +2055,7 @@ export class Sim {
       // Free links get no bonus (that is for lines the player builds). Classic
       // rules: Godot's links, an HVDC's capacity with the line's own loss.
       const size = this.effectiveSize(line);
-      line.baseCapacity = Config.LINE_CAPACITY[this.classicRules ? LineSize.BIG : LineSize.MEDIUM];
+      line.baseCapacity = this.classicRules ? Config.LINE_CAPACITY[LineSize.BIG] : Config.AUTO_LINK_GW;
       line.capacity = line.baseCapacity * this.lineEfficiency(size, line.lengthPx, viaHub);
       return;
     }

@@ -91,7 +91,7 @@ describe("the country card", () => {
     for (const c of COUNTRIES) {
       const b = Brief.countryBrief(c.id);
       expect(b.different.length, c.id).toBeGreaterThanOrEqual(2);
-      expect(b.watch.at(-1)!.text, c.id).toContain("1 bis 2 Trassen");
+      expect(b.watch.at(-1)!.text, c.id).toContain("1 bis 2 in Reserve");
       seen.add(b.different[0].text);
       expect(JSON.stringify(b)).not.toMatch(/schabi|undefined|NaN/i);
     }

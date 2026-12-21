@@ -11,6 +11,7 @@
 // array of Vec2 (a path) -> {"vec2s": [x0, y0, x1, ...]}, Map ->
 // {"dict": [[key, value], ...]} (keys can be numbers), a plain object ->
 // {"rec": [[key, value], ...]}, a class instance -> {"obj": class, "props": {...}}.
+import { applyStorms } from "./incidents";
 import { PowerLine } from "./power_line";
 import { PowerNode } from "./power_node";
 import { GodotNoise } from "./noise";
@@ -57,6 +58,10 @@ export function fromJson(text: string): Sim | null {
     s.journal.length = 0;
     s.events.length = 0;
     s.addMissingImports(); // saves from before the imports existed
+    // Lines keep the capacity they were built with: saves from before 0.8 would go
+    // on with 6 and 8 GW next to new lines of 9 and 18. A storm's cut stays cut.
+    for (const l of s.lines.values()) s._applyCapacity(l);
+    applyStorms(s);
     // Saves from before totalGreenMade: the closest the old totals give.
     if (s.totalGreenMade < s.totalCurtailed) s.totalGreenMade = s.totalGreen + s.totalCurtailed;
     return true;
