@@ -8,6 +8,8 @@
 // started or continued a game last announces itself, an older tab stops
 // autosaving and says so.
 import * as Config from "../sim/config";
+import { TOUR_STEPS, markTour, tourDue, tourOpen } from "./tour";
+import { LULL_CARD_AT, briefingHidden, currentNotice, setBriefingHidden, type Notice } from "./briefing";
 import { Kind as K } from "../sim/config";
 import { lineMix } from "../sim/flow_solver";
 import { formatFixed, roundi } from "../sim/gdmath";
@@ -90,7 +92,7 @@ export const C_FREE = "#e2d3b0";
 
 /** Overlays that belong to the menu (menu.gd is_open): they pause the game and
  * take only Esc from the keyboard. */
-const MENU_KINDS: ReadonlySet<Overlay["kind"]> = new Set(["start", "menu", "styles", "achievements", "credits", "privacy", "feedback", "highscores", "news"]);
+const MENU_KINDS: ReadonlySet<Overlay["kind"]> = new Set(["start", "menu", "styles", "achievements", "credits", "privacy", "feedback", "highscores", "news", "briefing", "tour"]);
 
 type Back = "start" | "menu" | "game" | "end";
 
@@ -202,6 +204,14 @@ export class Game implements GameApi {
   blessingOn = false;
   /** ?schabi on a local server: comes again although this browser had it. */
   blessingAgain = false;
+
+  /** The country card and the dark-lull card come by themselves (briefing.ts).
+   * Switched on by main.ts, so tests and bots play without them. */
+  briefingOn = false;
+  /** Noon of day 1 passed: the lull card opens as soon as nothing is in hand. */
+  private _lullCardDue = false;
+  /** Notices the player closed in this game. */
+  private _closedNotices = new Set<string>();
 
   private readonly deps: Required<GameDeps>;
   private readonly fb: FeedbackSender;
@@ -363,6 +373,8 @@ export class Game implements GameApi {
       this.settings = { ...this.settings, country };
       saveSettings(this.deps.storage, this.settings);
     }
+    // Before _claimSave writes this game: is it the player's first one?
+    const tour = this.briefingOn && !this._tourDone && tourDue(this.deps.storage, c);
     const s = new Sim();
     // Kampagne (roadmap r8): the stars so far, read fresh from the highscores
     // (no second stored value); the sim turns them into the start bonus.
@@ -371,7 +383,83 @@ export class Game implements GameApi {
     this._useSim(s, START_MESSAGE);
     this._statsStart(false);
     this._claimSave();
+    // The first game: the tour instead of the country card, not both.
+    if (tour) {
+      markTour(this.deps.storage, "open");
+      this.startTour();
+    } else this._openCountryCard();
     this._changed();
+  }
+
+  /** The tour was finished or skipped on this page (also without storage). */
+  private _tourDone = false;
+
+  startTour(): void {
+    if (this.sim === null || this.sim.state !== "running" || this.shared !== null) return;
+    this.showOverlay({ kind: "tour", step: 0 });
+  }
+
+  tourStep(step: number): void {
+    if (this.overlay.kind !== "tour" || !Number.isInteger(step) || step < 0 || step >= TOUR_STEPS.length) return;
+    this.overlay = { kind: "tour", step };
+    this._changed();
+  }
+
+  endTour(): void {
+    if (this.overlay.kind !== "tour") return;
+    this._tourDone = true;
+    markTour(this.deps.storage, "done");
+    this.resume();
+  }
+
+  /** Before a new game: what is different here, unless switched off for this country. */
+  private _openCountryCard(): void {
+    if (!this.briefingOn || this.sim === null || this.briefingHidden(this.sim.country)) return;
+    this.showOverlay({ kind: "briefing", topic: "country", back: "game" });
+  }
+
+  briefingHidden(card: string): boolean {
+    return briefingHidden(this.deps.storage, card);
+  }
+
+  setBriefingHidden(card: string, hidden: boolean): void {
+    setBriefingHidden(this.deps.storage, card, hidden);
+    this._changed();
+  }
+
+  get notice(): Notice | null {
+    if (this.sim === null || this.shared !== null) return null;
+    return currentNotice(this.sim, this._actions, this._closedNotices, this.briefingOn && !this.briefingHidden("lull"));
+  }
+
+  noticeAction(): void {
+    const n = this.notice;
+    if (n?.action === undefined || this._blocked() || this.sim === null) return;
+    if (n.action.kind === "gas_on") {
+      const r = this.sim.setAllGas(true);
+      this.toast(r.ok ? r.label! : r.reason, !r.ok);
+      this._changed();
+      return;
+    }
+    this._closedNotices.add(n.id); // read now, so no reminder any more
+    this.showOverlay({ kind: "briefing", topic: "lull", back: "game" });
+  }
+
+  closeNotice(): void {
+    const n = this.notice;
+    if (n !== null) this._closedNotices.add(n.id);
+    this._changed();
+  }
+
+  /** Opens the dark-lull card at noon of day 1. The moment is the step over
+   * noon, so a game loaded later that day does not show it again. It waits
+   * while a line is drawn or a piece moved. */
+  private _lullCardTick(sim: Sim, before: number): void {
+    if (!this.briefingOn || sim.classicRules || sim.lullFrom < 0) return;
+    if (before < LULL_CARD_AT && sim.hourTotal >= LULL_CARD_AT) this._lullCardDue = !this.briefingHidden("lull");
+    if (!this._lullCardDue || sim.state !== "running" || this.overlay.kind !== "none" || this.dragFrom !== -1 || this.moving !== -1 || this.blessing !== null) return;
+    this._lullCardDue = false;
+    this.showOverlay({ kind: "briefing", topic: "lull", back: "game" });
   }
 
   /** Roadmap r7: the Herausforderung des Tages of `date` (the UI's local day).
@@ -392,6 +480,7 @@ export class Game implements GameApi {
       ),
     );
     this._claimSave();
+    this._openCountryCard();
     this._changed();
   }
 
@@ -411,6 +500,8 @@ export class Game implements GameApi {
     this._useSim(s, LOADED_MESSAGE);
     this._statsStart(true);
     this._claimSave();
+    // The page was closed in the middle of the tour.
+    if (this.briefingOn && !this._tourDone && s.country === "de" && s.day() === 1 && tourOpen(this.deps.storage)) this.startTour();
     this._changed();
     return true;
   }
@@ -486,6 +577,8 @@ export class Game implements GameApi {
     this._buildTimes = {};
     this.sim = s;
     this.blessing = null;
+    this._lullCardDue = false;
+    this._closedNotices.clear();
     this.view.sim = s;
     this.medals = [];
     this._unseen = [];
@@ -601,12 +694,16 @@ export class Game implements GameApi {
         // The first pick has its own button; Esc must not skip past it.
         if (o.first !== true) this.showOverlay({ kind: "menu" });
         return;
+      case "tour":
+        this.endTour();
+        return;
       case "feedback":
       case "credits":
       case "privacy":
       case "achievements":
       case "highscores":
       case "news":
+      case "briefing":
         this._goBack(o.back);
         return;
       case "menu":
@@ -670,6 +767,7 @@ export class Game implements GameApi {
       return;
     }
     this._blessingTick(sim, dt);
+    const before = sim.hourTotal;
     if (this._advancing(sim)) {
       // A long frame (slow machine, or a tab in the background) must not turn
       // into hours of game time in one frame: the game just runs slower then.
@@ -682,6 +780,7 @@ export class Game implements GameApi {
     }
     sim.events.length = 0;
     if (sim.state !== this._lastState && !this._isMenuOpen()) this._onStateChanged();
+    this._lullCardTick(sim, before);
     this.stats.tick(dt, this._advancing(sim) && sim.state === "running", sim.day());
     // After the step (menu.gd ticks before it): a day end is saved in the
     // frame it happens, builds and deletes since the last frame as well.

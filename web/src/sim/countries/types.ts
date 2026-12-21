@@ -86,5 +86,10 @@ export interface Country {
     lullCold?: number;
     /** Factor on the CO₂ budget under the new rules (default 1). */
     co2NewRules?: number;
+    /** Green share of the week for the full green points (score.ts); default
+     * GREEN_FULL. Lower where the start makes 90 % impossible. */
+    greenFull?: number;
+    /** Extra ct the power price falls per hour (new rules; default 0). */
+    priceFallMore?: number;
   };
 }

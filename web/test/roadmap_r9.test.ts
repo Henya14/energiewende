@@ -7,8 +7,10 @@
 //
 // After a merge, rerun the measurement and look at the table:
 //   BALANCE_REPORT=balance.md npx vitest run test/roadmap_r9.test.ts
-// More seeds: BALANCE_SEEDS=1-16. Tune only the `balance` blocks and place
-// demands in src/sim/countries/*.ts (never Germany: the golden traces).
+// More seeds: BALANCE_SEEDS=1-16. Only some countries: BALANCE_COUNTRIES=de,pl
+// (one process per country side by side is much faster than all in one).
+// Tune only the `balance` blocks and place demands in src/sim/countries/*.ts
+// (never Germany: the golden traces).
 import { writeFileSync } from "node:fs";
 import { afterAll, describe, expect, it } from "vitest";
 import { COUNTRIES } from "../src/sim/countries";
@@ -38,6 +40,14 @@ const ABOVE_THREE_STARS = 5;
 
 afterAll(() => Geo.setCountry("de"));
 
+/** All countries, or the ones named in BALANCE_COUNTRIES; a wrong name fails. */
+function measured(): string[] {
+  const all = COUNTRIES.map((c) => c.id as string);
+  const ids = (import.meta.env as Record<string, string | undefined>).BALANCE_COUNTRIES?.split(",") ?? all;
+  for (const id of ids) expect(all, "BALANCE_COUNTRIES").toContain(id);
+  return ids;
+}
+
 describe("r9 · balance per country, measured", () => {
   it("parseSeeds reads ranges and lists, and falls back on nonsense", () => {
     expect(parseSeeds("1-4", [9])).toEqual([1, 2, 3, 4]);
@@ -61,7 +71,7 @@ describe("r9 · balance per country, measured", () => {
 
   it("the smart bot wins every country often, and its typical score fits the country's stars", () => {
     const env = import.meta.env as Record<string, string | undefined>;
-    const rep = balanceReport(parseSeeds(env.BALANCE_SEEDS, [1, 2, 3, 4, 5, 6, 7, 8]));
+    const rep = balanceReport(parseSeeds(env.BALANCE_SEEDS, [1, 2, 3, 4, 5, 6, 7, 8]), measured());
     const table = reportMarkdown(rep, GOAL);
     console.log(table);
     if (env.BALANCE_REPORT) writeFileSync(env.BALANCE_REPORT, table);
@@ -75,7 +85,7 @@ describe("r9 · balance per country, measured", () => {
 
   it("the benchmark bot (the first smart bot) still wins every country now and then", () => {
     const env = import.meta.env as Record<string, string | undefined>;
-    const rep = balanceReport(parseSeeds(env.BALANCE_SEEDS, [1, 2, 3, 4, 5, 6, 7, 8]), undefined, playBenchmark);
+    const rep = balanceReport(parseSeeds(env.BALANCE_SEEDS, [1, 2, 3, 4, 5, 6, 7, 8]), measured(), playBenchmark);
     const table = reportMarkdown(rep, GOAL);
     console.log(table);
     for (const r of rep.rows) {

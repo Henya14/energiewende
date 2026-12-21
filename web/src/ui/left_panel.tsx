@@ -1,6 +1,7 @@
 // The left panel (hud.gd _build_left and refresh): title, mode, day dial and
 // clock, wind strip and forecast, speed buttons, CO₂ and Öko meters,
 // the build tools with their stock, and the key hints.
+import { BriefingButton } from "./briefing";
 import * as Config from "../sim/config";
 import type { Sim } from "../sim/sim";
 import type { GameApi } from "../game/api";
@@ -248,6 +249,7 @@ export function LeftPanel({ game }: { game: GameApi }) {
       <h1>Energiewende</h1>
       <div class="lp-mode" data-tip={T.TIP_MODE}>
         {sim === null ? " " : `${Geo.country().name} · ${Geo.country().ruleTitle}`}
+        <BriefingButton game={game} />
         {/* Roadmap r7: a daily-challenge game says so where the country is named. */}
         {sim !== null && sim.dailyDate !== "" && (
           <span class="daily-tag" data-tip={L("Heute für alle dieselbe Karte und dasselbe Wetter. Dein bestes Ergebnis von heute zählt.", "The same map and weather for everyone today. Your best result of the day counts.")}>
@@ -263,7 +265,7 @@ export function LeftPanel({ game }: { game: GameApi }) {
         </div>
         {sim !== null && <ResearchChip sim={sim} />}
       </div>
-      <div data-tip={T.TIP_WEATHER}>
+      <div class="lp-weather" data-tip={T.TIP_WEATHER}>
         {/* Wind and sun now in one line; the 24-hour chart shows what comes (roadmap 5). */}
         <WindStrip now={wind} hours={[]} sun={sun} />
         {sim !== null && <Forecast hours={forecast(sim)} marks={ahead.map((a) => a.hours + sim.hourTotal - Math.floor(sim.hourTotal))} />}
@@ -315,7 +317,7 @@ export function LeftPanel({ game }: { game: GameApi }) {
           const help = toolHelp(t.id);
           return (
             <button key={t.id} class={`tool${on ? " on" : ""}${stock.empty ? " empty" : ""}${tooDear(sim, t.key) ? " dear" : ""}`} data-tip={L(`${help.title} (Taste ${t.shortcut})\n${help.text}`, `${help.title} (key ${t.shortcut})\n${help.text}`)}
-              onClick={() => game.selectTool(t.id)}>
+              data-tool={t.id} onClick={() => game.selectTool(t.id)}>
               <span class="keydot">{t.shortcut}</span>
               <span class="desktop-tool-art"><ToolIcon tool={t.id} size={22} /></span>
               <span class="tool-name">{t.label}</span>

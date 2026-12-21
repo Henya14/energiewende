@@ -54,8 +54,8 @@ describe("Sterne aus dem Bestwert", () => {
     expect(starsFor("de", 40)).toBe(1);
     expect(starsFor("de", 59)).toBe(1);
     expect(starsFor("de", 60)).toBe(2);
-    expect(starsFor("de", 90)).toBe(2);
-    expect(starsFor("de", 91)).toBe(3);
+    expect(starsFor("de", 91)).toBe(2);
+    expect(starsFor("de", 92)).toBe(3);
     expect(starsFor("de", 100)).toBe(3);
     expect(starsFor("gb", 35)).toBe(1); // harder country, lower bar
     expect(starsFor("at", 40)).toBe(0); // easier country, higher bar
@@ -64,7 +64,7 @@ describe("Sterne aus dem Bestwert", () => {
   });
 
   it("Karte erklärt die Schwellen, Sterne als Zeichen", () => {
-    expect(thresholdText("de")).toBe("★ ab 40 · ★★ ab 60 · ★★★ ab 91 Punkten");
+    expect(thresholdText("de")).toBe("★ ab 40 · ★★ ab 60 · ★★★ ab 92 Punkten");
     expect(starText(0)).toBe("☆☆☆");
     expect(starText(2)).toBe("★★☆");
     expect(starText(9)).toBe("★★★");
@@ -92,16 +92,16 @@ describe("Kampagnen-Weg: welches Land als Nächstes", () => {
 
   it("1 Stern im vorigen Land macht das nächste dran", () => {
     const camp = campaignFromBest({ de: 41 });
-    expect(camp.next).toBe("at");
-    expect(camp.countries[1]).toMatchObject({ country: "at", open: true });
+    expect(camp.next).toBe("pl");
+    expect(camp.countries[1]).toMatchObject({ country: "pl", open: true });
     expect(camp.countries[2].open).toBe(false);
   });
 
   it("freies Spiel bleibt frei: Sterne in Polen zählen, empfohlen wird trotzdem die Lücke vorn", () => {
-    const camp = campaignFromBest({ pl: 80 });
+    const camp = campaignFromBest({ pl: 90 });
     expect(camp.total).toBe(3);
     expect(camp.next).toBe("de");
-    expect(camp.countries.find((c) => c.country === "gb")!.open).toBe(true); // after pl
+    expect(camp.countries.find((c) => c.country === "fr")!.open).toBe(true); // after pl
   });
 
   it("alle mit 1 Stern: das erste Land unter 3 Sternen; alles voll: keins", () => {
@@ -151,7 +151,7 @@ describe("Startbonus aus allen Sternen", () => {
   });
 
   it("das Spiel liest die Sterne beim Start frisch aus der Bestenliste", () => {
-    const st = storageWith([entry("a", "de", 91), entry("b", "at", 70)]); // 3 + 2 = 5 stars
+    const st = storageWith([entry("a", "de", 92), entry("b", "at", 70)]); // 3 + 2 = 5 stars
     const g = newGame(st);
     expect(g.campaign().total).toBe(5);
     g.startGame(Config.Mode.TOKENS, 5, "dk");

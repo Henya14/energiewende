@@ -103,7 +103,10 @@ async function main(): Promise<void> {
       if (message.type === "style-guide:set-style" && typeof message.style === "string") game.setStyle(message.style);
     });
   }
-  if (!demo) game.askStyleOnFirstVisit();
+  if (!demo) {
+    game.briefingOn = true;
+    game.askStyleOnFirstVisit();
+  }
   let appliedStyle = "";
   if (!demo) {
     // A shared grid (#netz=... link, share.ts): opened read-only. The code

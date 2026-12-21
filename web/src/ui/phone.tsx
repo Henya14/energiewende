@@ -3,6 +3,7 @@
 // the info bottom sheet over the map (portrait), and the statistics as a
 // full-screen sheet. They show the same game state as the desktop panels and
 // call the same GameApi methods; only the arrangement differs.
+import { BriefingButton } from "./briefing";
 import { useEffect, useLayoutEffect, useRef, useState } from "preact/hooks";
 import * as Config from "../sim/config";
 import { L } from "../i18n";
@@ -124,6 +125,7 @@ function MenuButtons({ game }: { game: GameApi }) {
   const inGame = game.sim !== null;
   return (
     <div class="ph-menu">
+      <BriefingButton game={game} phone />
       <button class={game.statsOpen ? "btn icon on" : "btn icon"} disabled={!inGame} data-tip={BUTTON_TIP} aria-label={L("Statistik", "Stats")} aria-pressed={game.statsOpen}
         onClick={() => game.setStatsOpen(!game.statsOpen)}>
         <StatsIcon />

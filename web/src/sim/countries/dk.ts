@@ -139,7 +139,11 @@ export const DK: Country = {
   // Play-test 4 balance (bot 91.5 against 72 after the weaker Dunkelflaute):
   // exports like everyone else, and the later towns need +0.5 GW each (tier 2
   // and 3): the wind surplus was so big that weaker zones changed nothing.
-  balance: { co2NewRules: 1.15, lullCold: 1.05, newRulesInventory: { gas: 2, battery: 1 }, startInventory: { line_big: 3, wind: 1, solar: -1 }, sharedDayPoints: 2.5 },
+  // Rebalance 2026-12-21: shutting coal down early lost two of three games and
+  // never came near 100: the sea cables ran out and kept the price at its
+  // limit. Two HVDC lines more, a price that falls faster, one gas plant less,
+  // and full green points from 85 %.
+  balance: { co2NewRules: 1.15, lullCold: 1.05, newRulesInventory: { gas: 1, battery: 1, line_big: 2 }, priceFallMore: 0.3, greenFull: 0.85, startInventory: { line_big: 3, wind: 1, solar: -1 }, sharedDayPoints: 2.5 },
 };
 
 // English names for the German zone, region and place names on the map.

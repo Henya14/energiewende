@@ -17,8 +17,11 @@ import { startBonus } from "../sim/start_bonus";
 import { loadHighscores } from "./highscores";
 import { readText, writeText, type StorageLike } from "./storage";
 
-/** The recommended order. Germany first (the home map), the hardest last. */
-export const CAMPAIGN_ORDER: readonly string[] = ["de", "at", "dk", "fr", "it", "pl", "gb"];
+/** The recommended order. Germany first (the home map), the hardest last.
+ * 2026-12-21, by what the human-like bots win (192 games per style and map):
+ * Sven's style wins 64 % in Germany, 84 % in Poland, 80 % in France, then
+ * 72, 66, 62 and 50 % in Denmark. Each level brings one new twist. */
+export const CAMPAIGN_ORDER: readonly string[] = ["de", "pl", "fr", "it", "at", "gb", "dk"];
 
 /** Scores for 1, 2 and 3 stars per country. Around the end screen's labels
  * (45 "Ausbaufähig", 65 "Gut", 80 "Sehr gut"); a few points lower where the
@@ -27,13 +30,16 @@ export const STAR_THRESHOLDS: Readonly<Record<string, readonly [number, number, 
   // 2026-12-19: three stars are for a strong week, at most 5 points below the
   // smart bot's typical score (test/roadmap_r9.test.ts). Since the easier dark
   // lull of 2026-12-18 it scores 90 in Germany. One and two stars unchanged.
-  de: [40, 60, 91], // 2026-12-21: safe play (coal kept through the lull) scored up to 90, the point hunter 94-100
-  at: [45, 65, 89], // 2026-12-20: one more storage at the start, the bot scores 93.5
-  dk: [35, 55, 88],
+  // 2026-12-21, after the rebalance: three stars are out of reach for safe play
+  // (old coal kept through the lull; its best of 192 games in brackets), and
+  // the player who hunts for 100 points gets there. France has no old coal.
+  de: [40, 60, 92], // (91)
+  at: [45, 65, 90], // (89)
+  dk: [40, 60, 97], // (96)
   fr: [60, 78, 97],
-  it: [35, 55, 85],
-  pl: [35, 55, 75],
-  gb: [35, 55, 92], // 2026-12-21: safe play reached 91 with the looser supply and export points
+  it: [35, 55, 88], // (87)
+  pl: [40, 60, 90], // (74)
+  gb: [35, 55, 90], // (89)
 };
 const DEFAULT_THRESHOLDS: readonly [number, number, number] = [40, 60, 80];
 

@@ -18,6 +18,8 @@ import { NEWS, type NewsEntry } from "../game/news";
 import * as FB from "../game/feedback";
 import * as Stats from "../game/telemetry";
 import { CARD_ICONS, cardText, cardTitle, ecoSummary, ecoSummaryColor, fitFontSize, upgradeHeads } from "../game/hud_text";
+import { TourSheet } from "./tour";
+import { BriefingSheet } from "./briefing";
 import { BalancePicture } from "./balance_picture";
 import { BadgeIcon, CardIcon, CountryArt } from "./card_icon";
 import { measureText } from "./measure";
@@ -608,7 +610,7 @@ function ScoreBox({ o }: { o: Extract<Overlay, { kind: "end" }> }) {
 }
 
 /** Two or more views of one sheet. */
-function SheetTabs<T extends string>({ tabs, on, pick }: { tabs: readonly (readonly [T, string])[]; on: T; pick: (t: T) => void }) {
+export function SheetTabs<T extends string>({ tabs, on, pick }: { tabs: readonly (readonly [T, string])[]; on: T; pick: (t: T) => void }) {
   return (
     <div class="hs-tabs sheet-tabs" role="tablist">
       {tabs.map(([id, label]) => (
@@ -1015,6 +1017,10 @@ export function Overlays({ game, phone = false, fullscreen = false }: { game: Ga
       return <StylesSheet game={game} />;
     case "news":
       return <NewsSheet game={game} entries={o.entries} />;
+    case "tour":
+      return <TourSheet game={game} step={o.step} />;
+    case "briefing":
+      return <BriefingSheet game={game} o={o} />;
     case "highscores":
       return <HighscoresSheet game={game} />;
     case "feedback":

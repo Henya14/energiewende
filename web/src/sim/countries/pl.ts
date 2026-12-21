@@ -119,7 +119,10 @@ export const PL: Country = {
   // edge (69 against 80.5); CO₂ budget 2200 -> 2500. Harder start: five old
   // coal plants with a base load burn through 2500 (bot 45 against 57.5,
   // half the games lost on CO₂); 3000.
-  balance: { co2NewRules: 1.05, lullCold: 1.3, newRulesInventory: { battery: -1, line_small: -1 }, startInventory: { coal: 1, wind: -1, line_small: -1, battery: 1 }, co2Budget: 3000 },
+  // Rebalance 2026-12-21 (test/bot_human.ts, 96 games per play style): nobody got
+  // past 93 points, as five old coal plants keep the green share near 70 % and
+  // one a day can go. Full green points from 70 %, a bigger CO₂ budget.
+  balance: { co2NewRules: 1.4, greenFull: 0.7, lullCold: 1.3, newRulesInventory: { battery: -1, line_small: -1 }, startInventory: { coal: 1, wind: -1, line_small: -1, battery: 1 }, co2Budget: 3000 },
 };
 
 // English names for the German zone, region and place names on the map.
