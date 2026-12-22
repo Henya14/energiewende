@@ -17,7 +17,7 @@ flowchart LR
 
 [Open an issue](https://github.com/Henya14/energiewende/issues/new/choose): there is a form for bugs and one for ideas. For bigger changes please wait for a yes before you build, so that no work is wasted.
 
-If you work with Claude Code in this repository, just tell it: "I found a bug: ..." or "Write down this idea: ...". It opens the issue for you. For that, the [GitHub command line](https://cli.github.com) must be installed and signed in (`gh auth login`).
+If you work with Claude Code or Codex in this repository, just tell it: "I found a bug: ..." or "Write down this idea: ...". It opens the issue for you. For that, the [GitHub command line](https://cli.github.com) must be installed and signed in (`gh auth login`).
 
 ## 2. Build it
 
@@ -27,11 +27,11 @@ Set the game up as described in the [README](README.md#run-it-yourself). People 
 - Tests for something new go into `web/test/features/`.
 - Texts in the game are always in both languages, and a change players notice gets a release note in `web/src/game/news.ts`.
 
-[CLAUDE.md](CLAUDE.md) holds the full rules: how the game should feel, how the code is written, and all commands. Claude reads it by itself, and it is worth reading for people too.
+[AGENTS.md](AGENTS.md) holds the full rules: how the game should feel, how the code is written, and all commands. Codex and Claude Code read it by themselves, and it is worth reading for people too.
 
 ## 3. Open the pull request
 
-The form asks what changes for the player, why, and what to look at when playing. If Claude opens it, it fills in the form.
+The form asks what changes for the player, why, and what to look at when playing. If your AI assistant opens it, it fills in the form.
 
 ## 4. The checks
 

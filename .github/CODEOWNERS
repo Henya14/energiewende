@@ -2,7 +2,10 @@
 # green by loosening the check. The last matching line wins.
 /.github/                 @Henya14
 /.claude/                 @Henya14
+/.agents/                 @Henya14
+/.codex/                  @Henya14
 /CLAUDE.md                @Henya14
+/AGENTS.md                @Henya14
 /LICENSE                  @Henya14
 /web/test/                @Henya14
 /web/balance/             @Henya14
