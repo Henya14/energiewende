@@ -19,7 +19,7 @@ Build a country's power grid and keep the lights on for one week. Connect wind, 
 
 You found a bug or have an idea? [Open an issue](https://github.com/Henya14/energiewende/issues/new/choose). No code needed.
 
-You want to build something? [CONTRIBUTING.md](CONTRIBUTING.md) shows the way from idea to merge, with or without Claude.
+You want to build something? [CONTRIBUTING.md](CONTRIBUTING.md) shows the way from idea to merge, with Codex, with Claude, or by hand.
 
 ## Run it yourself
 

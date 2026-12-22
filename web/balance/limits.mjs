@@ -5,7 +5,7 @@
 //
 // Shares of games. Measured 2026-12-21 over 64 games per country and style
 // (lowest and highest country in brackets); the limits leave room for the luck
-// of 32 games. Goals behind them: Henrik, 2026-12-20/21 (CLAUDE.md).
+// of 32 games. Goals behind them: Henrik, 2026-12-20/21 (AGENTS.md).
 const won = (g) => g.won;
 export const LIMITS = [
   { what: "careful players win", style: "careful", test: won, min: 0.75 }, // [86-100 %]
