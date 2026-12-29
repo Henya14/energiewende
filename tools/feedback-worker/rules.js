@@ -57,3 +57,33 @@ export function checkEvents(d) {
   }
   return "";
 }
+
+// --- Anonymous problem counters (POST /problems) -----------------------------
+export const PROBLEM_KINDS = ["error", "picture", "sound", "song-slow", "song-failed", "finger", "stuck", "loading", "frozen"];
+/** Reports a day, all players together. There is no limit per sender: that
+ * would need something that tells senders apart. */
+export const PROBLEM_LIMIT = 2000;
+
+/** Only fixed words and code positions get through, so no free text (and
+ * nothing personal in it) can end up in the table. */
+export function checkProblem(d) {
+  const fits = (v, re) => typeof v === "string" && re.test(v);
+  if (!d || typeof d !== "object") return "Leere Meldung";
+  if (d.source !== "cookita") return "Unbekanntes Spiel";
+  if (!PROBLEM_KINDS.includes(d.kind)) return "Unbekanntes Problem";
+  if (!fits(d.place, /^[A-Za-z0-9]{1,8}( [A-Za-z0-9]{1,8})?$/)) return "Ungültiger Ort";
+  if (!fits(d.detail, /^([A-Za-z]{1,30}( [A-Za-z][\w-]{0,30}\.(js|html):\d{1,6}:\d{1,7})?)?$/)) return "Ungültige Angabe";
+  if (!fits(d.version, /^\d{4}-\d\d-\d\dT\d\d:\d\d$/)) return "Ungültige Version";
+  return "";
+}
+
+/** Rough device from the User-Agent header, which every request carries. */
+export function deviceOf(agent) {
+  const a = agent || "";
+  // Newer iPhones always claim iOS 18 there; Safari's own number is the true one.
+  const ios = /Version\/(\d+)/.exec(a) || /OS (\d+)_/.exec(a);
+  if (/iPhone|iPad/.test(a)) return (/iPad/.test(a) ? "iPad" : "iPhone") + (ios ? " " + ios[1].slice(0, 3) : "");
+  const android = /Android (\d{1,3})/.exec(a);
+  if (/Android/.test(a)) return "Android" + (android ? " " + android[1] : "");
+  return /Macintosh/.test(a) ? "Mac" : /Windows/.test(a) ? "Windows" : "other";
+}

@@ -46,3 +46,24 @@ CREATE TABLE IF NOT EXISTS plays (
 );
 CREATE INDEX IF NOT EXISTS plays_player_time ON plays (player, created_at);
 CREATE INDEX IF NOT EXISTS plays_sender_time ON plays (sender, created_at);
+
+-- Problem counters (2026-12-29), sent by Cocinita when something breaks. Anonymous: only counts,
+-- no row per person, no id, no IP or hash of it, no place on earth, no time of day. Read with:
+--   SELECT * FROM problems ORDER BY day DESC, n DESC;
+-- An existing database gets this table with migrations/0003_problems.sql.
+CREATE TABLE IF NOT EXISTS problems (
+  day TEXT NOT NULL,
+  source TEXT NOT NULL,
+  -- What broke (rules.js PROBLEM_KINDS).
+  kind TEXT NOT NULL,
+  -- Where in the game: dish and step ('P3 J9') or 'map'.
+  place TEXT NOT NULL,
+  -- For errors the kind and the spot in the code, never the message. '' = none.
+  detail TEXT NOT NULL,
+  -- Rough, from the browser's name: 'iPhone 17', 'Android 14', 'Mac'.
+  device TEXT NOT NULL,
+  -- When the running game was built.
+  version TEXT NOT NULL,
+  n INTEGER NOT NULL,
+  PRIMARY KEY (day, source, kind, place, detail, device, version)
+);

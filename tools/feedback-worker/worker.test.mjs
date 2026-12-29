@@ -4,7 +4,7 @@ import { DatabaseSync } from "node:sqlite";
 import { readFileSync } from "node:fs";
 import assert from "node:assert/strict";
 import worker from "./worker.js";
-import { EVENT_LIMIT, LIMIT, MAX_BATCH } from "./rules.js";
+import { EVENT_LIMIT, LIMIT, MAX_BATCH, PROBLEM_LIMIT, deviceOf } from "./rules.js";
 
 function fakeEnv() {
   const db = new DatabaseSync(":memory:");
@@ -214,6 +214,49 @@ await test("nightly clean-up: only rows older than 12 months go, in both tables"
   await worker.scheduled({}, env);
   assert.deepEqual(plays(db).map((r) => r.id), [id(2)]);
   assert.deepEqual(rows(db).map((r) => r.id), [id(2)]);
+});
+
+// --- Anonymous problem counters (POST /problems) ----------------------------
+const IPHONE = "Mozilla/5.0 (iPhone; CPU iPhone OS 18_6 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/26.1 Mobile/15E148 Safari/604.1";
+const trouble = (extra = {}) => ({ source: "cookita", kind: "sound", place: "P3 J9", detail: "", version: "2026-12-29T10:12", ...extra });
+const prReq = (body, { ip = "1.2.3.4", origin = "https://henya14.github.io", agent = IPHONE } = {}) =>
+  new Request("https://w.example/problems", { method: "POST", headers: { Origin: origin, "CF-Connecting-IP": ip, "User-Agent": agent, "Content-Type": "text/plain" }, body: JSON.stringify(body) });
+const problems = (db) => db.prepare("SELECT * FROM problems ORDER BY kind").all().map((r) => ({ ...r }));
+
+await test("problems: two players with the same problem are one row with a 2, and nothing about them", async () => {
+  const { db, env } = fakeEnv();
+  await Promise.all([worker.fetch(prReq(trouble()), env), worker.fetch(prReq(trouble(), { ip: "5.6.7.8" }), env)]);
+  assert.deepEqual(problems(db), [{ day: new Date().toISOString().slice(0, 10), source: "cookita", kind: "sound", place: "P3 J9", detail: "", device: "iPhone 26", version: "2026-12-29T10:12", n: 2 }]);
+  assert.equal(rows(db).length + plays(db).length, 0);
+});
+
+await test("problems: code positions pass, free text and foreign pages are refused", async () => {
+  const { db, env } = fakeEnv();
+  assert.equal((await worker.fetch(prReq(trouble({ kind: "picture", detail: "TypeError toys.js:1402:33" })), env)).status, 200);
+  const bad = [{ kind: "spam" }, { source: "tetris" }, { detail: "Anna, 0170 123" }, { detail: "x".repeat(200) }, { detail: null }, { place: "my street 5" }, { version: "1" }];
+  for (const b of bad) assert.equal((await worker.fetch(prReq(trouble(b)), env)).status, 400, JSON.stringify(b).slice(0, 60));
+  assert.equal((await worker.fetch(prReq(trouble(), { origin: "https://evil.example" }), env)).status, 403);
+  assert.equal(problems(db).length, 1);
+});
+
+await test("problems: the daily cap holds in a parallel burst; yesterday does not count", async () => {
+  const { db, env } = fakeEnv();
+  const today = new Date().toISOString().slice(0, 10);
+  const put = db.prepare("INSERT INTO problems VALUES (?, 'cookita', 'finger', 'map', '', 'Mac', 'v', ?)");
+  put.run("2020-01-01", PROBLEM_LIMIT); put.run(today, PROBLEM_LIMIT - 2);
+  const rs = await Promise.all(Array.from({ length: 5 }, () => worker.fetch(prReq(trouble()), env)));
+  assert.equal(rs.filter((r) => r.status === 429).length, 3);
+  assert.equal(db.prepare("SELECT SUM(n) AS n FROM problems WHERE day = ?").get(today).n, PROBLEM_LIMIT);
+});
+
+await test("problems: rough device only; the clean-up takes old days", async () => {
+  assert.equal(deviceOf("Mozilla/5.0 (Linux; Android 14; SM-S911B) Chrome/130.0"), "Android 14");
+  assert.equal(deviceOf("Mozilla/5.0 (iPhone; CPU iPhone OS 15_4 like Mac OS X) Instagram"), "iPhone 15");
+  assert.equal(deviceOf(null), "other");
+  const { db, env } = fakeEnv();
+  for (const days of [400, 300]) db.prepare("INSERT INTO problems VALUES (?, 'cookita', 'finger', 'map', '', 'Mac', 'v', 1)").run(new Date(Date.now() - days * 86400e3).toISOString().slice(0, 10));
+  await worker.scheduled({}, env);
+  assert.equal(problems(db).length, 1);
 });
 
 console.log(`${n} tests passed`);

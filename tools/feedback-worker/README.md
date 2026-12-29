@@ -45,6 +45,14 @@ Cloudflare-Dashboard → Storage & Databases → D1 → `energiewende-feedback` 
 SELECT created_at, source, category, day, mode, version, text FROM feedback ORDER BY created_at DESC;
 ```
 
+## Probleme lesen (Cocinita, anonym)
+
+Nur Zähler: kein Eintrag pro Person, keine Id, keine IP, auch kein Hash davon.
+
+```sql
+SELECT * FROM problems ORDER BY day DESC, n DESC;
+```
+
 ## Tests
 
 ```bash
