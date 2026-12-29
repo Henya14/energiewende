@@ -13,7 +13,7 @@ CREATE TABLE IF NOT EXISTS feedback (
   version TEXT,
   -- SHA-256 of the IP with a secret salt: only for the spam limit, never the IP itself.
   sender TEXT NOT NULL,
-  -- Which game sent it: 'energiewende' or 'felgen-trader'.
+  -- Which game sent it: 'energiewende', 'felgen-trader' or 'cookita'.
   source TEXT NOT NULL DEFAULT 'energiewende'
 );
 CREATE INDEX IF NOT EXISTS feedback_sender_time ON feedback (sender, created_at);
