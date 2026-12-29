@@ -4,7 +4,7 @@ import { DatabaseSync } from "node:sqlite";
 import { readFileSync } from "node:fs";
 import assert from "node:assert/strict";
 import worker from "./worker.js";
-import { EVENT_LIMIT, LIMIT, MAX_BATCH, PROBLEM_LIMIT, deviceOf } from "./rules.js";
+import { EVENT_LIMIT, LIMIT, MAX_BATCH, PROBLEM_LIMIT, VISIT_LIMIT, countryOf, deviceOf } from "./rules.js";
 
 function fakeEnv() {
   const db = new DatabaseSync(":memory:");
@@ -257,6 +257,41 @@ await test("problems: rough device only; the clean-up takes old days", async () 
   for (const days of [400, 300]) db.prepare("INSERT INTO problems VALUES (?, 'cookita', 'finger', 'map', '', 'Mac', 'v', 1)").run(new Date(Date.now() - days * 86400e3).toISOString().slice(0, 10));
   await worker.scheduled({}, env);
   assert.equal(problems(db).length, 1);
+});
+
+// --- Anonymous visit counters (POST /visits) --------------------------------
+function visitReq(cf, body = { source: "cookita" }, origin = "https://henya14.github.io") {
+  const r = new Request("https://w.example/visits", { method: "POST", headers: { Origin: origin, "CF-Connecting-IP": "1.2.3.4", "User-Agent": IPHONE }, body: JSON.stringify(body) });
+  Object.defineProperty(r, "cf", { value: cf });
+  return r;
+}
+const visits = (db) => db.prepare("SELECT * FROM visits ORDER BY country").all().map((r) => ({ ...r }));
+
+await test("visits: one row per day and country, without city, phone or IP", async () => {
+  const { db, env } = fakeEnv();
+  const day = new Date().toISOString().slice(0, 10);
+  await Promise.all([{ country: "HU", city: "Budapest" }, { country: "HU", city: "Szeged" }, { country: "DE" }, undefined].map((cf) => worker.fetch(visitReq(cf), env)));
+  assert.deepEqual(visits(db), [["??", 1], ["DE", 1], ["HU", 2]].map(([country, n]) => ({ day, source: "cookita", country, n })));
+  assert.equal(rows(db).length + plays(db).length + problems(db).length, 0);
+  assert.deepEqual([{ country: "T1" }, { country: "XX" }, { country: 5 }, null].map(countryOf), ["??", "??", "??", "??"]);
+});
+
+await test("visits: other games and foreign pages are refused; the daily cap holds in a burst", async () => {
+  const { db, env } = fakeEnv();
+  assert.equal((await worker.fetch(visitReq({ country: "DE" }, { source: "tetris" }), env)).status, 400);
+  assert.equal((await worker.fetch(visitReq({ country: "DE" }, { source: "cookita" }, "https://evil.example"), env)).status, 403);
+  assert.equal(visits(db).length, 0);
+  db.prepare("INSERT INTO visits VALUES (?, 'cookita', 'DE', ?)").run(new Date().toISOString().slice(0, 10), VISIT_LIMIT - 1);
+  const rs = await Promise.all(["DE", "HU", "ES"].map((country) => worker.fetch(visitReq({ country }), env)));
+  assert.deepEqual(rs.map((r) => r.status).sort(), [200, 429, 429]);
+  assert.equal(visits(db).reduce((a, r) => a + r.n, 0), VISIT_LIMIT);
+});
+
+await test("visits: the clean-up takes old days", async () => {
+  const { db, env } = fakeEnv();
+  for (const days of [400, 300]) db.prepare("INSERT INTO visits VALUES (?, 'cookita', 'DE', 1)").run(new Date(Date.now() - days * 86400e3).toISOString().slice(0, 10));
+  await worker.scheduled({}, env);
+  assert.equal(visits(db).length, 1);
 });
 
 console.log(`${n} tests passed`);
