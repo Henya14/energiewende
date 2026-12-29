@@ -113,6 +113,16 @@ await test("felgen-trader feedback keeps its source; an unknown game is refused"
   assert.equal(all[0].day, 9);
 });
 
+await test("cookita feedback is stored as the game sends it", async () => {
+  const { db, env } = fakeEnv();
+  // The same fields as map/feedback.js in the cookita repo: no day, no mode; version = dish and language.
+  const { day, mode, ...sent } = msg(1, { source: "cookita", version: "P3 hu" });
+  assert.equal((await worker.fetch(req(sent), env)).status, 200);
+  assert.equal(rows(db).length, 1);
+  assert.equal(rows(db)[0].source, "cookita");
+  assert.equal(rows(db)[0].version, "P3 hu");
+});
+
 await test("preflight answers with CORS for the game", async () => {
   const { env } = fakeEnv();
   const r = await worker.fetch(req(null, { method: "OPTIONS" }), env);
