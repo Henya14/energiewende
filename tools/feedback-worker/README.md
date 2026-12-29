@@ -53,6 +53,12 @@ Nur Zähler: kein Eintrag pro Person, keine Id, keine IP, auch kein Hash davon.
 SELECT * FROM problems ORDER BY day DESC, n DESC;
 ```
 
+## Besuche pro Land lesen (Cocinita, anonym)
+
+```sql
+SELECT country, SUM(n) AS visits FROM visits GROUP BY country ORDER BY visits DESC;
+```
+
 ## Tests
 
 ```bash

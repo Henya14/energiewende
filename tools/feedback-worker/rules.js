@@ -87,3 +87,18 @@ export function deviceOf(agent) {
   if (/Android/.test(a)) return "Android" + (android ? " " + android[1] : "");
   return /Macintosh/.test(a) ? "Mac" : /Windows/.test(a) ? "Windows" : "other";
 }
+
+// --- Anonymous visit counters (POST /visits) ---------------------------------
+/** Visits a day, all players together (no limit per sender, as above). */
+export const VISIT_LIMIT = 20000;
+
+export function checkVisit(d) {
+  if (!d || typeof d !== "object") return "Leere Meldung";
+  return d.source === "cookita" ? "" : "Unbekanntes Spiel";
+}
+
+/** Two letters, or '??': Cloudflare says XX for unknown and T1 for Tor. */
+export function countryOf(cf) {
+  const c = cf?.country;
+  return typeof c === "string" && /^[A-Z]{2}$/.test(c) && c !== "XX" ? c : "??";
+}

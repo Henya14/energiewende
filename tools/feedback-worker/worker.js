@@ -2,9 +2,10 @@
 // POST JSON { id, category, text, day, mode, version, source } -> 200 { ok: true }
 // `source` says which game sent it; Energiewende sends none and gets "energiewende".
 // POST /problems: anonymous counters of what broke in Cocinita (see countProblem).
+// POST /visits: anonymous counters of how often Cocinita was opened, per country (see countVisit).
 // POST /events: play statistics of players who said yes (see storeEvents).
 
-import { EVENT_LIMIT, KEEP_DAYS, LIMIT, PROBLEM_LIMIT, WINDOW_SECONDS, check, checkEvents, checkProblem, deviceOf } from "./rules.js";
+import { EVENT_LIMIT, KEEP_DAYS, LIMIT, PROBLEM_LIMIT, VISIT_LIMIT, WINDOW_SECONDS, check, checkEvents, checkProblem, checkVisit, countryOf, deviceOf } from "./rules.js";
 
 // The default export is the only export: `wrangler dev` refuses a worker
 // module that also exports plain values (LIMIT, check, ...), so the rules
@@ -19,6 +20,7 @@ export default {
       env.DB.prepare("DELETE FROM plays WHERE created_at < ?").bind(cutoff),
       env.DB.prepare("DELETE FROM feedback WHERE created_at < ?").bind(cutoff),
       env.DB.prepare("DELETE FROM problems WHERE day < ?").bind(cutoff.slice(0, 10)),
+      env.DB.prepare("DELETE FROM visits WHERE day < ?").bind(cutoff.slice(0, 10)),
     ]);
   },
 
@@ -45,6 +47,7 @@ export default {
     }
     if (new URL(request.url).pathname === "/events") return storeEvents(request, env, data, reply);
     if (new URL(request.url).pathname === "/problems") return countProblem(request, env, data, reply);
+    if (new URL(request.url).pathname === "/visits") return countVisit(request, env, data, reply);
     const problem = check(data);
     if (problem) return reply(400, { error: problem });
 
@@ -127,4 +130,21 @@ async function countProblem(request, env, data, reply) {
      ON CONFLICT DO UPDATE SET n = n + 1`
   ).bind(new Date().toISOString().slice(0, 10), data.source, data.kind, data.place, data.detail, deviceOf(request.headers.get("User-Agent")), data.version, PROBLEM_LIMIT).run();
   return res.meta.changes > 0 ? reply(200, { ok: true }) : reply(429, { error: "Heute sind es genug Meldungen" });
+}
+
+/** The game was opened once more today, from this country. Only the country is
+ * taken from the connection, never the IP or the city.
+ *
+ * Failure paths & concurrency: as in countProblem, one statement counts the
+ * cap and adds 1; a failed or refused visit is only a missing count. */
+async function countVisit(request, env, data, reply) {
+  const problem = checkVisit(data);
+  if (problem) return reply(400, { error: problem });
+  const res = await env.DB.prepare(
+    `INSERT INTO visits (day, source, country, n)
+     SELECT ?1, ?2, ?3, 1
+     WHERE (SELECT COALESCE(SUM(n), 0) FROM visits WHERE day = ?1) < ?4
+     ON CONFLICT DO UPDATE SET n = n + 1`
+  ).bind(new Date().toISOString().slice(0, 10), data.source, countryOf(request.cf), VISIT_LIMIT).run();
+  return res.meta.changes > 0 ? reply(200, { ok: true }) : reply(429, { error: "Heute sind es genug Besuche" });
 }

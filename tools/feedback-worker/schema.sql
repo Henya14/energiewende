@@ -67,3 +67,17 @@ CREATE TABLE IF NOT EXISTS problems (
   n INTEGER NOT NULL,
   PRIMARY KEY (day, source, kind, place, detail, device, version)
 );
+
+-- Visit counters (2026-12-29): how often Cocinita was opened, per day and country. Anonymous like
+-- problems, and a table of its own on purpose: country next to phone and problem could point to one person.
+-- Never add city, device or time here. Read with:
+--   SELECT country, SUM(n) AS visits FROM visits GROUP BY country ORDER BY visits DESC;
+-- An existing database gets this table with migrations/0004_visits.sql.
+CREATE TABLE IF NOT EXISTS visits (
+  day TEXT NOT NULL,
+  source TEXT NOT NULL,
+  -- Two letters from Cloudflare ('HU'), '??' = unknown.
+  country TEXT NOT NULL,
+  n INTEGER NOT NULL,
+  PRIMARY KEY (day, source, country)
+);
