@@ -1,9 +1,10 @@
 // Takes feedback from the game and stores it in D1. Nothing else.
 // POST JSON { id, category, text, day, mode, version, source } -> 200 { ok: true }
 // `source` says which game sent it; Energiewende sends none and gets "energiewende".
+// POST /problems: anonymous counters of what broke in Cocinita (see countProblem).
 // POST /events: play statistics of players who said yes (see storeEvents).
 
-import { EVENT_LIMIT, KEEP_DAYS, LIMIT, WINDOW_SECONDS, check, checkEvents } from "./rules.js";
+import { EVENT_LIMIT, KEEP_DAYS, LIMIT, PROBLEM_LIMIT, WINDOW_SECONDS, check, checkEvents, checkProblem, deviceOf } from "./rules.js";
 
 // The default export is the only export: `wrangler dev` refuses a worker
 // module that also exports plain values (LIMIT, check, ...), so the rules
@@ -17,6 +18,7 @@ export default {
     await env.DB.batch([
       env.DB.prepare("DELETE FROM plays WHERE created_at < ?").bind(cutoff),
       env.DB.prepare("DELETE FROM feedback WHERE created_at < ?").bind(cutoff),
+      env.DB.prepare("DELETE FROM problems WHERE day < ?").bind(cutoff.slice(0, 10)),
     ]);
   },
 
@@ -42,6 +44,7 @@ export default {
       return reply(400, { error: "Kein gültiges JSON" });
     }
     if (new URL(request.url).pathname === "/events") return storeEvents(request, env, data, reply);
+    if (new URL(request.url).pathname === "/problems") return countProblem(request, env, data, reply);
     const problem = check(data);
     if (problem) return reply(400, { error: problem });
 
@@ -106,4 +109,22 @@ async function storeEvents(request, env, data, reply) {
   const known = await env.DB.prepare("SELECT COUNT(*) AS n FROM plays WHERE id IN (" + data.events.map(() => "?").join(",") + ")").bind(...data.events.map((e) => e.id)).first();
   if (known && known.n === data.events.length) return reply(200, { ok: true, stored: 0, duplicate: true });
   return reply(429, { error: "Zu viele Ereignisse, bitte kurz warten" });
+}
+
+/** One more of a problem that happened today. The IP is not read at all, so
+ * nothing here can lead back to a player.
+ *
+ * Failure paths & concurrency: one statement counts the daily cap and adds 1,
+ * so parallel reports neither lose a count nor slip past the cap. If it fails,
+ * nothing is written; the game does not try again, so nothing counts twice. */
+async function countProblem(request, env, data, reply) {
+  const problem = checkProblem(data);
+  if (problem) return reply(400, { error: problem });
+  const res = await env.DB.prepare(
+    `INSERT INTO problems (day, source, kind, place, detail, device, version, n)
+     SELECT ?1, ?2, ?3, ?4, ?5, ?6, ?7, 1
+     WHERE (SELECT COALESCE(SUM(n), 0) FROM problems WHERE day = ?1) < ?8
+     ON CONFLICT DO UPDATE SET n = n + 1`
+  ).bind(new Date().toISOString().slice(0, 10), data.source, data.kind, data.place, data.detail, deviceOf(request.headers.get("User-Agent")), data.version, PROBLEM_LIMIT).run();
+  return res.meta.changes > 0 ? reply(200, { ok: true }) : reply(429, { error: "Heute sind es genug Meldungen" });
 }
